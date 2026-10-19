@@ -1,0 +1,12 @@
+# Clean-room: Superset material never enters the repo
+research-superset/
+refs/
+
+node_modules/
+dist/
+out/
+release/
+*.log
+.DS_Store
+.env
+.env.*
