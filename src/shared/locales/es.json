@@ -403,7 +403,12 @@
     "remove_failed": "No pude borrar la copia de la tarea: {{detail}}",
     "outside_root": "Esa carpeta no es una copia de Akari Dev.",
     "not_implemented": "Todavía no disponible.",
-    "unknown_channel": "Acción desconocida."
+    "unknown_channel": "Acción desconocida.",
+    "fix": {
+      "general": "Elegir editor",
+      "accounts": "Ir a Cuentas",
+      "advanced": "Ir a Ajustes avanzados"
+    }
   },
   "project": {
     "init": {

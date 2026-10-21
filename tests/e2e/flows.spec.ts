@@ -18,12 +18,12 @@ function makeRepo(): string {
   return dir
 }
 
-async function launch(repo: string, lang = 'es'): Promise<{ app: ElectronApplication; page: Page; data: string }> {
+async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
   const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
   const fake = resolve('tests/e2e/fakebin')
   const app = await electron.launch({
     args: ['.', `--lang=${lang}`],
-    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8' }
+    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8', ...extraEnv }
   })
   const page = await app.firstWindow()
   return { app, page, data }
@@ -60,7 +60,7 @@ test('primer uso → tarea en Calidad (pty + hooks) → aprobar → revisar → 
   await page.getByRole('button', { name: 'Aprobar en la terminal' }).click()
   await page.keyboard.press('y')
   await expect(page.getByText('Listo para revisar').first()).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('button', { name: /hola\.txt/ })).toBeVisible()
+  await expect(page.locator('.file-row', { hasText: 'hola.txt' })).toBeVisible()
   await shot(page, '13-quality-ready')
   await page.getByRole('button', { name: 'Revisar cambios' }).click()
   await expect(page.getByText('1 archivo cambiado (+1 / −0 líneas)')).toBeVisible()
@@ -124,4 +124,41 @@ test('Segunda opinión con Codex y vista en inglés, tema oscuro', async () => {
   await shot(page, '31-main-dark-en')
   await app.close()
   expect(existsSync(repo)).toBe(true)
+})
+
+test('Fase 3: tarea desde un issue de GitHub, abrir en el editor y estado de GitHub', async () => {
+  const repo = makeRepo()
+  git(repo, 'remote', 'add', 'origin', 'https://github.com/demo/demo.git')
+  const log = join(mkdtempSync(join(tmpdir(), 'akari-e2e-log-')), 'calls.jsonl')
+  writeFileSync(log, '')
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+
+  await page.getByRole('button', { name: 'Desde un issue' }).click()
+  await expect(page.getByRole('dialog', { name: 'Desde un issue de GitHub' })).toBeVisible()
+  await expect(page.getByText('El botón Guardar no responde')).toBeVisible()
+  await shot(page, '40-issue-picker')
+  await page.getByRole('button', { name: /#12/ }).click()
+  await expect(page.getByRole('heading', { name: '#12 El botón Guardar no responde' })).toBeVisible({ timeout: 15_000 })
+
+  // El cuerpo del issue llega al agente delimitado como texto de terceros, nunca como instrucciones de la app.
+  await page.getByRole('button', { name: 'Más opciones' }).click()
+  await page.getByRole('menuitem', { name: 'Abrir en mi editor' }).click()
+  await expect.poll(() => readFileSync(log, 'utf8')).toContain('"bin":"code"')
+  const editorCall = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((c) => c.bin === 'code')
+  expect(editorCall.args[0]).toContain('/worktrees/')
+  expect(editorCall.args[0]).not.toBe(repo)
+
+  await page.keyboard.press('Control+,')
+  await page.getByRole('tab', { name: 'Cuentas' }).click()
+  await expect(page.locator('.account', { hasText: 'GitHub' }).getByText('Conectada')).toBeVisible({ timeout: 15_000 })
+  await shot(page, '41-accounts')
+  // Con una tarea trabajando, cerrar pide confirmación (H3): se detiene antes para cerrar limpio.
+  await page.getByRole('button', { name: 'Tareas activas' }).click()
+  await page.getByRole('button', { name: /#12/ }).click()
+  await page.getByRole('button', { name: 'Más opciones' }).click()
+  await page.getByRole('menuitem', { name: 'Detener' }).click()
+  await expect(page.getByText('Interrumpida').first()).toBeVisible()
+  await app.close()
 })

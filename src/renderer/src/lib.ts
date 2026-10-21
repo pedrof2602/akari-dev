@@ -1,6 +1,6 @@
 import i18n from './i18n'
 import { ApiError, call } from './api'
-import { getState, setState, toast } from './store'
+import { getState, setState, toast, type AppState, type ToastAction } from './store'
 import type { Settings } from '../../shared/settings'
 
 /** Mensaje accionable para un error (PRINCIPIOS: errores que dicen qué pasó y qué hacer). */
@@ -11,7 +11,23 @@ export function errorText(e: unknown): { text: string; detail?: string; code: st
   return { code, text: i18n.exists(key) ? i18n.t(key, { detail: detail ?? '' }) : i18n.t('errors.unexpected'), detail }
 }
 
-/** Ejecuta una acción y muestra el error como aviso con "Reintentar". */
+const FIX_TAB: Record<string, AppState['settingsTab']> = {
+  editor_missing: 'general',
+  editor_failed: 'general',
+  binary_missing: 'accounts',
+  no_openrouter_key: 'accounts',
+  auth_key: 'accounts',
+  not_logged_in: 'accounts',
+  no_anthropic_key: 'advanced'
+}
+
+/** El botón que lleva a resolver el error, si lo hay (errores accionables). */
+export function fixAction(code: string): ToastAction | undefined {
+  const tab = FIX_TAB[code]
+  return tab ? { label: i18n.t(`errors.fix.${tab}`), run: () => setState({ view: 'settings', settingsTab: tab }) } : undefined
+}
+
+/** Ejecuta una acción y muestra el error como aviso con el arreglo directo o "Reintentar". */
 export async function attempt<T>(fn: () => Promise<T>, opts: { retry?: boolean } = {}): Promise<T | undefined> {
   try {
     return await fn()
@@ -21,7 +37,9 @@ export async function attempt<T>(fn: () => Promise<T>, opts: { retry?: boolean }
       kind: 'error',
       text: err.text,
       detail: getState().settings.guide === 'expert' ? err.detail : undefined,
-      actions: opts.retry === false ? undefined : [{ label: i18n.t('common.retry'), run: () => void attempt(fn, opts) }]
+      actions: [fixAction(err.code) ?? (opts.retry === false ? undefined : { label: i18n.t('common.retry'), run: () => void attempt(fn, opts) })].filter(
+        (a): a is ToastAction => !!a
+      )
     })
     return undefined
   }

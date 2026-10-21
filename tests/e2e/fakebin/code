@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// Editor simulado: registra con qué carpeta se lo abrió.
+'use strict'
+const fs = require('node:fs')
+if (process.env.AKARI_FAKE_LOG) fs.appendFileSync(process.env.AKARI_FAKE_LOG, JSON.stringify({ bin: 'code', args: process.argv.slice(2) }) + '\n')

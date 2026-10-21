@@ -268,6 +268,7 @@ export async function previewInit(path: string): Promise<InitPreview> {
 }
 
 export async function remoteUrl(repo: string): Promise<string | null> {
-  const r = await git(repo, ['remote', 'get-url', 'origin'])
+  // URL configurada, sin reescrituras insteadOf: decide si el remoto es de GitHub.
+  const r = await git(repo, ['config', '--get', 'remote.origin.url'])
   return r.code === 0 ? r.stdout.trim() : null
 }

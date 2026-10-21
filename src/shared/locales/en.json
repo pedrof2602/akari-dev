@@ -403,7 +403,12 @@
     "remove_failed": "Couldn't delete the task copy: {{detail}}",
     "outside_root": "That folder isn't an Akari Dev copy.",
     "not_implemented": "Not available yet.",
-    "unknown_channel": "Unknown action."
+    "unknown_channel": "Unknown action.",
+    "fix": {
+      "general": "Choose editor",
+      "accounts": "Go to Accounts",
+      "advanced": "Go to Advanced settings"
+    }
   },
   "project": {
     "init": {

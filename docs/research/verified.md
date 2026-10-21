@@ -72,3 +72,5 @@ Cada fila dice qué se confirmó y con qué fuente. "help" = salida de `--help` 
 | Login de Claude en Calidad | `/status` con la suscripción: **pendiente manual** (criterio de aceptación SC-006). | — |
 | Hooks reales de Claude con `--settings` | Pendiente manual con el Claude real (los tests usan un Claude simulado que lee el mismo archivo de settings y ejecuta los comandos de hook). | — |
 | safeStorage en Linux | `safeStorage.getSelectedStorageBackend()` devuelve `basic_text` sin llavero; Akari no persiste en ese caso. | Electron docs |
+| `gh` para issues y PR | `gh issue list --state open --limit 50 --json number,title,url,labels`, `gh issue view <n> --json title,body,url`, `gh pr create --base --head --title --body`, `gh pr view <rama> --json url -q .url` (si el PR ya existe). Formato JSON de `issue list` confirmado contra un repo público. | `gh … --help` 2.97.0, probado |
+| Remoto de GitHub | Se decide con `git config --get remote.origin.url` (URL configurada); `git remote get-url` aplica reescrituras `insteadOf` y puede devolver otra cosa. | probado (test con remoto reescrito) |

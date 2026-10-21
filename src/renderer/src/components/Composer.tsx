@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleDot } from 'lucide-react'
 import { call } from '../api'
-import { attempt, errorText, newId } from '../lib'
+import { attempt, errorText, fixAction, newId } from '../lib'
 import { openTask, toast, upsertTask, useStore } from '../store'
 import type { ModeId, Recipe, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
@@ -66,9 +66,8 @@ export function Composer() {
       setPendingId(newId())
     } catch (e) {
       const err = errorText(e)
-      if (err.code === 'no_commits' || err.code === 'not_repo') {
-        toast({ kind: 'error', text: err.text })
-      } else toast({ kind: 'error', text: err.text, detail: guide === 'expert' ? err.detail : undefined, actions: [{ label: t('common.retry'), run: () => void start() }] })
+      const action = fixAction(err.code) ?? (err.code === 'no_commits' || err.code === 'not_repo' ? undefined : { label: t('common.retry'), run: () => void start() })
+      toast({ kind: 'error', text: err.text, detail: guide === 'expert' ? err.detail : undefined, actions: action ? [action] : undefined })
     } finally {
       setBusy(false)
     }
