@@ -15,7 +15,6 @@ export function streamJsonArgs(spec: LaunchSpec): string[] {
     '--verbose',
     '--output-format', 'stream-json',
     '--input-format', 'stream-json',
-    '--include-partial-messages',
     '--permission-prompts', 'host'
   ]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
@@ -42,8 +41,6 @@ type Json = Record<string, unknown>
 /** Traduce mensajes de stream-json a entradas de chat y señales. Separado del proceso para poder testearlo. */
 export class StreamJsonParser {
   private tools = new Map<string, ChatEntry>()
-  private live = new Map<string, ChatEntry>()
-  private currentMsg = ''
   pending = new Map<string, { tool: string; input: Json }>()
 
   constructor(
@@ -59,29 +56,13 @@ export class StreamJsonParser {
       case 'system':
         if (msg.subtype === 'init' && typeof msg.session_id === 'string') this.cb.signal({ type: 'session', agentSessionId: msg.session_id })
         break
-      case 'stream_event': {
-        const ev = (msg.event ?? {}) as Json
-        if (ev.type === 'message_start') this.currentMsg = String(((ev.message ?? {}) as Json).id ?? randomUUID())
-        if (ev.type === 'content_block_delta') {
-          const delta = (ev.delta ?? {}) as Json
-          if (delta.type === 'text_delta') {
-            const id = `${this.currentMsg}-${String(ev.index ?? 0)}`
-            const e = this.live.get(id) ?? { id, kind: 'assistant', text: '', ts: now }
-            e.text += String(delta.text ?? '')
-            this.live.set(id, e)
-            this.cb.entry({ ...e })
-          }
-        }
-        this.cb.signal({ type: 'working' })
-        break
-      }
       case 'assistant': {
         const m = (msg.message ?? {}) as Json
         const content = Array.isArray(m.content) ? (m.content as Json[]) : []
         content.forEach((block, i) => {
-          const id = `${String(m.id ?? randomUUID())}-${i}`
+          // Claude Code puede mandar un mensaje por bloque con el mismo id: el tipo evita pisar texto con razonamiento.
+          const id = `${String(m.id ?? randomUUID())}-${String(block.type)}-${i}`
           if (block.type === 'text' && String(block.text ?? '').trim()) {
-            this.live.delete(id)
             this.cb.entry({ id, kind: 'assistant', text: String(block.text), ts: now })
           } else if (block.type === 'thinking' && String(block.thinking ?? '').trim()) {
             this.cb.entry({ id, kind: 'thinking', text: String(block.thinking), ts: now })

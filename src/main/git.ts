@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { run, type RunResult } from './exec'
+import { KeyedLock, run, type RunResult } from './exec'
 import type { FileChange, FileChangeKind } from '../shared/types'
 
 // Operaciones de git con comandos públicos. Spec: tareas-y-worktrees.md y revision-y-git.md.
@@ -140,7 +140,14 @@ export async function aheadCount(repo: string, base: string, branch: string): Pr
  * Cambios de la tarea: base → árbol actual del worktree, con commits del agente, lo no commiteado y archivos nuevos
  * (revision-y-git.md FR-002). Usa un índice temporal para no tocar el índice del agente.
  */
-export async function worktreeTree(worktree: string): Promise<string> {
+const treeLock = new KeyedLock()
+
+export function worktreeTree(worktree: string): Promise<string> {
+  // Un solo índice temporal por worktree: dos cálculos a la vez chocarían en index.lock.
+  return treeLock.run(worktree, () => writeWorktreeTree(worktree))
+}
+
+async function writeWorktreeTree(worktree: string): Promise<string> {
   const gitDir = (await gitOk(worktree, ['rev-parse', '--absolute-git-dir'])).trim()
   const tmpIndex = join(gitDir, 'akari-index')
   const env = { ...gitEnv(gitBaseEnv), GIT_INDEX_FILE: tmpIndex }

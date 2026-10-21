@@ -244,10 +244,6 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.addProject(path)
     },
     'project:add': ({ path }) => tasks.addProject(path),
-    'project:remove': async ({ projectId }) => {
-      for (const x of store.listTasks(projectId)) if (!FINAL_STATUSES.includes(x.status)) await tasks.stop(x.id)
-      store.removeProject(projectId)
-    },
     'project:relocate': async ({ projectId }) => {
       const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
       const path = r.filePaths[0]

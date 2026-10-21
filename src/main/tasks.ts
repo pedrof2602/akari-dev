@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, rmSync, watch, type FSWatcher } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { ChatEntry, FileChange, ModeId, Project, ReviewData, Task, TaskStatus } from '../shared/types'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
@@ -96,7 +96,7 @@ export function titleFromGoal(goal: string): string {
 export class TaskManager {
   private sessions = new Map<string, AgentSession>()
   private stopping = new Set<string>()
-  private watchers = new Map<string, { w: FSWatcher | null; poll: NodeJS.Timeout | null; t: NodeJS.Timeout | null }>()
+  private watchers = new Map<string, NodeJS.Timeout>()
   private staleSet = new Set<string>()
   private lock = new KeyedLock()
   private transcriptBuf = new Map<string, string>()
@@ -428,37 +428,18 @@ export class TaskManager {
 
   // ---------- Cambios en vivo ----------
 
+  // Sondeo mientras la sesión vive (más los refrescos en cada turno): fs.watch recursivo en Linux pone un watch
+  // de inotify por carpeta y con node_modules agota el límite del usuario (plataforma-linux.md FR-050).
   private watchChanges(taskId: string): void {
     if (this.watchers.has(taskId)) return
-    const t = this.mustTask(taskId)
-    const entry = { w: null as FSWatcher | null, poll: null as NodeJS.Timeout | null, t: null as NodeJS.Timeout | null }
-    const kick = () => {
-      if (entry.t) clearTimeout(entry.t)
-      entry.t = setTimeout(() => void this.refreshChanges(taskId), 300)
-    }
-    try {
-      entry.w = watch(t.worktreePath, { recursive: true }, (_e, file) => {
-        if (file && (String(file).startsWith('.git' + sep) || String(file) === '.git')) return
-        kick()
-      })
-      entry.w.on('error', () => {
-        entry.w?.close()
-        entry.w = null
-        entry.poll ??= setInterval(kick, 5000)
-      })
-    } catch {
-      // Límite de inotify agotado (plataforma-linux.md FR-050): sondeo cada 5 s.
-      entry.poll = setInterval(kick, 5000)
-    }
-    this.watchers.set(taskId, entry)
+    this.watchers.set(
+      taskId,
+      setInterval(() => void this.refreshChanges(taskId), 4000)
+    )
   }
 
   private unwatch(taskId: string): void {
-    const e = this.watchers.get(taskId)
-    if (!e) return
-    e.w?.close()
-    if (e.poll) clearInterval(e.poll)
-    if (e.t) clearTimeout(e.t)
+    clearInterval(this.watchers.get(taskId))
     this.watchers.delete(taskId)
   }
 
@@ -547,7 +528,7 @@ export class TaskManager {
       if (r.code !== 0) {
         const conflicted = (await git(project.path, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
         // La rama del usuario queda exactamente como estaba (FR-023).
-        if (squash) await git(project.path, ['reset', '--hard', headBefore])
+        if (squash) await git(project.path, ['reset', '--merge', headBefore])
         else await git(project.path, ['merge', '--abort'])
         restore()
         if (conflicted.length) {
@@ -559,7 +540,7 @@ export class TaskManager {
       if (squash) {
         const c = await git(project.path, ['commit', '-m', this.commitMessage(t)])
         if (c.code !== 0) {
-          await git(project.path, ['reset', '--hard', headBefore])
+          await git(project.path, ['reset', '--merge', headBefore])
           restore()
           return { ok: false, reason: 'commit_failed', output: (c.stdout + c.stderr).trim() }
         }
@@ -705,6 +686,8 @@ export class TaskManager {
   /** Reconciliación al arrancar (FR-011 y SC-001 de datos-locales). */
   async reconcile(): Promise<{ strayWorktrees: string[] }> {
     for (const t of this.d.store.listTasks()) {
+      // Se puede llamar con la app andando (reubicar un proyecto): nunca pisar tareas vivas.
+      if (this.sessions.has(t.id)) continue
       const project = this.d.store.getProject(t.projectId)
       if (t.status === 'closing') {
         try {

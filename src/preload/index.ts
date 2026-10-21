@@ -1,13 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { EVENT_CHANNELS, INVOKE_CHANNELS } from '../shared/ipc'
+import { EVENT_CHANNELS, INVOKE_NAME } from '../shared/channels'
 
-// Puente mínimo: solo canales conocidos. La validación real ocurre en el principal (zod).
-const invokeSet = new Set<string>(INVOKE_CHANNELS)
+// Puente mínimo. El principal solo atiende canales registrados y valida cada entrada con zod.
 const eventSet = new Set<string>(EVENT_CHANNELS)
 
 contextBridge.exposeInMainWorld('akari', {
   invoke(channel: string, payload?: unknown) {
-    if (!invokeSet.has(channel)) return Promise.resolve({ ok: false, code: 'unknown_channel' })
+    if (!INVOKE_NAME.test(channel)) return Promise.resolve({ ok: false, code: 'unknown_channel' })
     return ipcRenderer.invoke(channel, payload)
   },
   on(channel: string, cb: (payload: unknown) => void) {

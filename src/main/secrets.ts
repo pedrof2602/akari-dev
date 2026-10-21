@@ -15,6 +15,8 @@ export interface Cipher {
 
 export class SecretStore {
   private memory = new Map<SecretName, string>()
+  /** Copia descifrada del archivo: se lee una vez, no en cada log. */
+  private disk: Partial<Record<SecretName, string>> | null = null
 
   constructor(
     private readonly file: string,
@@ -29,12 +31,14 @@ export class SecretStore {
   }
 
   private readAll(): Partial<Record<SecretName, string>> {
+    if (this.disk) return this.disk
     if (!existsSync(this.file) || !this.canPersist()) return {}
     try {
-      return JSON.parse(this.cipher.decrypt(readFileSync(this.file))) as Partial<Record<SecretName, string>>
+      this.disk = JSON.parse(this.cipher.decrypt(readFileSync(this.file))) as Partial<Record<SecretName, string>>
     } catch {
-      return {}
+      this.disk = {}
     }
+    return this.disk
   }
 
   get(name: SecretName): string | undefined {
@@ -60,7 +64,7 @@ export class SecretStore {
   delete(name: SecretName): void {
     this.memory.delete(name)
     if (!this.canPersist()) return
-    const all = this.readAll()
+    const all = { ...this.readAll() }
     delete all[name]
     this.write(all)
   }
@@ -74,5 +78,6 @@ export class SecretStore {
     const tmp = `${this.file}.tmp`
     writeFileSync(tmp, this.cipher.encrypt(JSON.stringify(all)), { mode: 0o600 })
     renameSync(tmp, this.file)
+    this.disk = all
   }
 }

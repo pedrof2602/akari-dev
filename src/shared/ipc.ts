@@ -31,7 +31,6 @@ export const invokeSchemas = {
   'project:inspect': z.object({ path: z.string().min(1).max(4096) }),
   'project:init': z.object({ path: z.string().min(1).max(4096) }),
   'project:add': z.object({ path: z.string().min(1).max(4096) }),
-  'project:remove': z.object({ projectId: id }),
   'project:relocate': z.object({ projectId: id }),
   'project:branches': z.object({ projectId: id }),
   'project:commands': z.object({ projectId: id }),
@@ -100,17 +99,8 @@ export const invokeSchemas = {
 export type InvokeChannel = keyof typeof invokeSchemas
 export const INVOKE_CHANNELS = Object.keys(invokeSchemas) as InvokeChannel[]
 
-export const EVENT_CHANNELS = [
-  'task:changed',
-  'task:entry',
-  'task:changes',
-  'task:stale',
-  'term:data',
-  'term:exit',
-  'nav:openTask',
-  'app:sound',
-  'app:envReady'
-] as const
+export { EVENT_CHANNELS } from './channels'
+import type { EVENT_CHANNELS } from './channels'
 export type EventChannel = (typeof EVENT_CHANNELS)[number]
 
 /** Respuesta uniforme: los errores viajan como datos con un código traducible, nunca como excepciones crudas. */

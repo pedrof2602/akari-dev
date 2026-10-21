@@ -53,6 +53,7 @@ export function App() {
     const offs = [
       on<Task>('task:changed', upsertTask),
       on<string>('nav:openTask', (id) => openTask(id)),
+      on<{ ok: boolean }>('app:envReady', ({ ok }) => setState({ shellEnvOk: ok })),
       on<{ taskId: string; stale: boolean }>('task:stale', ({ taskId, stale }) => setState((s) => ({ stale: { ...s.stale, [taskId]: stale } }))),
       on<{ status: TaskStatus }>('app:sound', ({ status }) => chime(status === 'ready' ? 'done' : status === 'failed' || status === 'no_quota' || status === 'prep_failed' ? 'error' : 'attention'))
     ]

@@ -31,15 +31,6 @@ export function run(cmd: string, args: readonly string[], opts: RunOptions = {})
   })
 }
 
-export class CommandError extends Error {
-  constructor(
-    public readonly code: string,
-    public readonly detail: string
-  ) {
-    super(`${code}: ${detail}`)
-  }
-}
-
 /** Cola por clave: operaciones del mismo repo nunca corren en paralelo (tareas-y-worktrees.md FR-007). */
 export class KeyedLock {
   private tails = new Map<string, Promise<unknown>>()

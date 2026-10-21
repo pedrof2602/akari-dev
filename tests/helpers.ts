@@ -74,7 +74,7 @@ export function setup(script: MockScript) {
     stale() {}
   }
   const launcher = mockLauncher(script)
-  const tm = new TaskManager({
+  const make = () => new TaskManager({
     store,
     worktreeRoot: join(data, 'worktrees'),
     overridesDir: join(data, 'overrides'),
@@ -84,7 +84,9 @@ export function setup(script: MockScript) {
     gh: { authOk: async () => false, createPr: async () => ({ ok: false }) },
     settings: () => ({ mergeStrategy: 'merge', inactivityMinutes: 10 })
   })
-  return { tm, store, seen, data, launcher }
+  const tm = make()
+  /** Otra instancia sobre la misma base: simula reabrir la app. */
+  return { tm, store, seen, data, launcher, restart: make }
 }
 
 export async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {

@@ -77,11 +77,6 @@ function createWindow(c: AppContext): BrowserWindow {
   w.webContents.on('will-navigate', (e, url) => {
     if (!isDev || !url.startsWith(process.env.ELECTRON_RENDERER_URL!)) e.preventDefault()
   })
-  const saveBounds = () => {
-    if (!w.isMaximized() && !w.isMinimized()) c.settings.update({ window: w.getBounds() })
-  }
-  w.on('resized', saveBounds)
-  w.on('moved', saveBounds)
   // Cerrar con tareas trabajando: un solo diálogo, con la ventana visible detrás (procesos-y-terminales.md H3).
   w.on('close', (e) => {
     if (quitting) return
@@ -102,6 +97,7 @@ function createWindow(c: AppContext): BrowserWindow {
         return
       }
     }
+    if (!w.isMaximized() && !w.isMinimized()) c.settings.update({ window: w.getBounds() })
     quitting = true
   })
   if (isDev) void w.loadURL(process.env.ELECTRON_RENDERER_URL!)

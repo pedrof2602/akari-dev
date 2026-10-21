@@ -132,9 +132,6 @@ export class Store {
       .prepare('INSERT INTO projects (id, path, name, default_branch, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(p.id, p.path, p.name, p.defaultBranch, p.createdAt)
   }
-  removeProject(id: string): void {
-    this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
-  }
   updateProjectPath(id: string, path: string): void {
     this.db.prepare('UPDATE projects SET path = ? WHERE id = ?').run(path, id)
   }

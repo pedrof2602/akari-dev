@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { initRepo } from '../src/main/git'
@@ -106,6 +106,25 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     expect(store.getTask(t.id)?.status).toBe('ready')
   })
 
+  it('squash con conflicto conserva los cambios sin commitear del usuario que no se pisan', async () => {
+    const repo = makeRepo()
+    const ctx = setup(writesFile('app.ts', 'export const a = 2\n') as never)
+    const { tm, store } = ctx
+    const p = await tm.addProject(repo)
+    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', mode: 'economic' })
+    await waitFor(() => store.getTask(t.id)?.status === 'ready')
+    writeFileSync(join(repo, 'app.ts'), 'export const a = 3\n')
+    sh(repo, 'commit', '-qam', 'cambio del usuario')
+    writeFileSync(join(repo, 'README.md'), '# notas sin commitear\n')
+    const squash = new (tm.constructor as typeof import('../src/main/tasks').TaskManager)({
+      ...(tm as unknown as { d: import('../src/main/tasks').TaskManagerDeps }).d,
+      settings: () => ({ mergeStrategy: 'squash', inactivityMinutes: 10 })
+    })
+    expect(await squash.acceptMerge(t.id)).toMatchObject({ ok: false, reason: 'conflict' })
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# notas sin commitear\n')
+    expect(sh(repo, 'diff', '--cached', '--name-only')).toBe('')
+  })
+
   it('no integra si los cambios sin commitear del usuario se pisan con los de la tarea', async () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile('app.ts', 'export const a = 2\n') as never)
@@ -142,11 +161,14 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
 
   it('reconciliación: tareas activas pasan a Interrumpida', async () => {
     const repo = makeRepo()
-    const { tm, store } = setup((() => undefined) as never)
+    const { tm, store, restart } = setup((() => undefined) as never)
     const p = await tm.addProject(repo)
     const t = await tm.create({ projectId: p.id, goal: 'Larga', mode: 'economic' })
     await waitFor(() => store.getTask(t.id)?.status === 'working')
+    // Con la sesión viva, reconciliar (p. ej. al reubicar un proyecto) no la toca.
     await tm.reconcile()
+    expect(store.getTask(t.id)?.status).toBe('working')
+    await restart().reconcile()
     expect(store.getTask(t.id)?.status).toBe('interrupted')
   })
 
