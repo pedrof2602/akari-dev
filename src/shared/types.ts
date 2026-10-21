@@ -223,6 +223,17 @@ export interface SkillPreview {
   candidates: string[] | null
 }
 
+/** Vista previa de todas las habilidades de un repo. */
+export interface SkillBundle {
+  id: string
+  origin: string
+  source: string
+  revision: string | null
+  items: (Omit<SkillPreview, 'id' | 'origin' | 'source' | 'revision' | 'candidates'> & { folder: string; error: string | null })[]
+  /** El repo tiene más de 50: se muestran las primeras. */
+  truncated: boolean
+}
+
 export interface IssueSummary {
   number: number
   title: string

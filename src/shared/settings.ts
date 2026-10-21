@@ -26,6 +26,8 @@ export const settingsSchema = z.object({
   shellTimeoutSec: z.number().int().min(1).default(10),
   extraEnvAllow: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).default([]),
   apiModeEnabled: z.boolean().default(false),
+  /** Pasar tus MCP de Claude Code a las tareas por API (OpenRouter, Anthropic API). Lo que devuelvan va a ese modelo. */
+  shareMcpWithApi: z.boolean().default(false),
   changesPanelOpen: z.boolean().default(true),
   lastProjectId: z.string().nullable().default(null),
   window: z

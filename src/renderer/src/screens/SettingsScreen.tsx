@@ -53,7 +53,7 @@ function Select<K extends keyof Settings>({ k, options, label }: { k: K; options
   )
 }
 
-function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled'; label: string }) {
+function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' | 'shareMcpWithApi'; label: string }) {
   const v = useStore((s) => s.settings[k])
   return (
     <label className="switch">
@@ -143,6 +143,11 @@ function Models() {
       <button type="button" className="link small" onClick={() => void call('app:openExternal', { url: 'https://openrouter.ai/models' })}>
         {t('models.browse')}
       </button>
+      <h2 className="section-title">{t('models.apiTitle')}</h2>
+      <p className="muted small">{t('models.apiSkills')}</p>
+      <Field label={t('models.shareMcp')} hint={t('models.shareMcpHint')}>
+        <Toggle k="shareMcpWithApi" label={t('models.shareMcp')} />
+      </Field>
     </>
   )
 }

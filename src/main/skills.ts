@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
-import type { SkillCatalog, SkillFinding, SkillInfo, SkillPreview } from '../shared/types'
+import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview } from '../shared/types'
 import type { Store } from './db'
 import { git } from './git'
 import { TaskError } from './tasks'
@@ -13,6 +13,7 @@ const CATALOG_URL = 'https://claudeskills.info/api/v1/search'
 const MAX_FILES = 200
 const MAX_BYTES = 5 * 1024 * 1024
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const MAX_BUNDLE = 50
 const SCRIPT_EXT = /\.(sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|php|ps1|bat|cmd|exe|bin)$/i
 
 /** Destino de instalación. v1: solo Claude Code; otro agente es otra implementación de esto. */
@@ -92,13 +93,13 @@ export function skillMeta(skillMd: string, folder: string): { name: string | nul
 
 interface PreviewState {
   dir: string
-  folder: string
-  name: string
   origin: string
   source: string
   revision: string | null
-  hash: string
+  items: { folder: string; name: string; hash: string }[]
 }
+
+type SkillItem = Omit<SkillPreview, 'id' | 'origin' | 'source' | 'revision' | 'candidates'>
 
 export interface SkillsDeps {
   store: Store
@@ -155,6 +156,63 @@ export function createSkills(d: SkillsDeps) {
       .map((s) => ({ name: s.name, description: s.description, category: s.category, source: s.source, origin: originOf(s.source), installed: false, enabled: false, managed: false }))
   }
 
+  /** Clon superficial y sin contenido: se listan los SKILL.md sin bajar el repo entero. */
+  async function cloneRepo(source: string): Promise<{ gh: GitHubSource; id: string; dir: string; folders: string[] }> {
+    const gh = parseGitHubUrl(source)
+    if (!gh) throw new TaskError('skill_bad_url')
+    const id = randomUUID()
+    const dir = join(previewRoot, id)
+    mkdirSync(previewRoot, { recursive: true })
+    const url = `https://github.com/${gh.owner}/${gh.repo}.git`
+    const clone = await git(previewRoot, ['clone', '--depth', '1', '--filter=blob:none', '--no-checkout', ...(gh.ref ? ['--branch', gh.ref] : []), url, id], 90_000)
+    if (clone.code !== 0) return fail(dir, 'skill_clone_failed', clone.stderr.trim().split('\n').at(-1))
+    const tree = await git(dir, ['ls-tree', '-r', '-z', '--name-only', 'HEAD'])
+    const folders = tree.stdout
+      .split('\0')
+      .filter((p) => p === 'SKILL.md' || p.endsWith('/SKILL.md'))
+      .map((p) => p.slice(0, -'SKILL.md'.length).replace(/\/$/, ''))
+    return { gh, id, dir, folders }
+  }
+
+  async function checkout(dir: string, folders: string[]): Promise<void> {
+    const co = await git(dir, ['checkout', 'HEAD', '--', ...(folders.includes('') ? ['.'] : folders)], 120_000)
+    if (co.code !== 0) fail(dir, 'skill_clone_failed', co.stderr.trim().split('\n').at(-1))
+  }
+
+  async function readSkill(dir: string, folder: string, repo: string): Promise<{ preview: SkillItem; hash: string }> {
+    const files = readFolder(join(dir, folder))
+    const skillMd = files.find((f) => f.path === 'SKILL.md')?.text ?? ''
+    const meta = skillMeta(skillMd, basename(folder) || repo)
+    if (!meta.name) throw new TaskError('skill_bad_name')
+    const hash = createHash('sha256')
+    for (const f of files) hash.update(f.path).update('\0').update(f.text ?? String(f.size))
+    const names = await installedNames()
+    return {
+      hash: hash.digest('hex'),
+      preview: {
+        name: meta.name,
+        description: meta.description.slice(0, 400),
+        skillMd,
+        files: files.map((f) => ({ path: f.path, size: f.size, script: SCRIPT_EXT.test(f.path) || (f.text?.startsWith('#!') ?? false) })),
+        findings: scanSkill(files.filter((f) => f.text != null).map((f) => ({ path: f.path, text: f.text! }))),
+        exists: managed().has(meta.name) ? 'managed' : names.active.includes(meta.name) ? 'unmanaged' : null
+      }
+    }
+  }
+
+  async function revisionOf(dir: string): Promise<string | null> {
+    return (await git(dir, ['rev-parse', 'HEAD'])).stdout.trim() || null
+  }
+
+  /** Solo se conserva la última vista previa sin instalar: las demás se borran. */
+  function keep(id: string, state: PreviewState): void {
+    for (const [k, p] of previews) {
+      rmSync(p.dir, { recursive: true, force: true })
+      previews.delete(k)
+    }
+    previews.set(id, state)
+  }
+
   return {
     async catalog(query: string): Promise<SkillCatalog> {
       const names = await installedNames()
@@ -205,92 +263,81 @@ export function createSkills(d: SkillsDeps) {
     },
 
     async preview(source: string, path?: string): Promise<SkillPreview> {
-      const gh = parseGitHubUrl(source)
-      if (!gh) throw new TaskError('skill_bad_url')
-      const id = randomUUID()
-      const dir = join(previewRoot, id)
-      mkdirSync(previewRoot, { recursive: true })
-      // Clon superficial y sin contenido: se listan los SKILL.md sin bajar el repo entero.
-      const url = `https://github.com/${gh.owner}/${gh.repo}.git`
-      const clone = await git(previewRoot, ['clone', '--depth', '1', '--filter=blob:none', '--no-checkout', ...(gh.ref ? ['--branch', gh.ref] : []), url, id], 90_000)
-      if (clone.code !== 0) {
-        rmSync(dir, { recursive: true, force: true })
-        throw new TaskError('skill_clone_failed', clone.stderr.trim().split('\n').at(-1))
-      }
-      const tree = await git(dir, ['ls-tree', '-r', '-z', '--name-only', 'HEAD'])
-      const folders = tree.stdout
-        .split('\0')
-        .filter((p) => p === 'SKILL.md' || p.endsWith('/SKILL.md'))
-        .map((p) => p.slice(0, -'SKILL.md'.length).replace(/\/$/, ''))
-      const want = (path ?? gh.path).replace(/^\/+|\/+$/g, '')
-      const base = { id, origin: originOf(source), source, revision: null, name: '', description: '', skillMd: '', files: [], findings: [], exists: null }
-      const inside = folders.filter((f) => !want || f === want || f.startsWith(`${want}/`))
-      if (!inside.length) {
-        rmSync(dir, { recursive: true, force: true })
-        throw new TaskError('skill_not_found')
-      }
+      const repo = await cloneRepo(source)
+      const want = (path ?? repo.gh.path).replace(/^\/+|\/+$/g, '')
+      const inside = repo.folders.filter((f) => !want || f === want || f.startsWith(`${want}/`))
+      const base = { id: repo.id, origin: originOf(source), source, revision: null }
+      if (!inside.length) return fail(repo.dir, 'skill_not_found')
       if (inside.length > 1 && !inside.includes(want)) {
-        rmSync(dir, { recursive: true, force: true })
-        return { ...base, candidates: inside.slice(0, 100) }
+        rmSync(repo.dir, { recursive: true, force: true })
+        return { ...base, name: '', description: '', skillMd: '', files: [], findings: [], exists: null, candidates: inside.slice(0, MAX_BUNDLE) }
       }
       const folder = inside.includes(want) ? want : inside[0]!
-      const co = await git(dir, ['checkout', 'HEAD', '--', folder || '.'], 90_000)
-      if (co.code !== 0) {
-        rmSync(dir, { recursive: true, force: true })
-        throw new TaskError('skill_clone_failed', co.stderr.trim().split('\n').at(-1))
+      await checkout(repo.dir, [folder])
+      let item: Awaited<ReturnType<typeof readSkill>>
+      try {
+        item = await readSkill(repo.dir, folder, repo.gh.repo)
+      } catch (e) {
+        rmSync(repo.dir, { recursive: true, force: true })
+        throw e
       }
-      const root = join(dir, folder)
-      const files = readFolder(root)
-      const skillMd = files.find((f) => f.path === 'SKILL.md')?.text ?? ''
-      const meta = skillMeta(skillMd, basename(folder) || gh.repo)
-      if (!meta.name) {
-        rmSync(dir, { recursive: true, force: true })
-        throw new TaskError('skill_bad_name')
-      }
-      const revision = (await git(dir, ['rev-parse', 'HEAD'])).stdout.trim() || null
-      const hash = createHash('sha256')
-      for (const f of files) hash.update(f.path).update('\0').update(f.text ?? String(f.size))
-      // Solo se conserva la última vista previa sin instalar: las demás se borran.
-      for (const [k, p] of previews) {
-        rmSync(p.dir, { recursive: true, force: true })
-        previews.delete(k)
-      }
-      previews.set(id, { dir, folder, name: meta.name, origin: base.origin, source, revision, hash: hash.digest('hex') })
-      const names = await installedNames()
-      const exists = managed().has(meta.name) ? 'managed' : names.active.includes(meta.name) ? 'unmanaged' : null
-      return {
-        ...base,
-        revision,
-        name: meta.name,
-        description: meta.description.slice(0, 400),
-        skillMd,
-        files: files.map((f) => ({ path: f.path, size: f.size, script: SCRIPT_EXT.test(f.path) || (f.text?.startsWith('#!') ?? false) })),
-        findings: scanSkill(files.filter((f) => f.text != null).map((f) => ({ path: f.path, text: f.text! }))),
-        exists,
-        candidates: null
-      }
+      const revision = await revisionOf(repo.dir)
+      keep(repo.id, { dir: repo.dir, origin: base.origin, source, revision, items: [{ folder, name: item.preview.name, hash: item.hash }] })
+      return { ...base, ...item.preview, revision, candidates: null }
     },
 
-    /** Copia la carpeta tal cual; nunca ejecuta nada. No pisa una habilidad que la app no instaló. */
-    async install(previewId: string): Promise<SkillInfo> {
+    /** Todas las habilidades de un repo en una sola vista previa, cada una con su chequeo. */
+    async previewBundle(source: string): Promise<SkillBundle> {
+      const repo = await cloneRepo(source)
+      const folders = repo.folders.filter((f) => !repo.gh.path || f === repo.gh.path || f.startsWith(`${repo.gh.path}/`)).slice(0, MAX_BUNDLE)
+      if (!folders.length) return fail(repo.dir, 'skill_not_found')
+      await checkout(repo.dir, folders)
+      const items: (SkillItem & { folder: string; error: string | null })[] = []
+      const ok: PreviewState['items'] = []
+      for (const folder of folders) {
+        try {
+          const r = await readSkill(repo.dir, folder, repo.gh.repo)
+          // Dos carpetas con el mismo nombre irían al mismo lugar: se instala la primera.
+          if (ok.some((x) => x.name === r.preview.name)) throw new TaskError('skill_duplicate', r.preview.name)
+          items.push({ ...r.preview, folder, error: null })
+          if (r.preview.exists !== 'unmanaged') ok.push({ folder, name: r.preview.name, hash: r.hash })
+        } catch (e) {
+          items.push({ folder, name: basename(folder) || repo.gh.repo, description: '', skillMd: '', files: [], findings: [], exists: null, error: e instanceof TaskError ? e.code : 'skill_unreadable' })
+        }
+      }
+      const revision = await revisionOf(repo.dir)
+      keep(repo.id, { dir: repo.dir, origin: originOf(source), source, revision, items: ok })
+      return { id: repo.id, origin: originOf(source), source, revision, items, truncated: repo.folders.length > folders.length }
+    },
+
+    /** Copia cada carpeta tal cual; nunca ejecuta nada. No pisa una habilidad que la app no instaló. */
+    async install(previewId: string): Promise<{ installed: string[]; skipped: { name: string; code: string }[] }> {
       const p = previews.get(previewId)
       if (!p) throw new TaskError('skill_preview_expired')
       const active = await d.target.activeDir()
-      const dest = join(active, p.name)
-      const own = managed().has(p.name)
-      if (existsSync(dest) && !own) throw new TaskError('skill_exists', p.name)
       mkdirSync(active, { recursive: true })
-      const tmp = join(active, `.${p.name}.akari-tmp`)
-      rmSync(tmp, { recursive: true, force: true })
-      cpSync(join(p.dir, p.folder), tmp, { recursive: true, filter: (src) => basename(src) !== '.git' })
-      rmSync(dest, { recursive: true, force: true })
-      rmSync(join(d.target.disabledDir(), p.name), { recursive: true, force: true })
-      renameSync(tmp, dest)
-      d.store.upsertSkill({ name: p.name, origin: p.origin, revision: p.revision, target: d.target.id, contentHash: p.hash })
+      const own = managed()
+      const installed: string[] = []
+      const skipped: { name: string; code: string }[] = []
+      for (const it of p.items) {
+        const dest = join(active, it.name)
+        if (existsSync(dest) && !own.has(it.name)) {
+          skipped.push({ name: it.name, code: 'skill_exists' })
+          continue
+        }
+        const tmp = join(active, `.${it.name}.akari-tmp`)
+        rmSync(tmp, { recursive: true, force: true })
+        cpSync(join(p.dir, it.folder), tmp, { recursive: true, filter: (src) => basename(src) !== '.git' })
+        rmSync(dest, { recursive: true, force: true })
+        rmSync(join(d.target.disabledDir(), it.name), { recursive: true, force: true })
+        renameSync(tmp, dest)
+        d.store.upsertSkill({ name: it.name, origin: p.origin, revision: p.revision, target: d.target.id, contentHash: it.hash })
+        installed.push(it.name)
+      }
       rmSync(p.dir, { recursive: true, force: true })
       previews.delete(previewId)
-      const meta = skillMeta(safeRead(join(dest, 'SKILL.md')), p.name)
-      return { name: p.name, description: meta.description, origin: p.origin, source: p.source, installed: true, enabled: true, managed: true }
+      if (!installed.length && skipped.length === 1) throw new TaskError('skill_exists', skipped[0]!.name)
+      return { installed, skipped }
     },
 
     /** Desactivar mueve la carpeta fuera de la vista de Claude Code, a los datos de la app. */
@@ -338,3 +385,9 @@ function move(from: string, to: string): void {
     rmSync(from, { recursive: true, force: true })
   }
 }
+
+function fail(dir: string, code: string, detail?: string): never {
+  rmSync(dir, { recursive: true, force: true })
+  throw new TaskError(code, detail)
+}
+

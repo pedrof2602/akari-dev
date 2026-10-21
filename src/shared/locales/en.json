@@ -386,7 +386,9 @@
     "skill_too_big": "The skill is too big (over 200 files or 5 MB).",
     "skill_preview_expired": "The preview expired. Open it again.",
     "skill_exists": "There's already a skill called {{detail}} that the app didn't install.",
-    "skill_not_managed": "The app didn't install that skill: manage it from ~/.claude/skills."
+    "skill_not_managed": "The app didn't install that skill: manage it from ~/.claude/skills.",
+    "skill_duplicate": "There are two skills named {{detail}} in the repo: only the first is installed.",
+    "skill_unreadable": "Couldn't read this skill."
   },
   "project": {
     "init": {
@@ -588,7 +590,11 @@
       "codex": "Runs with your ChatGPT account; you see the conversation in the app.",
       "openrouter": "Billed per use to your OpenRouter account; it asks for permissions with buttons.",
       "anthropic": "Billed per use with your Anthropic API key."
-    }
+    },
+    "apiTitle": "Tasks with OpenRouter or an API key",
+    "apiSkills": "They run with a separate Claude Code configuration that can't see your subscription session. They still use your skills from ~/.claude/skills (except the ones from your claude.ai account).",
+    "shareMcp": "Use my MCP servers too",
+    "shareMcpHint": "Passes your Claude Code MCP servers (for example Context7) to them. Whatever they return is sent to the OpenRouter or API model: turn it on only if you're fine with that."
   },
   "budget": {
     "limit": "Monthly cap",
@@ -726,6 +732,23 @@
     "acceptRisk": "I read the warnings and want to install it anyway.",
     "install": "Install in Claude Code",
     "update": "Update",
-    "installed": "{{name}} installed in Claude Code"
+    "installed": "{{name}} installed in Claude Code",
+    "installAll_one": "Install {{count}}",
+    "installAll_other": "Install all ({{count}})",
+    "seeBundle": "See the whole {{origin}} bundle",
+    "bundleTitle": "{{origin}} bundle",
+    "downloadingAll": "Downloading the bundle…",
+    "bundleClean_one": "{{count}} skill, nothing suspicious.",
+    "bundleClean_other": "{{count}} skills, nothing suspicious.",
+    "bundleFlagged_one": "{{count}} skill · {{flagged}} with warnings: open it to read them.",
+    "bundleFlagged_other": "{{count}} skills · {{flagged}} with warnings: open them to read them.",
+    "truncated": "The repo has more than 50 skills: showing the first 50.",
+    "keepsYours": "You already have it: left untouched",
+    "hasDanger": "Has danger warnings",
+    "hasWarn": "Has warnings",
+    "acceptRiskAll": "I read the warnings and want to install the bundle anyway.",
+    "installedMany_one": "Installed {{count}} skill in Claude Code",
+    "installedMany_other": "Installed {{count}} skills in Claude Code",
+    "skipped": "Left untouched: {{names}} (you already had them)"
   }
 }

@@ -112,6 +112,23 @@ describe('habilidades: instalar desde un repo', () => {
     expect(existsSync(dest)).toBe(false)
   })
 
+  it('instala el paquete completo de un repo sin tocar las que ya tenías', async () => {
+    const { svc, home, marker } = fixture()
+    mkdirSync(join(home, '.claude/skills/mine'), { recursive: true })
+    writeFileSync(join(home, '.claude/skills/mine/SKILL.md'), 'mía')
+    const b = await svc.previewBundle('https://github.com/demo/skills/tree/main/skills')
+    expect(b.items.map((i) => [i.name, i.exists, i.error])).toEqual([
+      ['evil', null, null],
+      ['good', null, null],
+      ['mine', 'unmanaged', null]
+    ])
+    expect(b.items[0]!.findings[0]).toMatchObject({ key: 'override' })
+    expect(await svc.install(b.id)).toEqual({ installed: ['evil', 'good'], skipped: [] })
+    expect(readFileSync(join(home, '.claude/skills/mine/SKILL.md'), 'utf8')).toBe('mía')
+    expect(existsSync(join(home, '.claude/skills/good/run.sh'))).toBe(true)
+    expect(existsSync(marker)).toBe(false)
+  })
+
   it('sin catálogo usa el índice local y marca las instaladas', async () => {
     const { home, data } = fixture()
     const store = new Store(join(data, 'b.db'))

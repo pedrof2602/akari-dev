@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import type { Settings } from '../shared/settings'
 import type { Provider } from '../shared/types'
 import { createCodexSession } from './agents/codex'
@@ -13,6 +13,7 @@ import type { AppPaths } from './paths'
 import type { SecretStore } from './secrets'
 import { TaskError, type Launcher } from './tasks'
 import { whichAll } from './tools'
+import { claudeUserConfigFile, claudeUserDir, linkUserSkills, writeMcpConfig } from './profiles'
 
 // Arma el lanzamiento de cada proveedor: binario, args y entorno (lanzamiento-de-agentes.md FR-020..FR-024).
 
@@ -26,6 +27,9 @@ export interface LauncherDeps {
   theme: () => 'light' | 'dark'
 }
 
+// Carpeta "economico": nombre de antes de los proveedores, se mantiene para no perder la config ya creada.
+const profileDir = (paths: AppPaths, provider: 'openrouter' | 'anthropic') => join(paths.profiles, provider === 'openrouter' ? 'economico' : 'api')
+
 export function modeInput(
   provider: Provider,
   d: Pick<LauncherDeps, 'paths' | 'settings' | 'theme'>,
@@ -34,12 +38,8 @@ export function modeInput(
 ): ModeEnvInput {
   const s = d.settings()
   const input: ModeEnvInput = { id: provider, session, theme: d.theme(), extraAllow: s.extraEnvAllow }
-  // Carpeta "economico": nombre de antes de los proveedores, se mantiene para no perder la config ya creada.
-  if (provider === 'openrouter') {
-    input.configDir = join(d.paths.profiles, 'economico')
-    input.model = model ?? undefined
-  }
-  if (provider === 'anthropic') input.configDir = join(d.paths.profiles, 'api')
+  if (provider === 'openrouter' || provider === 'anthropic') input.configDir = profileDir(d.paths, provider)
+  if (provider === 'openrouter') input.model = model ?? undefined
   if (input.configDir) mkdirSync(input.configDir, { recursive: true })
   return input
 }
@@ -90,7 +90,20 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
         return session
       }
       spec.env = await envFor(task.provider, { AKARI_TASK_ID: task.id }, task.model)
-      return task.provider === 'codex' ? createCodexSession(spec, cb) : createStreamJsonSession(spec, cb)
+      if (task.provider === 'codex') return createCodexSession(spec, cb)
+      // Perfil por API: ve tus habilidades (enlaces) y, si lo activaste, tus MCP; nunca tu sesión de la suscripción.
+      linkUserSkills(profileDir(d.paths, task.provider), join(claudeUserDir(base), 'skills'))
+      const mcp = d.settings().shareMcpWithApi ? writeMcpConfig(d.paths.sessions, task.sessionId, claudeUserConfigFile(base)) : null
+      if (!mcp) return createStreamJsonSession(spec, cb)
+      spec.mcpConfig = mcp
+      return createStreamJsonSession(spec, {
+        ...cb,
+        signal(s) {
+          // El archivo puede tener keys de tus servidores MCP: vive solo mientras dura la sesión.
+          if (s.type === 'exit') rmSync(mcp, { force: true })
+          cb.signal(s)
+        }
+      })
     }
   }
 }

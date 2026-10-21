@@ -51,6 +51,8 @@ export interface LaunchSpec {
   resumeId: string | null
   prompt: string
   settingsFile?: string
+  /** `--mcp-config` para perfiles por API, si el usuario compartió sus MCP. */
+  mcpConfig?: string
   sandbox?: 'read-only' | 'workspace-write'
 }
 

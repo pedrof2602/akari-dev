@@ -13,13 +13,13 @@ import { TaskError } from './tasks'
 app.commandLine.appendSwitch('class', 'akari-dev')
 // Tests e2e: nunca tocar el llavero real del usuario.
 if (process.env.AKARI_E2E === '1') app.commandLine.appendSwitch('password-store', 'basic')
-if (!app.requestSingleInstanceLock()) app.quit()
-
 const paths = resolvePaths()
 ensurePaths(paths)
 // Electron guarda su caché en userData: se aloja dentro de las rutas XDG propias (FR-005).
 app.setPath('userData', join(paths.cache, 'electron'))
 app.setPath('sessionData', join(paths.cache, 'electron'))
+// El candado vive en userData: una instancia por carpeta de datos (AKARI_DATA_DIR no choca con la app real).
+if (!app.requestSingleInstanceLock()) app.quit()
 
 let ctx: AppContext | null = null
 let win: BrowserWindow | null = null

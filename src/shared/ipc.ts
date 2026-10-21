@@ -85,6 +85,7 @@ export const invokeSchemas = {
   'skills:catalog': z.object({ query: z.string().max(200) }),
   'skills:installed': z.undefined(),
   'skills:preview': z.object({ source: z.string().min(1).max(2000), path: z.string().max(1000).optional() }),
+  'skills:previewBundle': z.object({ source: z.string().min(1).max(2000) }),
   'skills:install': z.object({ previewId: id }),
   'skills:uninstall': z.object({ name: z.string().min(1).max(200) }),
   'skills:toggle': z.object({ name: z.string().min(1).max(200), enabled: z.boolean() }),

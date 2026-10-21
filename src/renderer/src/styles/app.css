@@ -2102,6 +2102,47 @@ td.diff-add + .ln {
   gap: var(--space-3);
   flex: none;
 }
+.bundle-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.bundle-item {
+  border-bottom: 1px solid var(--border);
+}
+.bundle-item summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  cursor: pointer;
+}
+.bundle-item summary .chip {
+  margin-left: auto;
+  flex: none;
+}
+.bundle-body {
+  padding: 0 var(--space-1) var(--space-3);
+}
+.tone-danger {
+  color: var(--danger);
+  flex: none;
+}
+.tone-warning {
+  color: var(--warning);
+  flex: none;
+}
+.tone-success {
+  color: var(--success);
+  flex: none;
+}
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 .candidate-list {
   max-height: 320px;
   overflow: auto;

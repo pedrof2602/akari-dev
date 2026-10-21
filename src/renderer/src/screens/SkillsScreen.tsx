@@ -4,7 +4,7 @@ import { CircleCheck, FileCode, FolderGit2, OctagonAlert, Search, Sparkles, Star
 import { call } from '../api'
 import { attempt, errorText } from '../lib'
 import { toast } from '../store'
-import type { SkillCatalog, SkillInfo, SkillPreview } from '../../../shared/types'
+import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview } from '../../../shared/types'
 import { Button, Confirm, Dialog, EmptyState, Help, Spinner } from '../components/ui'
 
 type Tab = 'explore' | 'installed'
@@ -14,6 +14,7 @@ export function SkillsScreen() {
   const [tab, setTab] = useState<Tab>('explore')
   const [installed, setInstalled] = useState<SkillInfo[] | null>(null)
   const [preview, setPreview] = useState<{ source: string; path?: string } | null>(null)
+  const [bundle, setBundle] = useState<string | null>(null)
   const [fromGitHub, setFromGitHub] = useState(false)
   const [catalogTick, setCatalogTick] = useState(0)
 
@@ -22,6 +23,7 @@ export function SkillsScreen() {
 
   const done = () => {
     setPreview(null)
+    setBundle(null)
     void loadInstalled()
     setCatalogTick((n) => n + 1)
   }
@@ -55,7 +57,20 @@ export function SkillsScreen() {
           }}
         />
       )}
-      {preview && <PreviewDialog key={`${preview.source}|${preview.path ?? ''}`} {...preview} onPick={(path) => setPreview({ ...preview, path })} onClose={() => setPreview(null)} onInstalled={done} />}
+      {preview && (
+        <PreviewDialog
+          key={`${preview.source}|${preview.path ?? ''}`}
+          {...preview}
+          onPick={(path) => setPreview({ ...preview, path })}
+          onBundle={(source) => {
+            setPreview(null)
+            setBundle(source)
+          }}
+          onClose={() => setPreview(null)}
+          onInstalled={done}
+        />
+      )}
+      {bundle && <BundleDialog source={bundle} onClose={() => setBundle(null)} onInstalled={done} />}
     </div>
   )
 }
@@ -238,12 +253,14 @@ function PreviewDialog({
   source,
   path,
   onPick,
+  onBundle,
   onClose,
   onInstalled
 }: {
   source: string
   path?: string
   onPick: (path: string) => void
+  onBundle: (source: string) => void
   onClose: () => void
   onInstalled: () => void
 }) {
@@ -271,10 +288,10 @@ function PreviewDialog({
   const install = async () => {
     if (!p) return
     setBusy(true)
-    const r = await attempt(() => call<SkillInfo>('skills:install', { previewId: p.id }), { retry: false })
+    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: p.id }), { retry: false })
     setBusy(false)
     if (r) {
-      toast({ kind: 'success', text: t('skills.installed', { name: r.name }) })
+      toast({ kind: 'success', text: t('skills.installed', { name: r.installed[0] }) })
       onInstalled()
     }
   }
@@ -310,7 +327,12 @@ function PreviewDialog({
         <Spinner label={t('skills.downloading')} />
       ) : p.candidates ? (
         <div className="stack">
-          <p>{t('skills.pickOne', { count: p.candidates.length, origin: p.origin })}</p>
+          <div className="row-between">
+            <p>{t('skills.pickOne', { count: p.candidates.length, origin: p.origin })}</p>
+            <Button variant="primary" onClick={() => onBundle(repoRoot(source))}>
+              {t('skills.installAll', { count: p.candidates.length })}
+            </Button>
+          </div>
           <ul className="plain-list candidate-list">
             {p.candidates.map((c) => (
               <li key={c}>
@@ -326,7 +348,10 @@ function PreviewDialog({
           {p.description && <p>{p.description}</p>}
           <p className="muted small mono">
             {p.origin}
-            {p.revision && ` · ${p.revision.slice(0, 7)}`}
+            {p.revision && ` · ${p.revision.slice(0, 7)}`} ·{' '}
+            <button type="button" className="link small" onClick={() => onBundle(repoRoot(source))}>
+              {t('skills.seeBundle', { origin: p.origin })}
+            </button>
           </p>
           {p.exists === 'unmanaged' && (
             <p className="callout callout-warning" role="alert">
@@ -339,25 +364,7 @@ function PreviewDialog({
             <h3 id="skill-check" className="section-title">
               {t('skills.checkTitle')}
             </h3>
-            {p.findings.length === 0 ? (
-              <p className="callout callout-success">
-                <CircleCheck size={16} aria-hidden /> {t('skills.checkClean')}
-              </p>
-            ) : (
-              <ul className="findings">
-                {p.findings.map((f) => (
-                  <li key={`${f.file}-${f.key}`} className={`finding finding-${f.severity}`}>
-                    {f.severity === 'danger' ? <OctagonAlert size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
-                    <div>
-                      <strong>{t(`skills.finding.${f.key}`)}</strong>
-                      <code className="finding-line">
-                        {f.file}:{f.lineNo} · {f.line}
-                      </code>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <Findings findings={p.findings} />
             <p className="muted small">{t('skills.checkNote')}</p>
           </section>
 
@@ -386,6 +393,154 @@ function PreviewDialog({
           {danger && !blocked && (
             <label className="check">
               <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> {t('skills.acceptRisk')}
+            </label>
+          )}
+        </div>
+      )}
+    </Dialog>
+  )
+}
+
+type InstallResult = { installed: string[]; skipped: { name: string; code: string }[] }
+
+/** URL del repo, sin carpeta: el paquete completo. */
+const repoRoot = (source: string) => source.replace(/^(https:\/\/github\.com\/[^/]+\/[^/]+).*$/, '$1')
+
+function Findings({ findings }: { findings: SkillFinding[] }) {
+  const { t } = useTranslation()
+  if (!findings.length)
+    return (
+      <p className="callout callout-success">
+        <CircleCheck size={16} aria-hidden /> {t('skills.checkClean')}
+      </p>
+    )
+  return (
+    <ul className="findings">
+      {findings.map((f) => (
+        <li key={`${f.file}-${f.key}`} className={`finding finding-${f.severity}`}>
+          {f.severity === 'danger' ? <OctagonAlert size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
+          <div>
+            <strong>{t(`skills.finding.${f.key}`)}</strong>
+            <code className="finding-line">
+              {f.file}:{f.lineNo} · {f.line}
+            </code>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Todo el paquete: cada habilidad con su chequeo y su SKILL.md, y una sola confirmación. */
+function BundleDialog({ source, onClose, onInstalled }: { source: string; onClose: () => void; onInstalled: () => void }) {
+  const { t } = useTranslation()
+  const [b, setB] = useState<SkillBundle | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [accept, setAccept] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    let live = true
+    setError(null)
+    setB(null)
+    call<SkillBundle>('skills:previewBundle', { source })
+      .then((r) => live && setB(r))
+      .catch((e) => live && setError(errorText(e).text))
+    return () => {
+      live = false
+    }
+  }, [source, tick])
+
+  const ok = b?.items.filter((i) => !i.error && i.exists !== 'unmanaged') ?? []
+  const danger = ok.some((i) => i.findings.some((f) => f.severity === 'danger'))
+  const flagged = ok.filter((i) => i.findings.length).length
+  const install = async () => {
+    if (!b) return
+    setBusy(true)
+    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: b.id }), { retry: false })
+    setBusy(false)
+    if (r) {
+      toast({ kind: 'success', text: t('skills.installedMany', { count: r.installed.length }), detail: r.skipped.length ? t('skills.skipped', { names: r.skipped.map((x) => x.name).join(', ') }) : undefined })
+      onInstalled()
+    }
+  }
+
+  return (
+    <Dialog
+      wide
+      title={b ? t('skills.bundleTitle', { origin: b.origin }) : t('skills.previewLoadingTitle')}
+      onClose={onClose}
+      footer={
+        b ? (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant={danger ? 'danger' : 'primary'} busy={busy} disabled={!ok.length || (danger && !accept)} onClick={() => void install()}>
+              {t('skills.installAll', { count: ok.length })}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {error ? (
+        <div className="stack">
+          <p className="callout callout-warning" role="alert">
+            <TriangleAlert size={16} aria-hidden /> {error}
+          </p>
+          <div>
+            <Button onClick={() => setTick((n) => n + 1)}>{t('common.retry')}</Button>
+          </div>
+        </div>
+      ) : !b ? (
+        <Spinner label={t('skills.downloadingAll')} />
+      ) : (
+        <div className="stack">
+          <p className="muted small mono">
+            {b.origin}
+            {b.revision && ` · ${b.revision.slice(0, 7)}`}
+          </p>
+          <p>{flagged ? t('skills.bundleFlagged', { count: ok.length, flagged }) : t('skills.bundleClean', { count: ok.length })}</p>
+          {b.truncated && <p className="muted small">{t('skills.truncated')}</p>}
+          <ul className="bundle-list">
+            {b.items.map((i) => {
+              const worst = i.findings.some((f) => f.severity === 'danger') ? 'danger' : i.findings.length ? 'warn' : null
+              return (
+                <li key={i.folder}>
+                  <details className="bundle-item">
+                    <summary>
+                      {worst === 'danger' ? (
+                        <OctagonAlert size={15} className="tone-danger" aria-label={t('skills.hasDanger')} />
+                      ) : worst ? (
+                        <TriangleAlert size={15} className="tone-warning" aria-label={t('skills.hasWarn')} />
+                      ) : (
+                        <CircleCheck size={15} className="tone-success" aria-label={t('skills.checkClean')} />
+                      )}
+                      <strong>{i.name}</strong>
+                      <span className="muted small truncate">{i.error ? t(`errors.${i.error}`, { detail: i.name }) : i.description}</span>
+                      {i.exists === 'unmanaged' && <span className="chip">{t('skills.keepsYours')}</span>}
+                      {i.exists === 'managed' && <span className="chip">{t('skills.update')}</span>}
+                    </summary>
+                    {!i.error && (
+                      <div className="stack bundle-body">
+                        <Findings findings={i.findings} />
+                        <p className="muted small mono">
+                          {i.files.map((f) => f.path).join(' · ')}
+                        </p>
+                        <pre className="skill-md">{i.skillMd}</pre>
+                      </div>
+                    )}
+                  </details>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="muted small">{t('skills.checkNote')}</p>
+          <p className="muted small">{t('skills.installNote')}</p>
+          {danger && (
+            <label className="check">
+              <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> {t('skills.acceptRiskAll')}
             </label>
           )}
         </div>

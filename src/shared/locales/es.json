@@ -386,7 +386,9 @@
     "skill_too_big": "La habilidad es demasiado grande (más de 200 archivos o 5 MB).",
     "skill_preview_expired": "La vista previa venció. Abrila de nuevo.",
     "skill_exists": "Ya hay una habilidad llamada {{detail}} que no instaló la app.",
-    "skill_not_managed": "Esa habilidad no la instaló la app: manejala desde ~/.claude/skills."
+    "skill_not_managed": "Esa habilidad no la instaló la app: manejala desde ~/.claude/skills.",
+    "skill_duplicate": "Hay dos habilidades llamadas {{detail}} en el repo: instalo solo la primera.",
+    "skill_unreadable": "No pude leer esta habilidad."
   },
   "project": {
     "init": {
@@ -588,7 +590,11 @@
       "codex": "Corre con tu cuenta de ChatGPT; ves la conversación en la app.",
       "openrouter": "Se factura por uso en tu cuenta de OpenRouter; los permisos te los pide con botones.",
       "anthropic": "Se factura por uso con tu API key de Anthropic."
-    }
+    },
+    "apiTitle": "Tareas con OpenRouter o API key",
+    "apiSkills": "Corren con una configuración de Claude Code aparte, que no ve tu sesión de la suscripción. Igual usan tus habilidades de ~/.claude/skills (menos las de tu cuenta de claude.ai).",
+    "shareMcp": "Usar mis MCP también",
+    "shareMcpHint": "Les pasa tus servidores MCP de Claude Code (por ejemplo Context7). Lo que devuelvan se manda al modelo de OpenRouter o de la API: activalo solo si estás de acuerdo con eso."
   },
   "budget": {
     "limit": "Tope mensual",
@@ -726,6 +732,23 @@
     "acceptRisk": "Leí los avisos y quiero instalarla igual.",
     "install": "Instalar en Claude Code",
     "update": "Actualizar",
-    "installed": "{{name}} instalada en Claude Code"
+    "installed": "{{name}} instalada en Claude Code",
+    "installAll_one": "Instalar {{count}}",
+    "installAll_other": "Instalar todas ({{count}})",
+    "seeBundle": "Ver todo el paquete de {{origin}}",
+    "bundleTitle": "Paquete {{origin}}",
+    "downloadingAll": "Bajando el paquete…",
+    "bundleClean_one": "{{count}} habilidad, sin nada sospechoso.",
+    "bundleClean_other": "{{count}} habilidades, sin nada sospechoso.",
+    "bundleFlagged_one": "{{count}} habilidad · {{flagged}} con avisos: abrila para leerlos.",
+    "bundleFlagged_other": "{{count}} habilidades · {{flagged}} con avisos: abrilas para leerlos.",
+    "truncated": "El repo tiene más de 50 habilidades: muestro las primeras 50.",
+    "keepsYours": "Ya la tenés: no se toca",
+    "hasDanger": "Tiene avisos de peligro",
+    "hasWarn": "Tiene avisos",
+    "acceptRiskAll": "Leí los avisos y quiero instalar el paquete igual.",
+    "installedMany_one": "Instalé {{count}} habilidad en Claude Code",
+    "installedMany_other": "Instalé {{count}} habilidades en Claude Code",
+    "skipped": "No toqué: {{names}} (ya las tenías)"
   }
 }

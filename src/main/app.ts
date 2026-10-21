@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -19,6 +18,7 @@ import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills } from './skills'
+import { claudeUserDir } from './profiles'
 import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
@@ -92,7 +92,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   // Habilidades de Claude Code: donde las busca el propio Claude (respeta CLAUDE_CONFIG_DIR del usuario).
   const skills = createSkills({
     store,
-    target: claudeTarget(async () => (await baseEnv()).CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), paths.data),
+    target: claudeTarget(async () => claudeUserDir(await baseEnv()), paths.data),
     cacheDir: paths.cache,
     index: skillIndex,
     // e2e: catálogo fijo en lugar de claudeskills.info.
@@ -383,6 +383,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:catalog': ({ query }) => skills.catalog(query),
     'skills:installed': () => skills.installed(),
     'skills:preview': ({ source, path }) => skills.preview(source, path),
+    'skills:previewBundle': ({ source }) => skills.previewBundle(source),
     'skills:install': ({ previewId }) => skills.install(previewId),
     'skills:uninstall': ({ name }) => skills.uninstall(name),
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),

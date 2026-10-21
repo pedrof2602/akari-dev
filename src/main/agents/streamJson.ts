@@ -16,7 +16,8 @@ export function streamJsonArgs(spec: LaunchSpec): string[] {
     '--output-format', 'stream-json',
     '--input-format', 'stream-json',
     '--permission-prompts', 'host',
-    ...modelArgs(spec)
+    ...modelArgs(spec),
+    ...(spec.mcpConfig ? ['--mcp-config', spec.mcpConfig] : [])
   ]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)
