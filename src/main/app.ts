@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -15,7 +15,7 @@ import { resolveLang, t } from './i18n'
 import { createLauncher } from './launcher'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
-import { recommendMode } from './recommend'
+import { createModelCatalog } from './models'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
 import { SettingsFile } from './settings'
@@ -85,6 +85,17 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   void hooks.start().catch((e) => log.error('No pude abrir el socket de hooks', e))
 
   const launcher = createLauncher({ paths, baseEnv, settings: () => settings.get(), secrets, hooks, hookScript, theme })
+  const models = createModelCatalog({
+    cacheFile: join(paths.cache, 'openrouter-models.json'),
+    hasOpenRouterKey: () => secrets.has('openrouter'),
+    codexEnv: () => launcher.envFor('codex'),
+    codexBin: async () => whichAll('codex', (await baseEnv()).PATH)[0] ?? null,
+    // e2e: lista fija en lugar de pedirla a openrouter.ai.
+    fetchImpl:
+      process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_MODELS
+        ? async () => new Response(readFileSync(process.env.AKARI_E2E_MODELS!, 'utf8'))
+        : undefined
+  })
   const ghEnv = () => ({ ...(shellEnv?.env ?? (process.env as Record<string, string>)) })
   const gh = createGh(ghEnv)
 
@@ -224,7 +235,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'tools:check': async () => {
       await shellEnvPromise
       return checkTools(
-        { quality: await launcher.envFor('quality'), second: await launcher.envFor('second'), base: await baseEnv() },
+        { claude: await launcher.envFor('claude'), codex: await launcher.envFor('codex'), base: await baseEnv() },
         settings.get().editor
       )
     },
@@ -270,8 +281,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
         issue = { number: input.issueNumber, url: full.url, title: full.title }
         goal = goalFromIssue({ number: input.issueNumber, ...full })
       }
-      if (input.mode === 'economic' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
-      return tasks.create({ id: input.id, projectId: input.projectId, goal, mode: input.mode, baseRef: input.baseRef, issue })
+      if (input.model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      settings.update({ lastModel: input.model })
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue })
     },
     'task:list': () => store.listTasks(),
     'task:messages': ({ taskId }) => store.listMessages(taskId),
@@ -281,9 +293,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'task:resume': ({ taskId }) => tasks.resume(taskId),
     'task:restartWithSummary': ({ taskId }) => tasks.restartWithSummary(taskId),
     'task:reset': ({ taskId }) => tasks.resetStatus(taskId),
-    'task:switchMode': ({ taskId, mode }) => {
-      if (mode === 'economic' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
-      return tasks.switchMode(taskId, mode)
+    'task:switchModel': ({ taskId, model }) => {
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.switchModel(taskId, model)
     },
     'task:review': ({ taskId, ignoreWs }) => tasks.review(taskId, ignoreWs),
     'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => tasks.acceptMerge(taskId, { confirmBranch, noVerify }),
@@ -309,11 +321,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'task:recreate': ({ taskId }) => tasks.recreateWorktree(taskId),
     'task:diagnostics': async ({ taskId }) => {
       const x = mustTask(taskId)
-      const env = await launcher.envFor(x.mode)
+      const env = await launcher.envFor(x.provider)
       return log.redact(
         [
           `Akari Dev ${app.getVersion()} · ${process.platform} ${process.arch}`,
-          `tarea ${x.id} · modo ${x.mode} · estado ${x.status} · agente ${x.agentVersion ?? '?'}`,
+          `tarea ${x.id} · ${x.provider} ${x.model ?? 'predeterminado'} ${x.effort ?? ''} · estado ${x.status} · agente ${x.agentVersion ?? '?'}`,
           `rama ${x.branch} · worktree ${x.worktreePath}`,
           `error ${JSON.stringify(x.error)}`,
           '--- entorno del agente (valores secretos ocultos)',
@@ -331,7 +343,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'login:open': async ({ tool }) => {
       const id = `login:${tool}`
-      const env = tool === 'claude' ? await launcher.envFor('quality') : tool === 'codex' ? await launcher.envFor('second') : await launcher.envFor('quality')
+      const env = await launcher.envFor(tool === 'codex' ? 'codex' : 'claude')
       const bin = whichAll(tool, env.PATH)[0]
       if (!bin) throw new TaskError('binary_missing', tool)
       const args = tool === 'claude' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
@@ -341,7 +353,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return id
     },
     'login:close': ({ tool }) => terminals.close(`login:${tool}`),
-    recommend: ({ goal }) => recommendMode(goal, secrets.has('openrouter')),
+    'models:list': ({ refresh }) => models.list(refresh),
     'gh:issues': async ({ projectId }) => {
       const p = store.getProject(projectId)
       if (!p) throw new TaskError('project_not_found')

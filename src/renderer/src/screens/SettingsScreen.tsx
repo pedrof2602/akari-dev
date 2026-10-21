@@ -7,7 +7,8 @@ import { setState, toast, useStore, type AppState } from '../store'
 import type { Settings } from '../../../shared/settings'
 import type { UsageData } from '../../../shared/types'
 import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
-import { Button, Confirm, Help, ModeDot, Spinner, useGuide } from '../components/ui'
+import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
+import { useModels } from '../components/ModelPicker'
 
 export function GuidePicker() {
   const { t } = useTranslation()
@@ -117,19 +118,27 @@ function Accounts() {
 
 function Models() {
   const { t } = useTranslation()
-  const models = useStore((s) => s.settings.economicModels)
   const summary = useStore((s) => s.settings.summaryModel)
-  const slot = (k: keyof typeof models) => (
-    <Field key={k} label={t(`models.${k}`)} hint={t(`models.${k}Hint`)}>
-      <input className="input mono" defaultValue={models[k]} placeholder={k === 'subagent' ? t('models.empty') : ''} onBlur={(e) => void updateSettings({ economicModels: { ...models, [k]: e.target.value.trim() } })} />
-    </Field>
-  )
+  const { catalog } = useModels()
   return (
     <>
       <p className="muted">{t('models.intro')}</p>
-      {(['sonnet', 'opus', 'haiku', 'subagent'] as const).map(slot)}
       <Field label={t('models.summary')} hint={t('models.summaryHint')}>
-        <input className="input mono" defaultValue={summary} onBlur={(e) => e.target.value.trim() && void updateSettings({ summaryModel: e.target.value.trim() })} />
+        <input
+          className="input mono"
+          list="openrouter-models"
+          defaultValue={summary}
+          onBlur={(e) => e.target.value.trim() && void updateSettings({ summaryModel: e.target.value.trim() })}
+        />
+        <datalist id="openrouter-models">
+          {catalog?.openrouter
+            .filter((m) => m.tier === 'cheap')
+            .map((m) => (
+              <option key={m.id} value={m.id ?? ''}>
+                {m.name}
+              </option>
+            ))}
+        </datalist>
       </Field>
       <button type="button" className="link small" onClick={() => void call('app:openExternal', { url: 'https://openrouter.ai/models' })}>
         {t('models.browse')}
@@ -168,21 +177,21 @@ function Budget() {
           <table className="usage-table">
             <thead>
               <tr>
-                <th scope="col">{t('budget.mode')}</th>
+                <th scope="col">{t('budget.provider')}</th>
                 <th scope="col">{t('budget.tasks')}</th>
                 <th scope="col">{t('budget.time')}</th>
                 <th scope="col">{t('budget.cost')}</th>
               </tr>
             </thead>
             <tbody>
-              {usage.byMode.map((m) => (
-                <tr key={m.mode}>
+              {usage.byProvider.map((m) => (
+                <tr key={m.provider}>
                   <td>
-                    <ModeDot mode={m.mode} /> {t(`modes.${m.mode}.name`)}
+                    <ProviderDot provider={m.provider} /> {t(`models.section.${m.provider}`)}
                   </td>
                   <td>{m.tasks}</td>
                   <td>{t('budget.minutes', { count: m.minutes })}</td>
-                  <td>{m.mode === 'quality' || m.mode === 'second' ? t('budget.subscription') : `US$ ${m.costUsd.toFixed(2)}`}</td>
+                  <td>{m.provider === 'claude' || m.provider === 'codex' ? t('budget.subscription') : `US$ ${m.costUsd.toFixed(2)}`}</td>
                 </tr>
               ))}
             </tbody>
@@ -246,10 +255,10 @@ function Advanced() {
       </Field>
       <Field label={t('advanced.profiles')} hint={t('advanced.profilesHint')}>
         <ul className="plain-list mono small">
-          <li>{t('modes.quality.name')}: claude · ~/.claude</li>
-          <li>{t('modes.economic.name')}: claude -p · {dataDir}/profiles/economico</li>
-          <li>{t('modes.second.name')}: codex exec · ~/.codex</li>
-          <li>{t('modes.api.name')}: claude -p · {dataDir}/profiles/api</li>
+          <li>{t('models.section.claude')}: claude · ~/.claude</li>
+          <li>{t('models.section.openrouter')}: claude -p · {dataDir}/profiles/economico</li>
+          <li>{t('models.section.codex')}: codex exec · ~/.codex</li>
+          <li>{t('models.section.anthropic')}: claude -p · {dataDir}/profiles/api</li>
         </ul>
       </Field>
       <Field label={t('advanced.apiMode')} hint={t('advanced.apiModeHint')}>

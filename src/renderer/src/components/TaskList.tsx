@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, Eye, Inbox } from 'lucide-react'
 import { FINAL_STATUSES, type Task } from '../../../shared/types'
 import { openTask, setState, useStore } from '../store'
-import { EmptyState, ModeDot, StatusLabel, relativeTime } from './ui'
+import { EmptyState, ProviderDot, StatusLabel, relativeTime } from './ui'
 
 export function useVisibleTasks(): Task[] {
   const tasks = useStore((s) => s.tasks)
@@ -54,7 +54,7 @@ export function TaskList({ compact }: { compact?: boolean }) {
       {tasks.map((x) => (
         <li key={x.id}>
           <button type="button" className={`task-row ${selected === x.id ? 'selected' : ''}`} aria-current={selected === x.id || undefined} onClick={() => openTask(x.id, x.status === 'ready' && view === 'review' ? 'review' : 'conversation')}>
-            <ModeDot mode={x.mode} />
+            <ProviderDot provider={x.provider} />
             <span className="task-title truncate">{x.title}</span>
             <span className="task-meta">
               <StatusLabel status={x.status} approximate={x.approximate} />

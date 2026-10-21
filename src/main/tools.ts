@@ -36,8 +36,8 @@ export const INSTALL_HINTS: Record<ToolCheck['id'], string> = {
 export const EDITOR_CANDIDATES = ['code', 'codium', 'cursor', 'zed', 'subl', 'idea']
 
 export interface ToolEnvs {
-  quality: Record<string, string>
-  second: Record<string, string>
+  claude: Record<string, string>
+  codex: Record<string, string>
   base: Record<string, string>
 }
 
@@ -60,8 +60,8 @@ export async function checkTools(envs: ToolEnvs, editor: string): Promise<ToolCh
     return { id, found: true, path: found, version: v, loggedIn: l, installHint: INSTALL_HINTS[id], others: all.slice(1) }
   }
   return Promise.all([
-    one('claude', 'claude', ['auth', 'status'], envs.quality),
-    one('codex', 'codex', ['login', 'status'], envs.second),
+    one('claude', 'claude', ['auth', 'status'], envs.claude),
+    one('codex', 'codex', ['login', 'status'], envs.codex),
     one('git', 'git', null, envs.base),
     one('gh', 'gh', ['auth', 'status'], envs.base),
     one('editor', editor, null, envs.base)

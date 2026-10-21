@@ -1,9 +1,19 @@
 #!/usr/bin/env node
-// Codex simulado: `--version`, `login status` y `exec --json` con eventos JSONL.
+// Codex simulado: `--version`, `login status`, `debug models` y `exec --json` con eventos JSONL.
 'use strict'
+const fs = require('node:fs')
 const args = process.argv.slice(2)
 if (args[0] === '--version') { console.log('codex-cli 0.0.0-simulado'); process.exit(0) }
 if (args[0] === 'login') process.exit(0)
+if (args[0] === 'debug') {
+  const level = (effort) => ({ effort, description: effort })
+  console.log(JSON.stringify({ models: [
+    { slug: 'gpt-6-sol', display_name: 'GPT-6-Sol', visibility: 'list', priority: 1, default_reasoning_level: 'medium', supported_reasoning_levels: ['low', 'medium', 'high'].map(level) },
+    { slug: 'gpt-oculto', display_name: 'Oculto', visibility: 'hide', priority: 0, supported_reasoning_levels: [] }
+  ] }))
+  process.exit(0)
+}
+if (process.env.AKARI_FAKE_LOG) fs.appendFileSync(process.env.AKARI_FAKE_LOG, JSON.stringify({ bin: 'codex', args }) + '\n')
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
 out({ type: 'thread.started', thread_id: 'th-1' })
 out({ type: 'turn.started' })

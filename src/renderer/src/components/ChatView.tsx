@@ -138,7 +138,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
 
   const groups = useMemo(() => group(entries), [entries])
   const working = task.status === 'working' || task.status === 'preparing'
-  const blockSend = task.mode === 'second' && working
+  const blockSend = task.provider === 'codex' && working
   const final = ['merged', 'pr_open', 'discarded', 'closing', 'integrating'].includes(task.status)
 
   const send = async () => {

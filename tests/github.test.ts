@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { goalFromIssue } from '../src/main/github'
 import { TaskManager, type TaskManagerDeps } from '../src/main/tasks'
-import { makeRepo, setup, sh, tmp, waitFor } from './helpers'
+import { OR, makeRepo, setup, sh, tmp, waitFor } from './helpers'
 
 /** Repo con un remoto "de GitHub" que en realidad apunta a un repo bare local (insteadOf). */
 function repoWithGithubRemote(): { repo: string; bare: string } {
@@ -36,7 +36,7 @@ describe('Abrir un pull request', () => {
       }
     })
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: goalFromIssue({ number: 12, title: 'Guardar no responde', body: 'x', url: 'u' }), mode: 'economic', issue: { number: 12, url: 'u', title: 'Guardar no responde' } })
+    const t = await tm.create({ projectId: p.id, goal: goalFromIssue({ number: 12, title: 'Guardar no responde', body: 'x', url: 'u' }), model: OR, issue: { number: 12, url: 'u', title: 'Guardar no responde' } })
     expect(t.title).toBe('#12 Guardar no responde')
     await waitFor(() => ctx.store.getTask(t.id)?.status === 'ready')
     await tm.review(t.id)
@@ -61,7 +61,7 @@ describe('Abrir un pull request', () => {
       cb.signal({ type: 'turn_done' })
     }) as never)
     const p = await ctx.tm.addProject(repo)
-    const t = await ctx.tm.create({ projectId: p.id, goal: 'X', mode: 'economic' })
+    const t = await ctx.tm.create({ projectId: p.id, goal: 'X', model: OR })
     await waitFor(() => ctx.store.getTask(t.id)?.status === 'ready')
     expect(await ctx.tm.acceptPr(t.id)).toEqual({ ok: false, reason: 'no_github' })
     expect(ctx.store.getTask(t.id)?.status).toBe('ready')

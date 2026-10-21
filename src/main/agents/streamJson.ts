@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { ChatEntry, ToolAction } from '../../shared/types'
 import { terminateTree } from '../procTree'
 import { classifyTool } from '../risk'
-import type { AgentCallbacks, AgentSession, LaunchSpec, PermissionDecision } from './types'
+import { modelArgs, type AgentCallbacks, type AgentSession, type LaunchSpec, type PermissionDecision } from './types'
 
 // Modos Económico y API: `claude -p` con stream-json SOLO con perfiles facturados por API (REGLA DURA 2).
 // Protocolo de control por stdin/stdout para responder permisos desde la app (estado-del-agente.md FR-006).
@@ -15,7 +15,8 @@ export function streamJsonArgs(spec: LaunchSpec): string[] {
     '--verbose',
     '--output-format', 'stream-json',
     '--input-format', 'stream-json',
-    '--permission-prompts', 'host'
+    '--permission-prompts', 'host',
+    ...modelArgs(spec)
   ]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)

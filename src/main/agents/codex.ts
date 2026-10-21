@@ -10,6 +10,8 @@ import type { AgentCallbacks, AgentSession, LaunchSpec } from './types'
 
 export function codexArgs(spec: LaunchSpec, threadId: string | null, prompt: string): string[] {
   const args = ['exec', '--json', '-C', spec.cwd, '-s', spec.sandbox ?? 'read-only']
+  if (spec.model) args.push('-m', spec.model)
+  if (spec.effort) args.push('-c', `model_reasoning_effort="${spec.effort}"`)
   if (threadId) args.push('resume', threadId, prompt)
   else args.push(prompt)
   return args

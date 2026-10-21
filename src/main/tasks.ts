@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, rmSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import type { ChatEntry, FileChange, ModeId, Project, ReviewData, Task, TaskStatus } from '../shared/types'
+import type { ChatEntry, FileChange, ModelChoice, Project, ReviewData, Task, TaskStatus } from '../shared/types'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
 import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } from './agents/types'
 import { stripAnsi } from './agents/ringBuffer'
@@ -67,12 +67,12 @@ export interface CreateTaskInput {
   id?: string
   projectId: string
   goal: string
-  mode: ModeId
+  model: ModelChoice
   baseRef?: string
   recipeId?: string | null
   recipeStep?: number | null
   issue?: { number: number; url: string; title: string } | null
-  /** Para recetas: Segunda opinión con permiso de escritura. */
+  /** Para recetas: Codex con permiso de escritura. */
   sandbox?: 'read-only' | 'workspace-write'
 }
 
@@ -164,7 +164,7 @@ export class TaskManager {
       const now = Date.now()
       const t: Task = {
         id, projectId: project.id, title: titleFromGoal(input.issue ? `#${input.issue.number} ${input.issue.title}` : input.goal),
-        goal: input.goal, mode: input.mode, status: 'preparing', branch, worktreePath, baseRef, baseCommit,
+        goal: input.goal, provider: input.model.provider, model: input.model.model, effort: input.model.effort, status: 'preparing', branch, worktreePath, baseRef, baseCommit,
         sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
         recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
         summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
@@ -316,7 +316,7 @@ export class TaskManager {
         break
       case 'cost':
         if (s.usd > 0) {
-          this.d.store.addSpend(taskId, t.mode, s.usd, s.tokens)
+          this.d.store.addSpend(taskId, t.provider, s.usd, s.tokens)
           this.update(taskId, { costUsd: t.costUsd + s.usd })
         }
         break
@@ -359,7 +359,7 @@ export class TaskManager {
       return
     }
     const t = this.mustTask(taskId)
-    await this.startAgent(taskId, text, t.agentSessionId ?? (t.mode === 'second' ? null : t.sessionId))
+    await this.startAgent(taskId, text, t.agentSessionId ?? (t.provider === 'codex' ? null : t.sessionId))
   }
 
   respond(taskId: string, requestId: string, decision: PermissionDecision): void {
@@ -369,7 +369,7 @@ export class TaskManager {
   async resume(taskId: string): Promise<void> {
     const t = this.mustTask(taskId)
     if (this.sessions.has(taskId)) return
-    const resumeId = t.mode === 'second' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
+    const resumeId = t.provider === 'codex' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
     if (!resumeId) return this.startAgent(taskId, t.goal, null)
     await this.startAgent(taskId, '', resumeId)
   }
@@ -397,11 +397,16 @@ export class TaskManager {
     return this.update(taskId, { status: this.sessions.has(taskId) ? 'working' : 'interrupted', pendingApproval: null, error: null, approximate: t.approximate })
   }
 
-  /** Cambiar de modo o "Continuar en modo Económico": mismo worktree, sesión nueva con un resumen del contexto. */
-  async switchMode(taskId: string, mode: ModeId): Promise<void> {
+  /** Cambiar de modelo (también "Sin cupo"): mismo worktree. Mismo proveedor reanuda la sesión; otro arranca con un resumen. */
+  async switchModel(taskId: string, m: ModelChoice): Promise<void> {
     const t = this.mustTask(taskId)
     await this.stop(taskId)
-    this.d.store.updateTask(taskId, { mode, sessionId: randomUUID(), agentSessionId: null })
+    const choice = { provider: m.provider, model: m.model, effort: m.effort }
+    if (m.provider === t.provider && m.provider !== 'codex') {
+      this.d.store.updateTask(taskId, choice)
+      return this.resume(taskId)
+    }
+    this.d.store.updateTask(taskId, { ...choice, sessionId: randomUUID(), agentSessionId: null })
     await this.startAgent(taskId, await this.continuationPrompt(t), null)
   }
 
@@ -466,7 +471,7 @@ export class TaskManager {
         bullets = r.bullets
         source = 'model'
         this.d.store.updateTask(taskId, { summary: bullets.join('\n') })
-        if (r.costUsd > 0) this.d.store.addSpend(taskId, 'economic', r.costUsd, null)
+        if (r.costUsd > 0) this.d.store.addSpend(taskId, 'openrouter', r.costUsd, null)
       }
     }
     const remote = await remoteUrl(project.path)

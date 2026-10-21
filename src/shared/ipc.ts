@@ -3,11 +3,16 @@ import { z } from 'zod'
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
 
 const id = z.string().min(1).max(200)
-const mode = z.enum(['quality', 'economic', 'second', 'api'])
+// El modelo y el esfuerzo terminan como argumentos del CLI: nunca pueden empezar con "-" (no inyectan flags).
+const model = z.object({
+  provider: z.enum(['claude', 'codex', 'openrouter', 'anthropic']),
+  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/).max(200).nullable(),
+  effort: z.string().regex(/^[a-z]+$/).max(20).nullable()
+})
 const nodeSchema = z.object({
   id,
   name: z.string().min(1).max(120),
-  mode,
+  model,
   prompt: z.string().max(20_000),
   run: z.enum(['interactive', 'solo'])
 })
@@ -38,7 +43,7 @@ export const invokeSchemas = {
     id,
     projectId: id,
     goal: z.string().trim().min(1).max(100_000),
-    mode,
+    model,
     baseRef: z.string().max(250).optional(),
     issueNumber: z.number().int().positive().optional()
   }),
@@ -50,7 +55,7 @@ export const invokeSchemas = {
   'task:resume': z.object({ taskId: id }),
   'task:restartWithSummary': z.object({ taskId: id }),
   'task:reset': z.object({ taskId: id }),
-  'task:switchMode': z.object({ taskId: id, mode }),
+  'task:switchModel': z.object({ taskId: id, model }),
   'task:review': z.object({ taskId: id, ignoreWs: z.boolean().optional() }),
   'task:acceptMerge': z.object({ taskId: id, confirmBranch: z.boolean().optional(), noVerify: z.boolean().optional() }),
   'task:acceptPr': z.object({ taskId: id, noVerify: z.boolean().optional() }),
@@ -74,7 +79,7 @@ export const invokeSchemas = {
   'term:resize': z.object({ id, cols: z.number().int().min(2).max(1000), rows: z.number().int().min(2).max(500) }),
   'login:open': z.object({ tool: z.enum(['claude', 'codex', 'gh']) }),
   'login:close': z.object({ tool: z.enum(['claude', 'codex', 'gh']) }),
-  recommend: z.object({ goal: z.string().max(100_000) }),
+  'models:list': z.object({ refresh: z.boolean().optional() }),
   'gh:issues': z.object({ projectId: id }),
   'usage:get': z.undefined(),
   'skills:catalog': z.object({ query: z.string().max(200) }),

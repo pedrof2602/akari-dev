@@ -1,10 +1,10 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import type { ChatEntry, ModeId, Project, Recipe, Task, TaskStatus } from '../shared/types'
+import type { ChatEntry, Project, Provider, Recipe, Task, TaskStatus } from '../shared/types'
 
 // Spec: datos-locales.md. Solo el proceso principal escribe (FR-002).
 
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `CREATE TABLE projects (
      id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, default_branch TEXT,
      setup_hash TEXT, created_at INTEGER NOT NULL);
@@ -29,7 +29,17 @@ const MIGRATIONS: string[] = [
    CREATE TABLE recipe_runs (id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, project_id TEXT NOT NULL, goal TEXT NOT NULL,
      step INTEGER NOT NULL, status TEXT NOT NULL, results_json TEXT NOT NULL, created_at INTEGER NOT NULL);
    CREATE TABLE skills (name TEXT PRIMARY KEY, origin TEXT NOT NULL, revision TEXT, target TEXT NOT NULL,
-     enabled INTEGER NOT NULL DEFAULT 1, content_hash TEXT NOT NULL, installed_at INTEGER NOT NULL);`
+     enabled INTEGER NOT NULL DEFAULT 1, content_hash TEXT NOT NULL, installed_at INTEGER NOT NULL);`,
+  // v2: los "modos" pasan a ser proveedor + modelo + esfuerzo por tarea.
+  `ALTER TABLE tasks RENAME COLUMN mode TO provider;
+   ALTER TABLE tasks ADD COLUMN model TEXT;
+   ALTER TABLE tasks ADD COLUMN effort TEXT;
+   ALTER TABLE events RENAME COLUMN mode TO provider;
+   ALTER TABLE spend RENAME COLUMN mode TO provider;
+   UPDATE tasks SET model = 'minimax/minimax-m3' WHERE provider = 'economic';
+   UPDATE tasks SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;
+   UPDATE events SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;
+   UPDATE spend SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;`
 ]
 
 export class FutureDatabaseError extends Error {}
@@ -44,7 +54,9 @@ function toTask(r: Row): Task {
     projectId: r.project_id as string,
     title: r.title as string,
     goal: r.goal as string,
-    mode: r.mode as ModeId,
+    provider: r.provider as Provider,
+    model: (r.model as string) ?? null,
+    effort: (r.effort as string) ?? null,
     status: r.status as TaskStatus,
     branch: r.branch as string,
     worktreePath: r.worktree_path as string,
@@ -70,7 +82,7 @@ function toTask(r: Row): Task {
 }
 
 const TASK_COLS: Record<keyof Task, string> = {
-  id: 'id', projectId: 'project_id', title: 'title', goal: 'goal', mode: 'mode', status: 'status', branch: 'branch',
+  id: 'id', projectId: 'project_id', title: 'title', goal: 'goal', provider: 'provider', model: 'model', effort: 'effort', status: 'status', branch: 'branch',
   worktreePath: 'worktree_path', baseRef: 'base_ref', baseCommit: 'base_commit', sessionId: 'session_id',
   agentSessionId: 'agent_session_id', agentVersion: 'agent_version', recipeId: 'recipe_id', recipeStep: 'recipe_step',
   issueNumber: 'issue_number', issueUrl: 'issue_url', summary: 'summary', prUrl: 'pr_url', mergeCommit: 'merge_commit',
@@ -170,7 +182,7 @@ export class Store {
     }
     if (patch.status) {
       const t = this.getTask(id)
-      if (t) this.db.prepare('INSERT INTO events (task_id, status, mode, ts) VALUES (?, ?, ?, ?)').run(id, patch.status, t.mode, now)
+      if (t) this.db.prepare('INSERT INTO events (task_id, status, provider, ts) VALUES (?, ?, ?, ?)').run(id, patch.status, t.provider, now)
     }
     return this.getTask(id)!
   }
@@ -212,38 +224,38 @@ export class Store {
   }
 
   // Gasto y uso
-  addSpend(taskId: string | null, mode: ModeId, costUsd: number, tokens: number | null): void {
+  addSpend(taskId: string | null, provider: Provider, costUsd: number, tokens: number | null): void {
     const day = new Date().toISOString().slice(0, 10)
-    this.db.prepare('INSERT INTO spend (task_id, mode, cost_usd, day, tokens) VALUES (?, ?, ?, ?, ?)').run(taskId, mode, costUsd, day, tokens)
+    this.db.prepare('INSERT INTO spend (task_id, provider, cost_usd, day, tokens) VALUES (?, ?, ?, ?, ?)').run(taskId, provider, costUsd, day, tokens)
   }
   monthSpend(month: string): number {
     const r = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ?").get(month) as Row
     return r.s as number
   }
-  usageByMode(month: string): { mode: ModeId; tasks: number; minutes: number; costUsd: number }[] {
+  usageByProvider(month: string): { provider: Provider; tasks: number; minutes: number; costUsd: number }[] {
     const tasks = this.db
-      .prepare("SELECT mode, COUNT(*) AS n FROM tasks WHERE strftime('%Y-%m', created_at / 1000, 'unixepoch') = ? GROUP BY mode")
+      .prepare("SELECT provider, COUNT(*) AS n FROM tasks WHERE strftime('%Y-%m', created_at / 1000, 'unixepoch') = ? GROUP BY provider")
       .all(month) as Row[]
-    const cost = this.db.prepare('SELECT mode, SUM(cost_usd) AS c FROM spend WHERE substr(day, 1, 7) = ? GROUP BY mode').all(month) as Row[]
+    const cost = this.db.prepare('SELECT provider, SUM(cost_usd) AS c FROM spend WHERE substr(day, 1, 7) = ? GROUP BY provider').all(month) as Row[]
     // Minutos "trabajando": suma de intervalos entre un evento working y el siguiente evento de la misma tarea.
     const ev = this.db
-      .prepare("SELECT task_id, status, mode, ts FROM events WHERE strftime('%Y-%m', ts / 1000, 'unixepoch') = ? ORDER BY task_id, ts")
+      .prepare("SELECT task_id, status, provider, ts FROM events WHERE strftime('%Y-%m', ts / 1000, 'unixepoch') = ? ORDER BY task_id, ts")
       .all(month) as Row[]
     const minutes = new Map<string, number>()
     for (let i = 0; i < ev.length - 1; i++) {
       const a = ev[i]!
       const b = ev[i + 1]!
       if (a.status === 'working' && a.task_id === b.task_id) {
-        const m = a.mode as string
+        const m = a.provider as string
         minutes.set(m, (minutes.get(m) ?? 0) + ((b.ts as number) - (a.ts as number)) / 60000)
       }
     }
-    const modes: ModeId[] = ['quality', 'economic', 'second', 'api']
-    return modes.map((mode) => ({
-      mode,
-      tasks: (tasks.find((t) => t.mode === mode)?.n as number) ?? 0,
-      minutes: Math.round(minutes.get(mode) ?? 0),
-      costUsd: (cost.find((c) => c.mode === mode)?.c as number) ?? 0
+    const providers: Provider[] = ['claude', 'codex', 'openrouter', 'anthropic']
+    return providers.map((provider) => ({
+      provider,
+      tasks: (tasks.find((t) => t.provider === provider)?.n as number) ?? 0,
+      minutes: Math.round(minutes.get(provider) ?? 0),
+      costUsd: (cost.find((c) => c.provider === provider)?.c as number) ?? 0
     }))
   }
 

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FINAL_STATUSES } from '../../../shared/types'
 import { updateSettings } from '../lib'
 import { openTask, setState, useStore } from '../store'
-import { ModeDot } from './ui'
+import { ProviderDot } from './ui'
 
 interface Cmd {
   id: string
@@ -32,7 +32,7 @@ export function CommandPalette() {
       ...Object.values(tasks)
         .filter((x) => !FINAL_STATUSES.includes(x.status))
         .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((x) => ({ id: `t-${x.id}`, group: g.tasks, label: `${x.title} · ${t(`status.${x.status}`)}`, dot: <ModeDot mode={x.mode} />, run: () => openTask(x.id) }))
+        .map((x) => ({ id: `t-${x.id}`, group: g.tasks, label: `${x.title} · ${t(`status.${x.status}`)}`, dot: <ProviderDot provider={x.provider} />, run: () => openTask(x.id) }))
     ]
     const needle = q.trim().toLowerCase()
     return needle ? list.filter((c) => c.label.toLowerCase().includes(needle)) : list

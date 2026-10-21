@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { classifyCommand, classifyTool } from '../src/main/risk'
-import { recommendMode } from '../src/main/recommend'
 import { slugify } from '../src/main/git'
 import { SecretStore, type Cipher } from '../src/main/secrets'
 import { Logger } from '../src/main/logger'
@@ -26,18 +25,6 @@ describe('riesgo', () => {
     expect(classifyTool('Write', { file_path: '/etc/passwd' }, '/wt').risk).toBe('danger')
     expect(classifyTool('Edit', { file_path: '/wt/src/a.ts' }, '/wt')).toMatchObject({ risk: 'review', action: 'Edit src/a.ts' })
   })
-})
-
-describe('recomendación de modo', () => {
-  it.each([
-    ['Revisá el módulo de pagos', 'second'],
-    ['Auditá la seguridad del login', 'second'],
-    ['Diseñar la arquitectura del sistema de plugins', 'quality'],
-    ['Agregar tests al parser', 'economic'],
-    ['Renombrar getUser a fetchUser', 'economic'],
-    ['Arreglar typo', 'economic']
-  ])('%s → %s', (goal, mode) => expect(recommendMode(goal, true).mode).toBe(mode))
-  it('sin key de OpenRouter nunca recomienda Económico', () => expect(recommendMode('Agregar tests', false).mode).toBe('quality'))
 })
 
 describe('slug de rama', () => {

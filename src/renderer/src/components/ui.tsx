@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Loader2, X } from 'lucide-react'
-import type { ModeId, Risk, TaskStatus } from '../../../shared/types'
+import type { ModelChoice, Provider, Risk, TaskStatus } from '../../../shared/types'
+import { modelLabel } from './ModelPicker'
 import { useStore } from '../store'
 
 export function useGuide() {
@@ -43,16 +44,18 @@ export function Spinner({ label }: { label?: string }) {
   )
 }
 
-export function ModeDot({ mode, size = 8 }: { mode: ModeId; size?: number }) {
-  return <span className={`mode-dot mode-${mode}`} style={{ width: size, height: size }} aria-hidden />
+export function ProviderDot({ provider, size = 8 }: { provider: Provider; size?: number }) {
+  return <span className={`provider-dot provider-${provider}`} style={{ width: size, height: size }} aria-hidden />
 }
 
-export function ModeName({ mode }: { mode: ModeId }) {
+/** Modelo y esfuerzo de una tarea, con el proveedor en el título. */
+export function ModelName({ model }: { model: ModelChoice }) {
   const { t } = useTranslation()
   return (
-    <span className="mode-name">
-      <ModeDot mode={mode} />
-      {t(`modes.${mode}.name`)}
+    <span className="model-name" title={t(`models.section.${model.provider}`)}>
+      <ProviderDot provider={model.provider} />
+      {modelLabel(t, model)}
+      {model.effort && <span className="muted"> · {t(`models.effort.${model.effort}`, { defaultValue: model.effort })}</span>}
     </span>
   )
 }
@@ -92,7 +95,7 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 /** "¿Qué es esto?": visible en Guiado, discreto en Estándar, oculto en Experto. */
-export function Help({ term }: { term: 'mode' | 'recipe' | 'skill' | 'worktree' | 'review' | 'guide' }) {
+export function Help({ term }: { term: 'model' | 'recipe' | 'skill' | 'worktree' | 'review' | 'guide' }) {
   const { t } = useTranslation()
   const guide = useGuide()
   const [open, setOpen] = useState(false)

@@ -2,7 +2,7 @@ import * as pty from 'node-pty'
 import { terminateTree } from '../procTree'
 import { classifyTool } from '../risk'
 import { RingBuffer } from './ringBuffer'
-import type { AgentCallbacks, AgentSession, LaunchSpec } from './types'
+import { modelArgs, type AgentCallbacks, type AgentSession, type LaunchSpec } from './types'
 
 // Modo Calidad: `claude` oficial en un pty, interactivo y visible (REGLAS DURAS 1 y 2).
 // Estado por hooks oficiales pasados con --settings (estado-del-agente.md FR-004). Los permisos se aprueban en la TUI.
@@ -10,7 +10,7 @@ import type { AgentCallbacks, AgentSession, LaunchSpec } from './types'
 const PASTE_LIMIT = 100 * 1024
 
 export function qualityArgs(spec: LaunchSpec): string[] {
-  const args = ['--settings', spec.settingsFile ?? '']
+  const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec)]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)
   if (spec.prompt && Buffer.byteLength(spec.prompt) <= PASTE_LIMIT) args.push(spec.prompt)

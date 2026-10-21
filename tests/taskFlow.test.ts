@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { initRepo } from '../src/main/git'
-import { makeRepo, setup, sh, tmp, waitFor } from './helpers'
+import { OR, makeRepo, setup, sh, tmp, waitFor } from './helpers'
 
 const writesFile = (name = 'feature.ts', content = 'export const f = 2\n') =>
   (task: { worktreePath: string }, cb: { signal: (s: never) => void }) => {
@@ -17,7 +17,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const { tm, store, seen } = setup(writesFile() as never)
     const p = await tm.addProject(repo)
     const statusBefore = sh(repo, 'status', '--porcelain')
-    const t = await tm.create({ projectId: p.id, goal: 'Agregar feature F', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Agregar feature F', model: OR })
     expect(t.branch).toBe('tarea/agregar-feature-f')
     expect(t.worktreePath.startsWith(repo)).toBe(false)
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
@@ -44,7 +44,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(((_t: unknown, cb: { signal: (s: unknown) => void }) => cb.signal({ type: 'turn_done' })) as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Solo pregunto algo', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Solo pregunto algo', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'waiting')
   })
 
@@ -52,7 +52,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile() as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Algo para descartar', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Algo para descartar', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     expect((await tm.discardInfo(t.id)).files).toBe(1)
     await tm.discard(t.id)
@@ -70,7 +70,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
       cb.signal({ type: 'turn_done' })
     }) as never)
     const p = await tm.addProject(repo)
-    const ts = await Promise.all([1, 2, 3].map((i) => tm.create({ projectId: p.id, goal: 'Misma meta', mode: 'economic', id: `id-${i}` })))
+    const ts = await Promise.all([1, 2, 3].map((i) => tm.create({ projectId: p.id, goal: 'Misma meta', model: OR, id: `id-${i}` })))
     expect(new Set(ts.map((t) => t.branch)).size).toBe(3)
     expect(new Set(ts.map((t) => t.worktreePath)).size).toBe(3)
     await waitFor(() => ts.every((t) => store.getTask(t.id)?.status === 'ready'))
@@ -82,8 +82,8 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const { tm, store } = setup(writesFile() as never)
     const p = await tm.addProject(repo)
     const [a, b] = await Promise.all([
-      tm.create({ id: 'fijo', projectId: p.id, goal: 'Doble clic', mode: 'economic' }),
-      tm.create({ id: 'fijo', projectId: p.id, goal: 'Doble clic', mode: 'economic' })
+      tm.create({ id: 'fijo', projectId: p.id, goal: 'Doble clic', model: OR }),
+      tm.create({ id: 'fijo', projectId: p.id, goal: 'Doble clic', model: OR })
     ])
     expect(a?.id).toBe('fijo')
     expect(b?.id).toBe('fijo')
@@ -94,7 +94,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile('app.ts', 'export const a = 2\n') as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     writeFileSync(join(repo, 'app.ts'), 'export const a = 3\n')
     sh(repo, 'commit', '-qam', 'cambio del usuario')
@@ -111,7 +111,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const ctx = setup(writesFile('app.ts', 'export const a = 2\n') as never)
     const { tm, store } = ctx
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     writeFileSync(join(repo, 'app.ts'), 'export const a = 3\n')
     sh(repo, 'commit', '-qam', 'cambio del usuario')
@@ -129,7 +129,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile('app.ts', 'export const a = 2\n') as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Cambiar a', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     writeFileSync(join(repo, 'app.ts'), 'local\n')
     expect(await tm.acceptMerge(t.id)).toMatchObject({ ok: false, reason: 'dirty_overlap', files: ['app.ts'] })
@@ -139,7 +139,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile() as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'X', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'X', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     sh(repo, 'checkout', '-q', '-b', 'otra')
     expect(await tm.acceptMerge(t.id)).toMatchObject({ ok: false, reason: 'branch_mismatch', current: 'otra', base: 'main' })
@@ -150,7 +150,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store } = setup(writesFile() as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Interrumpida', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Interrumpida', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'ready')
     await tm.shutdown()
     store.updateTask(t.id, { status: 'closing' })
@@ -163,7 +163,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     const repo = makeRepo()
     const { tm, store, restart } = setup((() => undefined) as never)
     const p = await tm.addProject(repo)
-    const t = await tm.create({ projectId: p.id, goal: 'Larga', mode: 'economic' })
+    const t = await tm.create({ projectId: p.id, goal: 'Larga', model: OR })
     await waitFor(() => store.getTask(t.id)?.status === 'working')
     // Con la sesión viva, reconciliar (p. ej. al reubicar un proyecto) no la toca.
     await tm.reconcile()
@@ -180,7 +180,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     store.insertTask = () => {
       throw new Error('disco de la base roto')
     }
-    await expect(tm.create({ projectId: p.id, goal: 'Falla', mode: 'economic' })).rejects.toThrow()
+    await expect(tm.create({ projectId: p.id, goal: 'Falla', model: OR })).rejects.toThrow()
     store.insertTask = orig
     expect(sh(repo, 'worktree', 'list').split('\n')).toHaveLength(1)
     expect(sh(repo, 'branch', '--list', 'tarea/*')).toBe('')

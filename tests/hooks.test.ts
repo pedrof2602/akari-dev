@@ -63,7 +63,7 @@ describe('señales de Calidad a partir de hooks', () => {
     const signals: AgentSignal['type'][] = []
     // Binario inofensivo: el pty solo hace falta para tener una sesión.
     const s = createQualitySession(
-      { taskId: 't', mode: 'quality', cwd: tmp(), env: { PATH: process.env.PATH ?? '' }, binary: '/bin/cat', sessionId: 's', resumeId: null, prompt: '', settingsFile: '/dev/null' },
+      { taskId: 't', provider: 'claude', model: null, effort: null, cwd: tmp(), env: { PATH: process.env.PATH ?? '' }, binary: '/bin/cat', sessionId: 's', resumeId: null, prompt: '', settingsFile: '/dev/null' },
       { signal: (x) => signals.push(x.type), entry() {} }
     )
     s.onHook!('UserPromptSubmit', {})

@@ -8,6 +8,8 @@ import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
 import type { Task } from '../src/shared/types'
 
 export const tmp = (p = 'akari-test-') => mkdtempSync(join(tmpdir(), p))
+/** Modelo de OpenRouter para tests (corren con un lanzador simulado). */
+export const OR = { provider: 'openrouter', model: 'x/modelo', effort: null } as const
 
 export function sh(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {

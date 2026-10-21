@@ -33,49 +33,16 @@
   "composer": {
     "label": "New task",
     "placeholder": "What do you want to build?",
-    "recommended": "Recommended: {{mode}}",
-    "chosen": "Chosen mode",
-    "modeLabel": "Mode",
-    "configureEconomic": "Set up Economy",
     "recipe": "Recipe",
     "noRecipe": "No recipe",
     "fromIssue": "From an issue",
     "start": "Start",
     "toStart": "to start",
-    "guidedHint": "Describe the goal in your own words. The app picks the mode; you can change it with one click.",
+    "guidedHint": "Describe the goal in your own words and pick the model to work with. It's remembered for next time.",
     "baseBranch": "Start from branch",
     "currentBranch": "Current branch",
-    "economicNote": "Billed to your OpenRouter account.",
-    "noProject": "Add a project from the sidebar to create tasks."
-  },
-  "recommend": {
-    "review": "because you asked for a review",
-    "design": "because it's design or architecture",
-    "hard_bug": "because it's a hard bug",
-    "long": "because it's a long task",
-    "small": "because it's a small change",
-    "tests": "because it's tests",
-    "docs": "because it's documentation",
-    "rename": "because it's a mechanical change",
-    "default": "it's the most capable option"
-  },
-  "modes": {
-    "quality": {
-      "name": "Quality",
-      "short": "Claude with your subscription, in the terminal"
-    },
-    "economic": {
-      "name": "Economy",
-      "short": "Claude Code with cheap OpenRouter models"
-    },
-    "second": {
-      "name": "Second opinion",
-      "short": "Codex with your ChatGPT account"
-    },
-    "api": {
-      "name": "Claude · API",
-      "short": "Claude with your Anthropic API key"
-    }
+    "noProject": "Add a project from the sidebar to create tasks.",
+    "modelLabel": "Model"
   },
   "status": {
     "preparing": "Preparing",
@@ -125,13 +92,9 @@
   },
   "help": {
     "whatIsThis": "What's this?",
-    "mode": {
-      "title": "Mode",
-      "body": "How the task runs: Quality uses your Claude subscription in an interactive terminal; Economy uses cheap OpenRouter models and asks for permissions with buttons; Second opinion uses Codex with your ChatGPT account."
-    },
     "recipe": {
       "title": "Recipe",
-      "body": "A sequence of steps, each with its own mode. For example: plan with Quality, build with Economy and review with Second opinion."
+      "body": "A sequence of steps, each with its own model. For example: plan with Opus, build with a cheap OpenRouter model and review with a ChatGPT one."
     },
     "skill": {
       "title": "Skill",
@@ -148,6 +111,10 @@
     "guide": {
       "title": "Guidance level",
       "body": "Changes how much is explained and shown. Confirmations before destructive actions exist at every level."
+    },
+    "model": {
+      "title": "Model",
+      "body": "Which model works on the task. Claude and ChatGPT models use your subscription: Claude runs in an interactive terminal where you approve. OpenRouter models are paid per use with your key and ask for permission with buttons. Effort is how much the model thinks before acting: more effort, better results on hard problems, but slower and pricier."
     }
   },
   "guide": {
@@ -186,16 +153,11 @@
     "backToConversation": "Back to conversation",
     "resume": "Resume",
     "restartWithSummary": "Start over with a summary",
-    "continueEconomic": "Continue in Economy mode",
     "wait": "Wait",
     "waitQuota": "The task is paused. When your quota resets, press Resume.",
     "openEditor": "Open in my editor",
     "openFolder": "Show folder",
     "stop": "Stop",
-    "switchMode": "Switch mode",
-    "switchModeTitle": "Switch mode",
-    "switchModeBody": "The task stays in the same copy, with a summary of what's been done.",
-    "switchModeConfirm": "Switch",
     "resetStatus": "Reset status",
     "openPr": "Open the PR",
     "diagnostics": "Diagnostics",
@@ -216,7 +178,13 @@
     "orphans_other": "{{count}} processes are still running in this task",
     "orphansStop": "Stop",
     "orphansKeep": "Leave running",
-    "answerInTerminal": "Answer in the terminal."
+    "answerInTerminal": "Answer in the terminal.",
+    "continueOther": "Continue with another model",
+    "switchModel": "Switch model",
+    "switchModelTitle": "Switch model",
+    "switchModelBody": "The task stays in the same copy; the new agent starts with a summary of what's been done.",
+    "switchModelSame": "The task continues in the same conversation, with the new model.",
+    "switchModelConfirm": "Switch"
   },
   "chat": {
     "placeholder": "Message the agent…",
@@ -395,8 +363,8 @@
     "task_not_found": "Can't find that task.",
     "project_not_found": "Can't find that project.",
     "binary_missing": "Can't find {{detail}} in your PATH. Install it and re-check in Settings > Accounts.",
-    "no_openrouter_key": "Economy mode needs an OpenRouter key (Settings > Accounts).",
-    "no_anthropic_key": "API mode needs an Anthropic API key (Advanced settings).",
+    "no_openrouter_key": "OpenRouter models need your key (Settings > Accounts).",
+    "no_anthropic_key": "Claude via API needs an Anthropic API key (Advanced settings).",
     "editor_missing": "Can't find the editor {{detail}}. Pick another one in Settings > General.",
     "editor_failed": "The editor couldn't open the folder.",
     "invalid_url": "Address not allowed.",
@@ -408,7 +376,8 @@
       "general": "Choose editor",
       "accounts": "Go to Accounts",
       "advanced": "Go to Advanced settings"
-    }
+    },
+    "no_model": "Pick an OpenRouter model for this task."
   },
   "project": {
     "init": {
@@ -449,11 +418,11 @@
     "others": "other installs: {{list}}",
     "claude": {
       "name": "Claude Code",
-      "what": "Quality and Economy modes"
+      "what": "Claude and OpenRouter models"
     },
     "codex": {
       "name": "Codex",
-      "what": "Second opinion mode"
+      "what": "ChatGPT models"
     },
     "git": {
       "name": "git",
@@ -476,11 +445,11 @@
     "notInstalled": "Not installed",
     "claude": {
       "name": "Claude",
-      "what": "your subscription, for Quality mode"
+      "what": "your subscription, for Claude models"
     },
     "codex": {
       "name": "Codex",
-      "what": "your ChatGPT account, for Second opinion"
+      "what": "your ChatGPT account, for its models"
     },
     "gh": {
       "name": "GitHub",
@@ -488,7 +457,7 @@
     },
     "openrouter": {
       "name": "OpenRouter",
-      "what": "Economy mode and summaries. Billed per use to your account."
+      "what": "hundreds of pay-per-use models, plus review summaries."
     },
     "loginTitle": {
       "claude": "Log in to Claude Code",
@@ -524,9 +493,9 @@
       "body": "Each agent uses your own account. Akari Dev never reads your credentials."
     },
     "economic": {
-      "title": "Economy mode (optional)",
-      "body": "With an OpenRouter key, routine tasks run on cheap models and reviews include a plain-language summary.",
-      "models": "Suggested models can be changed in Settings > Models."
+      "title": "OpenRouter (optional)",
+      "body": "With an OpenRouter key you can pick from hundreds of models, from premium to very cheap, and reviews include a plain-language summary.",
+      "models": "The model is chosen per task."
     },
     "guide": {
       "title": "How much guidance do you want?",
@@ -565,19 +534,52 @@
     "about": "No telemetry. Your data stays on this machine."
   },
   "models": {
-    "intro": "OpenRouter models for each Claude Code tier in Economy mode. An empty field uses Claude Code's default.",
-    "sonnet": "Main model",
-    "sonnetHint": "Sonnet slot: does most of the work.",
-    "opus": "Model for hard things",
-    "opusHint": "Opus slot.",
-    "haiku": "Fast model",
-    "haikuHint": "Haiku slot: background tasks.",
-    "subagent": "Subagents",
-    "subagentHint": "Optional.",
-    "empty": "empty",
+    "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. The next task starts with the last one you used.",
     "summary": "Summary model",
-    "summaryHint": "Summarizes the diff in the review. A cheap one is best.",
-    "browse": "Browse models on openrouter.ai"
+    "summaryHint": "OpenRouter model that summarizes the diff in the review. A cheap one is best.",
+    "browse": "Browse models on openrouter.ai",
+    "section": {
+      "claude": "Claude · your subscription",
+      "codex": "ChatGPT · your account",
+      "openrouter": "OpenRouter · pay per use",
+      "anthropic": "Claude · API key, pay per use"
+    },
+    "default": {
+      "claude": "Claude Code default",
+      "anthropic": "Claude Code default",
+      "codex": "Codex default",
+      "openrouter": "Pick a model"
+    },
+    "tier": {
+      "premium": "Premium",
+      "mid": "Mid-range",
+      "cheap": "Cheap"
+    },
+    "priceHint": "US$ per million tokens: input / output",
+    "search": "Search models",
+    "refresh": "Refresh list",
+    "loading": "Loading models…",
+    "searchMore": "Sorted by coding score. Search all {{count}} tool-capable models.",
+    "offline": "Couldn't refresh the list: showing the last saved one.",
+    "connectOpenRouter": "Add your OpenRouter key to see its models",
+    "effortLabel": "Effort",
+    "effort": {
+      "auto": "Auto",
+      "none": "No reasoning",
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Extra high",
+      "max": "Max",
+      "ultra": "Ultra"
+    },
+    "runsIn": {
+      "claude": "Runs in a terminal with your subscription: you approve permissions there.",
+      "codex": "Runs with your ChatGPT account; you see the conversation in the app.",
+      "openrouter": "Billed per use to your OpenRouter account; it asks for permissions with buttons.",
+      "anthropic": "Billed per use with your Anthropic API key."
+    }
   },
   "budget": {
     "limit": "Monthly cap",
@@ -588,14 +590,14 @@
     "remaining": "credits left on OpenRouter: US$ {{value}}",
     "noKey": "Without an OpenRouter key there's no API spend.",
     "apiError": "Couldn't reach OpenRouter; showing the spend recorded by the app.",
-    "mode": "Mode",
     "tasks": "Tasks",
     "time": "Time working",
     "cost": "Spend",
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
     "subscription": "subscription",
-    "subscriptionNote": "The app can't read your subscriptions' quota: it only shows \"Out of quota\" when the agent reports it."
+    "subscriptionNote": "The app can't read your subscriptions' quota: it only shows \"Out of quota\" when the agent reports it.",
+    "provider": "Account"
   },
   "advanced": {
     "shellWarning": "Couldn't read your shell environment: something may be missing from PATH.",
@@ -611,8 +613,8 @@
     "envAllowHint": "Names passed to the agents' environment, space separated. Never values.",
     "envAllowInvalid": "Only UPPERCASE names with letters, digits and _.",
     "profiles": "Profiles",
-    "profilesHint": "Command and config directory of each mode.",
-    "apiMode": "Claude · API mode",
+    "profilesHint": "Command and config directory of each account.",
+    "apiMode": "Claude via API key",
     "apiModeHint": "Claude Code with your Anthropic API key, billed per use.",
     "apiKey": "Anthropic API key",
     "stray": "Copies without a task",

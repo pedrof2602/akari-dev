@@ -1,16 +1,17 @@
-import type { ModeId } from '../shared/types'
+import type { Provider } from '../shared/types'
 
 // Spec: lanzamiento-de-agentes.md FR-010..FR-019. Función pura: sin IO, sin logs, sin tocar process.env.
 
 export type Env = Readonly<Record<string, string>>
 
 export interface ModeEnvInput {
-  id: ModeId
-  /** CLAUDE_CONFIG_DIR propio (Económico y API). */
+  id: Provider
+  /** CLAUDE_CONFIG_DIR propio (OpenRouter y Anthropic API). */
   configDir?: string
   /** CODEX_HOME solo si el perfil lo define. */
   codexHome?: string
-  models?: { opus?: string; sonnet?: string; haiku?: string; subagent?: string }
+  /** Modelo de OpenRouter: también para las tareas de fondo y los subagentes, así nada cae en otro modelo. */
+  model?: string
   /** Variables de la sesión: canal del hook e id de tarea (no son secretos de usuario). */
   session?: Record<string, string>
   theme?: 'light' | 'dark'
@@ -62,35 +63,33 @@ export function buildChildEnv(mode: ModeEnvInput, secrets: ModeSecrets, base: En
   // 3) Del modo y de la sesión.
   Object.assign(out, mode.session ?? {})
   switch (mode.id) {
-    case 'economic': {
+    case 'openrouter':
       out.ANTHROPIC_BASE_URL = 'https://openrouter.ai/api'
       out.ANTHROPIC_AUTH_TOKEN = secrets.openrouterKey ?? ''
       out.ANTHROPIC_API_KEY = ''
       if (mode.configDir) out.CLAUDE_CONFIG_DIR = mode.configDir
-      const m = mode.models ?? {}
-      if (m.opus) out.ANTHROPIC_DEFAULT_OPUS_MODEL = m.opus
-      if (m.sonnet) out.ANTHROPIC_DEFAULT_SONNET_MODEL = m.sonnet
-      if (m.haiku) out.ANTHROPIC_DEFAULT_HAIKU_MODEL = m.haiku
-      if (m.subagent) out.CLAUDE_CODE_SUBAGENT_MODEL = m.subagent
+      if (mode.model) {
+        for (const k of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'])
+          out[k] = mode.model
+      }
       break
-    }
-    case 'api':
+    case 'anthropic':
       out.ANTHROPIC_API_KEY = secrets.anthropicKey ?? ''
       if (mode.configDir) out.CLAUDE_CONFIG_DIR = mode.configDir
       break
-    case 'second':
+    case 'codex':
       if (mode.codexHome) out.CODEX_HOME = mode.codexHome
       break
-    case 'quality':
+    case 'claude':
       break
   }
 
   // 4) Eliminaciones obligatorias al final: ningún paso anterior puede reintroducirlas.
   for (const k of Object.keys(out)) {
-    if (mode.id === 'quality' && (k.startsWith('ANTHROPIC_') || k.startsWith('OPENAI_') || QUALITY_DROP.has(k))) delete out[k]
-    if (mode.id === 'economic' && k.startsWith('OPENAI_')) delete out[k]
-    if (mode.id === 'second' && (k.startsWith('OPENAI_') || k.startsWith('ANTHROPIC_'))) delete out[k]
-    if (mode.id === 'api' && (k === 'ANTHROPIC_AUTH_TOKEN' || k === 'ANTHROPIC_BASE_URL' || k.startsWith('OPENAI_'))) delete out[k]
+    if (mode.id === 'claude' && (k.startsWith('ANTHROPIC_') || k.startsWith('OPENAI_') || QUALITY_DROP.has(k))) delete out[k]
+    if (mode.id === 'openrouter' && k.startsWith('OPENAI_')) delete out[k]
+    if (mode.id === 'codex' && (k.startsWith('OPENAI_') || k.startsWith('ANTHROPIC_'))) delete out[k]
+    if (mode.id === 'anthropic' && (k === 'ANTHROPIC_AUTH_TOKEN' || k === 'ANTHROPIC_BASE_URL' || k.startsWith('OPENAI_'))) delete out[k]
   }
   return out
 }

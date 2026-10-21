@@ -4,13 +4,13 @@ import { ArrowLeft, ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, R
 import { call } from '../api'
 import { attempt, updateSettings } from '../lib'
 import { setState, toast, useStore } from '../store'
-import type { ModeId, Task } from '../../../shared/types'
-import { Button, Confirm, Dialog, Menu, ModeName, RiskBadge, StatusLabel, useGuide } from './ui'
+import type { ModelChoice, Task } from '../../../shared/types'
+import { Button, Confirm, Dialog, Menu, ModelName, RiskBadge, StatusLabel, useGuide } from './ui'
 import { ChatView } from './ChatView'
 import { TerminalView } from './TerminalView'
 import { ChangesPanel, useChanges } from './ChangesPanel'
 import { Review } from './Review'
-import { ModePicker } from './ModePicker'
+import { ModelPicker } from './ModelPicker'
 import { RecipeProgress } from './RecipeProgress'
 
 export function TaskDetail({ task }: { task: Task }) {
@@ -25,10 +25,11 @@ export function TaskDetail({ task }: { task: Task }) {
   const [confirmDiscard, setConfirmDiscard] = useState<{ files: number; commits: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [switchOpen, setSwitchOpen] = useState(false)
-  const [newMode, setNewMode] = useState<ModeId>(task.mode)
+  const current: ModelChoice = { provider: task.provider, model: task.model, effort: task.effort }
+  const [newModel, setNewModel] = useState<ModelChoice>(current)
   const [diag, setDiag] = useState<string | null>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
-  const terminal = task.mode === 'quality'
+  const terminal = task.provider === 'claude'
   const final = ['merged', 'pr_open', 'discarded'].includes(task.status)
 
   const act = useCallback(
@@ -100,8 +101,8 @@ export function TaskDetail({ task }: { task: Task }) {
       case 'no_quota':
         return (
           <>
-            <Button variant="primary" busy={busy === 'eco'} onClick={() => void act('eco', 'task:switchMode', { taskId: task.id, mode: 'economic' })}>
-              {t('detail.continueEconomic')}
+            <Button variant="primary" busy={busy === 'switch'} onClick={() => setSwitchOpen(true)}>
+              {t('detail.continueOther')}
             </Button>
             <Button onClick={() => toast({ kind: 'info', text: t('detail.waitQuota') })}>{t('detail.wait')}</Button>
           </>
@@ -123,7 +124,7 @@ export function TaskDetail({ task }: { task: Task }) {
               {task.title}
             </h1>
             <div className="detail-meta">
-              <ModeName mode={task.mode} />
+              <ModelName model={current} />
               <StatusLabel status={task.status} approximate={task.approximate} />
               {guide === 'expert' && (
                 <span className="mono small muted truncate" title={task.worktreePath}>
@@ -147,7 +148,7 @@ export function TaskDetail({ task }: { task: Task }) {
               { label: t('detail.openEditor'), icon: <Code2 size={15} />, onSelect: () => void act('editor', 'task:openEditor') },
               { label: t('detail.openFolder'), icon: <FolderOpen size={15} />, onSelect: () => void act('folder', 'task:openFolder') },
               !final && task.status !== 'closing' ? { label: t('detail.stop'), icon: <Square size={15} />, onSelect: () => void act('stop', 'task:stop'), disabled: !['working', 'needs_approval', 'waiting', 'ready'].includes(task.status) } : null,
-              !final ? { label: t('detail.switchMode'), icon: <Shuffle size={15} />, onSelect: () => setSwitchOpen(true) } : null,
+              !final ? { label: t('detail.switchModel'), icon: <Shuffle size={15} />, onSelect: () => setSwitchOpen(true) } : null,
               !final ? { label: t('detail.resetStatus'), icon: <RotateCcw size={15} />, onSelect: () => void act('reset', 'task:reset') } : null,
               task.prUrl ? { label: t('detail.openPr'), icon: <ExternalLink size={15} />, onSelect: () => void call('app:openExternal', { url: task.prUrl }) } : null,
               { label: t('detail.diagnostics'), icon: <Stethoscope size={15} />, onSelect: () => void call<string>('task:diagnostics', { taskId: task.id }).then(setDiag) },
@@ -216,7 +217,7 @@ export function TaskDetail({ task }: { task: Task }) {
       )}
       {switchOpen && (
         <Dialog
-          title={t('detail.switchModeTitle')}
+          title={t('detail.switchModelTitle')}
           onClose={() => setSwitchOpen(false)}
           footer={
             <>
@@ -225,19 +226,19 @@ export function TaskDetail({ task }: { task: Task }) {
               </Button>
               <Button
                 variant="primary"
-                disabled={newMode === task.mode}
+                disabled={JSON.stringify(newModel) === JSON.stringify(current)}
                 onClick={() => {
                   setSwitchOpen(false)
-                  void act('switch', 'task:switchMode', { taskId: task.id, mode: newMode })
+                  void act('switch', 'task:switchModel', { taskId: task.id, model: newModel })
                 }}
               >
-                {t('detail.switchModeConfirm')}
+                {t('detail.switchModelConfirm')}
               </Button>
             </>
           }
         >
-          <p>{t('detail.switchModeBody')}</p>
-          <ModePicker value={newMode} onChange={setNewMode} label={t('composer.modeLabel')} />
+          <p>{t(newModel.provider === task.provider && task.provider !== 'codex' ? 'detail.switchModelSame' : 'detail.switchModelBody')}</p>
+          <ModelPicker value={newModel} onChange={setNewModel} label={t('composer.modelLabel')} />
         </Dialog>
       )}
       {diag !== null && (

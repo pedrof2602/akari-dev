@@ -8,6 +8,7 @@ const { execSync } = require('node:child_process')
 const args = process.argv.slice(2)
 if (args[0] === '--version') { console.log('9.9.9 (Claude Code simulado)'); process.exit(0) }
 if (args[0] === 'auth') { console.log('{"loggedIn":true}'); process.exit(0) }
+if (process.env.AKARI_FAKE_LOG) fs.appendFileSync(process.env.AKARI_FAKE_LOG, JSON.stringify({ bin: 'claude', args }) + '\n')
 
 const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined }
 const settingsFile = flag('--settings')

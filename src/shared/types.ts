@@ -1,6 +1,34 @@
 // Tipos compartidos entre el proceso principal y la interfaz.
 
-export type ModeId = 'quality' | 'economic' | 'second' | 'api'
+/** Quién corre la tarea. Claude y Codex usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
+export type Provider = 'claude' | 'codex' | 'openrouter' | 'anthropic'
+
+/** Modelo elegido para una tarea. model null = el predeterminado del agente; effort null = el del modelo. */
+export interface ModelChoice {
+  provider: Provider
+  model: string | null
+  effort: string | null
+}
+
+export interface ModelOption {
+  provider: Provider
+  /** null = predeterminado del agente. */
+  id: string | null
+  name: string
+  efforts: string[]
+  defaultEffort: string | null
+  /** US$ por millón de tokens (solo OpenRouter). */
+  price?: { input: number; output: number }
+  tier?: 'premium' | 'mid' | 'cheap'
+}
+
+export interface ModelCatalog {
+  claude: ModelOption[]
+  codex: ModelOption[]
+  openrouter: ModelOption[]
+  /** Por qué falta una lista: 'offline' muestra la última guardada. */
+  errors: Partial<Record<'codex' | 'openrouter', string>>
+}
 
 export type TaskStatus =
   | 'preparing'
@@ -50,7 +78,9 @@ export interface Task {
   projectId: string
   title: string
   goal: string
-  mode: ModeId
+  provider: Provider
+  model: string | null
+  effort: string | null
   status: TaskStatus
   branch: string
   worktreePath: string
@@ -143,7 +173,7 @@ export interface Recipe {
 export interface RecipeNode {
   id: string
   name: string
-  mode: ModeId
+  model: ModelChoice
   prompt: string
   run: 'interactive' | 'solo'
 }
@@ -178,6 +208,6 @@ export interface UsageData {
   limitUsd: number | null
   remainingUsd: number | null
   budgetUsd: number
-  byMode: { mode: ModeId; tasks: number; minutes: number; costUsd: number }[]
+  byProvider: { provider: Provider; tasks: number; minutes: number; costUsd: number }[]
   error: string | null
 }

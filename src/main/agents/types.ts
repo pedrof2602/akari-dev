@@ -1,4 +1,4 @@
-import type { ChatEntry, ModeId, PendingApproval } from '../../shared/types'
+import type { ChatEntry, PendingApproval, Provider } from '../../shared/types'
 
 export type AgentSignal =
   | { type: 'session'; agentSessionId: string }
@@ -34,13 +34,15 @@ export interface AgentSession {
   stop(): Promise<void>
   /** Último momento con actividad (salida o evento). */
   lastActivity(): number
-  /** Eventos de hooks de Claude (solo Calidad). */
+  /** Eventos de hooks de Claude (solo la terminal con la suscripción). */
   onHook?(event: string, payload: Record<string, unknown>): void
 }
 
 export interface LaunchSpec {
   taskId: string
-  mode: ModeId
+  provider: Provider
+  model: string | null
+  effort: string | null
   cwd: string
   env: Record<string, string>
   binary: string
@@ -53,3 +55,8 @@ export interface LaunchSpec {
 }
 
 export type AgentFactory = (spec: LaunchSpec, cb: AgentCallbacks) => AgentSession
+
+/** Flags de modelo y esfuerzo de Claude Code (ambos validados en el IPC: no empiezan con "-"). */
+export function modelArgs(spec: Pick<LaunchSpec, 'model' | 'effort'>): string[] {
+  return [...(spec.model ? ['--model', spec.model] : []), ...(spec.effort ? ['--effort', spec.effort] : [])]
+}

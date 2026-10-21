@@ -38,22 +38,25 @@ describe('stream-json (Económico)', () => {
     expect(c.signals.at(-1)).toMatchObject({ type: 'failed', code: 'auth_key' })
   })
   it('usa flags de -p solo para perfiles por API, con sesión fija o reanudación', () => {
-    const base = { taskId: 't', mode: 'economic' as const, cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: 'x' }
+    const base = { taskId: 't', provider: 'openrouter' as const, model: null, effort: null, cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: 'x' }
     expect(streamJsonArgs(base)).toEqual(expect.arrayContaining(['-p', '--output-format', 'stream-json', '--session-id', 'S']))
     expect(streamJsonArgs({ ...base, resumeId: 'R' })).toEqual(expect.arrayContaining(['--resume', 'R']))
+    expect(streamJsonArgs({ ...base, model: 'z-ai/glm-5.3', effort: 'high' })).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3', '--effort', 'high']))
   })
 })
 
-describe('Calidad: nunca -p', () => {
+describe('Claude con suscripción: nunca -p', () => {
   it('lanza claude interactivo con --settings y el prompt', () => {
-    const args = qualityArgs({ taskId: 't', mode: 'quality', cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: 'Hacé X', settingsFile: '/d/s.json' })
+    const args = qualityArgs({ taskId: 't', provider: 'claude', model: null, effort: null, cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: 'Hacé X', settingsFile: '/d/s.json' })
     expect(args).not.toContain('-p')
     expect(args).not.toContain('--print')
     expect(args).toEqual(['--settings', '/d/s.json', '--session-id', 'S', 'Hacé X'])
+    const withModel = qualityArgs({ taskId: 't', provider: 'claude', model: 'opus', effort: 'xhigh', cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: '', settingsFile: '/d/s.json' })
+    expect(withModel).toEqual(['--settings', '/d/s.json', '--model', 'opus', '--effort', 'xhigh', '--session-id', 'S'])
   })
 })
 
-describe('codex exec --json (Segunda opinión)', () => {
+describe('codex exec --json', () => {
   it('convierte eventos JSONL en chat y estados', () => {
     const c = collect()
     const p = new CodexParser(c.cb)
@@ -74,8 +77,11 @@ describe('codex exec --json (Segunda opinión)', () => {
     expect(c.signals.at(-1)).toEqual({ type: 'no_quota' })
   })
   it('args: sandbox y resume', () => {
-    const spec = { taskId: 't', mode: 'second' as const, cwd: '/wt', env: {}, binary: 'codex', sessionId: 'S', resumeId: null, prompt: 'p' }
+    const spec = { taskId: 't', provider: 'codex' as const, model: null, effort: null, cwd: '/wt', env: {}, binary: 'codex', sessionId: 'S', resumeId: null, prompt: 'p' }
     expect(codexArgs(spec, null, 'p')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'p'])
     expect(codexArgs(spec, 'th', 'q')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'resume', 'th', 'q'])
+    expect(codexArgs({ ...spec, model: 'gpt-6-sol', effort: 'high' }, null, 'p')).toEqual(
+      ['exec', '--json', '-C', '/wt', '-s', 'read-only', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="high"', 'p']
+    )
   })
 })

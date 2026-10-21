@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -20,10 +20,15 @@ function makeRepo(): string {
 
 async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
   const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
+  // Los agentes reciben solo la lista blanca de variables: el registro de los binarios simulados se habilita como lo haría el usuario.
+  if (extraEnv.AKARI_FAKE_LOG) {
+    mkdirSync(join(data, 'config'), { recursive: true })
+    writeFileSync(join(data, 'config', 'settings.json'), JSON.stringify({ extraEnvAllow: ['AKARI_FAKE_LOG'] }))
+  }
   const fake = resolve('tests/e2e/fakebin')
   const app = await electron.launch({
     args: ['.', `--lang=${lang}`],
-    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8', ...extraEnv }
+    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, AKARI_E2E_MODELS: resolve('tests/e2e/openrouter-models.json'), PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8', ...extraEnv }
   })
   const page = await app.firstWindow()
   return { app, page, data }
@@ -37,11 +42,20 @@ function leaks(dir: string, secret: string): string {
   }
 }
 
+function fakeLog(): string {
+  const log = join(mkdtempSync(join(tmpdir(), 'akari-e2e-log-')), 'calls.jsonl')
+  writeFileSync(log, '')
+  return log
+}
+const callsOf = (log: string, bin: string): string[][] =>
+  readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.bin === bin).map((c) => c.args)
+
 const shot = async (page: Page, name: string) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
 
-test('primer uso → tarea en Calidad (pty + hooks) → aprobar → revisar → integrar', async () => {
+test('primer uso → Claude con suscripción, Opus en esfuerzo alto (pty + hooks) → aprobar → revisar → integrar', async () => {
   const repo = makeRepo()
-  const { app, page } = await launch(repo)
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
   const t0 = Date.now()
   await expect(page.getByRole('heading', { name: 'Tus agentes' })).toBeVisible()
   await shot(page, '10-onboarding')
@@ -51,7 +65,15 @@ test('primer uso → tarea en Calidad (pty + hooks) → aprobar → revisar → 
   await shot(page, '11-main-empty')
 
   await page.getByPlaceholder('¿Qué querés construir?').fill('Diseñar un saludo en hola.txt')
-  await expect(page.getByText('Recomendado: Calidad')).toBeVisible()
+  await page.getByRole('button', { name: 'Modelo' }).click()
+  const picker = page.getByRole('dialog', { name: 'Modelo' })
+  await expect(picker.getByText('Claude · tu suscripción')).toBeVisible()
+  await expect(picker.getByText('ChatGPT · tu cuenta')).toBeVisible()
+  await picker.getByRole('button', { name: 'Opus' }).click()
+  await picker.getByRole('radio', { name: 'Alto', exact: true }).click()
+  await shot(page, '11b-model-picker')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Modelo' })).toContainText('Opus')
   await page.getByRole('button', { name: 'Empezar' }).click()
   // Crear la primera tarea en menos de un minuto desde que abre la app.
   expect(Date.now() - t0).toBeLessThan(60_000)
@@ -71,19 +93,31 @@ test('primer uso → tarea en Calidad (pty + hooks) → aprobar → revisar → 
   expect(readFileSync(join(repo, 'hola.txt'), 'utf8')).toContain('hola desde Calidad')
   expect(git(repo, 'branch', '--list', 'tarea/*')).toBe('')
   await shot(page, '15-merged')
+  const session = callsOf(log, 'claude').find((a) => a.includes('--settings'))!
+  expect(session).toEqual(expect.arrayContaining(['--model', 'opus', '--effort', 'high']))
+  expect(session).not.toContain('-p')
   await app.close()
 })
 
-test('Económico: chat nativo, permiso con botones, descartar', async () => {
+test('OpenRouter: elegir un modelo barato, chat nativo, permiso con botones, descartar', async () => {
   const repo = makeRepo()
-  const { app, page, data } = await launch(repo)
+  const log = fakeLog()
+  const { app, page, data } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
   await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
   await page.getByRole('button', { name: 'Guardar' }).click()
   await page.getByRole('button', { name: 'Siguiente' }).click()
   await page.getByRole('button', { name: 'Elegir carpeta' }).click()
   await page.getByPlaceholder('¿Qué querés construir?').fill('Agregar tests al parser')
-  await expect(page.getByText('Recomendado: Económico')).toBeVisible()
+  await page.getByRole('button', { name: 'Modelo' }).click()
+  const picker = page.getByRole('dialog', { name: 'Modelo' })
+  await expect(picker.getByText('Caros')).toBeVisible()
+  await expect(picker.getByText('Intermedios')).toBeVisible()
+  await picker.getByText('OpenRouter · pagás por uso').scrollIntoViewIfNeeded()
+  await shot(page, '19-openrouter-picker')
+  await picker.getByRole('button', { name: /GLM 5.3 Flash/ }).click()
+  await picker.getByRole('radio', { name: 'Alto', exact: true }).click()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Empezar' }).click()
   await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Leyó README.md')).toBeVisible()
@@ -98,18 +132,25 @@ test('Económico: chat nativo, permiso con botones, descartar', async () => {
   await page.getByRole('dialog').getByRole('button', { name: 'Descartar' }).click()
   await expect(page.getByText('Tarea descartada')).toBeVisible()
   expect(git(repo, 'branch', '--list', 'tarea/*')).toBe('')
+  expect(callsOf(log, 'claude').find((a) => a.includes('-p'))).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash', '--effort', 'high']))
   // Ninguna key en archivos de texto plano ni logs (SC-002).
   await app.close()
   expect(leaks(data, 'sk-or-v1-clave-de-prueba-e2e')).toBe('')
 })
 
-test('Segunda opinión con Codex y vista en inglés, tema oscuro', async () => {
+test('Codex con un modelo de ChatGPT, vista en inglés y tema oscuro', async () => {
   const repo = makeRepo()
-  const { app, page } = await launch(repo, 'en')
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'en', { AKARI_FAKE_LOG: log })
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Pick folder' }).click()
   await page.getByPlaceholder('What do you want to build?').fill('Review the auth module')
-  await expect(page.getByText('Recommended: Second opinion')).toBeVisible()
+  await page.getByRole('button', { name: 'Model' }).click()
+  const picker = page.getByRole('dialog', { name: 'Model' })
+  await expect(picker.getByText('Oculto')).toHaveCount(0)
+  await picker.getByRole('button', { name: 'GPT-6-Sol' }).click()
+  await picker.getByRole('radio', { name: 'Low', exact: true }).click()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Start' }).click()
   await expect(page.getByText('Revisé el código: no encontré problemas graves.')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Waiting for you').first()).toBeVisible()
@@ -124,13 +165,13 @@ test('Segunda opinión con Codex y vista en inglés, tema oscuro', async () => {
   await shot(page, '31-main-dark-en')
   await app.close()
   expect(existsSync(repo)).toBe(true)
+  expect(callsOf(log, 'codex')[0]).toEqual(expect.arrayContaining(['-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="low"']))
 })
 
 test('Fase 3: tarea desde un issue de GitHub, abrir en el editor y estado de GitHub', async () => {
   const repo = makeRepo()
   git(repo, 'remote', 'add', 'origin', 'https://github.com/demo/demo.git')
-  const log = join(mkdtempSync(join(tmpdir(), 'akari-e2e-log-')), 'calls.jsonl')
-  writeFileSync(log, '')
+  const log = fakeLog()
   const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
   await page.getByRole('button', { name: 'Elegir carpeta' }).click()

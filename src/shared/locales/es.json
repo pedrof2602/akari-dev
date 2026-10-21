@@ -33,49 +33,16 @@
   "composer": {
     "label": "Nueva tarea",
     "placeholder": "¿Qué querés construir?",
-    "recommended": "Recomendado: {{mode}}",
-    "chosen": "Modo elegido",
-    "modeLabel": "Modo",
-    "configureEconomic": "Configurar Económico",
     "recipe": "Receta",
     "noRecipe": "Sin receta",
     "fromIssue": "Desde un issue",
     "start": "Empezar",
     "toStart": "para empezar",
-    "guidedHint": "Escribí el objetivo con tus palabras. La app elige el modo; podés cambiarlo con un clic.",
+    "guidedHint": "Escribí el objetivo con tus palabras y elegí con qué modelo trabajar. Se recuerda para la próxima.",
     "baseBranch": "Salir de la rama",
     "currentBranch": "Rama actual",
-    "economicNote": "Se factura en tu cuenta de OpenRouter.",
-    "noProject": "Agregá un proyecto desde la barra lateral para crear tareas."
-  },
-  "recommend": {
-    "review": "porque pediste una revisión",
-    "design": "porque es diseño o arquitectura",
-    "hard_bug": "porque es un bug difícil",
-    "long": "porque es una tarea larga",
-    "small": "porque es un cambio chico",
-    "tests": "porque son tests",
-    "docs": "porque es documentación",
-    "rename": "porque es un cambio mecánico",
-    "default": "es la opción más capaz"
-  },
-  "modes": {
-    "quality": {
-      "name": "Calidad",
-      "short": "Claude con tu suscripción, en la terminal"
-    },
-    "economic": {
-      "name": "Económico",
-      "short": "Claude Code con modelos baratos de OpenRouter"
-    },
-    "second": {
-      "name": "Segunda opinión",
-      "short": "Codex con tu cuenta de ChatGPT"
-    },
-    "api": {
-      "name": "Claude · API",
-      "short": "Claude con tu API key de Anthropic"
-    }
+    "noProject": "Agregá un proyecto desde la barra lateral para crear tareas.",
+    "modelLabel": "Modelo"
   },
   "status": {
     "preparing": "Preparando",
@@ -125,13 +92,9 @@
   },
   "help": {
     "whatIsThis": "¿Qué es esto?",
-    "mode": {
-      "title": "Modo",
-      "body": "Cómo se ejecuta la tarea: Calidad usa tu suscripción de Claude en una terminal interactiva; Económico usa modelos baratos de OpenRouter y te pide permisos con botones; Segunda opinión usa Codex con tu cuenta de ChatGPT."
-    },
     "recipe": {
       "title": "Receta",
-      "body": "Una secuencia de pasos, cada uno con su modo. Por ejemplo: planificar con Calidad, construir con Económico y revisar con Segunda opinión."
+      "body": "Una secuencia de pasos, cada uno con su modelo. Por ejemplo: planificar con Opus, construir con un modelo barato de OpenRouter y revisar con uno de ChatGPT."
     },
     "skill": {
       "title": "Habilidad",
@@ -148,6 +111,10 @@
     "guide": {
       "title": "Nivel de guía",
       "body": "Cambia cuánto se explica y cuánto se muestra. Las confirmaciones antes de acciones destructivas existen en los tres niveles."
+    },
+    "model": {
+      "title": "Modelo",
+      "body": "Con qué modelo trabaja la tarea. Los de Claude y ChatGPT usan tu suscripción: Claude corre en una terminal interactiva donde aprobás vos. Los de OpenRouter se pagan por uso con tu key y piden permiso con botones. El esfuerzo es cuánto piensa el modelo antes de actuar: más esfuerzo, mejores resultados en lo difícil, pero más lento y caro."
     }
   },
   "guide": {
@@ -186,16 +153,11 @@
     "backToConversation": "Volver a la conversación",
     "resume": "Reanudar",
     "restartWithSummary": "Empezar de nuevo con un resumen",
-    "continueEconomic": "Continuar en modo Económico",
     "wait": "Esperar",
     "waitQuota": "La tarea queda en pausa. Cuando tu cupo se renueve, tocá Reanudar.",
     "openEditor": "Abrir en mi editor",
     "openFolder": "Ver carpeta",
     "stop": "Detener",
-    "switchMode": "Cambiar de modo",
-    "switchModeTitle": "Cambiar de modo",
-    "switchModeBody": "La tarea sigue en la misma copia, con un resumen de lo hecho hasta ahora.",
-    "switchModeConfirm": "Cambiar",
     "resetStatus": "Reiniciar estado",
     "openPr": "Abrir el PR",
     "diagnostics": "Diagnóstico",
@@ -216,7 +178,13 @@
     "orphans_other": "Quedaron {{count}} procesos corriendo en esta tarea",
     "orphansStop": "Detener",
     "orphansKeep": "Dejar corriendo",
-    "answerInTerminal": "Respondé en la terminal."
+    "answerInTerminal": "Respondé en la terminal.",
+    "continueOther": "Seguir con otro modelo",
+    "switchModel": "Cambiar de modelo",
+    "switchModelTitle": "Cambiar de modelo",
+    "switchModelBody": "La tarea sigue en la misma copia; el nuevo agente arranca con un resumen de lo hecho.",
+    "switchModelSame": "La tarea sigue en la misma conversación, con el modelo nuevo.",
+    "switchModelConfirm": "Cambiar"
   },
   "chat": {
     "placeholder": "Escribile al agente…",
@@ -395,8 +363,8 @@
     "task_not_found": "No encuentro esa tarea.",
     "project_not_found": "No encuentro ese proyecto.",
     "binary_missing": "No encuentro {{detail}} en tu PATH. Instalalo y volvé a verificar en Ajustes > Cuentas.",
-    "no_openrouter_key": "El modo Económico necesita una key de OpenRouter (Ajustes > Cuentas).",
-    "no_anthropic_key": "El modo API necesita una API key de Anthropic (Ajustes avanzados).",
+    "no_openrouter_key": "Los modelos de OpenRouter necesitan tu key (Ajustes > Cuentas).",
+    "no_anthropic_key": "Claude por API necesita una API key de Anthropic (Ajustes avanzados).",
     "editor_missing": "No encuentro el editor {{detail}}. Elegí otro en Ajustes > Generales.",
     "editor_failed": "El editor no pudo abrir la carpeta.",
     "invalid_url": "Dirección no permitida.",
@@ -408,7 +376,8 @@
       "general": "Elegir editor",
       "accounts": "Ir a Cuentas",
       "advanced": "Ir a Ajustes avanzados"
-    }
+    },
+    "no_model": "Elegí un modelo de OpenRouter para esta tarea."
   },
   "project": {
     "init": {
@@ -449,11 +418,11 @@
     "others": "otras instalaciones: {{list}}",
     "claude": {
       "name": "Claude Code",
-      "what": "modos Calidad y Económico"
+      "what": "modelos de Claude y de OpenRouter"
     },
     "codex": {
       "name": "Codex",
-      "what": "modo Segunda opinión"
+      "what": "modelos de ChatGPT"
     },
     "git": {
       "name": "git",
@@ -476,11 +445,11 @@
     "notInstalled": "No instalado",
     "claude": {
       "name": "Claude",
-      "what": "tu suscripción, para el modo Calidad"
+      "what": "tu suscripción, para los modelos de Claude"
     },
     "codex": {
       "name": "Codex",
-      "what": "tu cuenta de ChatGPT, para Segunda opinión"
+      "what": "tu cuenta de ChatGPT, para sus modelos"
     },
     "gh": {
       "name": "GitHub",
@@ -488,7 +457,7 @@
     },
     "openrouter": {
       "name": "OpenRouter",
-      "what": "modo Económico y resúmenes. Se factura por uso en tu cuenta."
+      "what": "cientos de modelos pagando por uso, y los resúmenes de la revisión."
     },
     "loginTitle": {
       "claude": "Iniciar sesión en Claude Code",
@@ -524,9 +493,9 @@
       "body": "Cada agente usa tu propia cuenta. Akari Dev nunca lee tus credenciales."
     },
     "economic": {
-      "title": "Modo económico (opcional)",
-      "body": "Con una key de OpenRouter, las tareas rutinarias corren con modelos baratos y la revisión trae un resumen en lenguaje simple.",
-      "models": "Los modelos sugeridos se cambian en Ajustes > Modelos."
+      "title": "OpenRouter (opcional)",
+      "body": "Con una key de OpenRouter elegís entre cientos de modelos, de caros a muy baratos, y la revisión trae un resumen en lenguaje simple.",
+      "models": "El modelo se elige en cada tarea."
     },
     "guide": {
       "title": "¿Cuánta guía querés?",
@@ -565,19 +534,52 @@
     "about": "Sin telemetría. Tus datos quedan en esta máquina."
   },
   "models": {
-    "intro": "Modelos de OpenRouter para cada nivel de Claude Code en modo Económico. Un campo vacío usa el valor de Claude Code.",
-    "sonnet": "Modelo principal",
-    "sonnetHint": "Slot Sonnet: el que hace casi todo el trabajo.",
-    "opus": "Modelo para lo difícil",
-    "opusHint": "Slot Opus.",
-    "haiku": "Modelo rápido",
-    "haikuHint": "Slot Haiku: tareas de fondo.",
-    "subagent": "Subagentes",
-    "subagentHint": "Opcional.",
-    "empty": "vacío",
+    "intro": "El modelo y el esfuerzo se eligen en cada tarea, desde la caja de \"¿Qué querés construir?\". La próxima tarea arranca con el último que usaste.",
     "summary": "Modelo para resúmenes",
-    "summaryHint": "Resume el diff en la revisión. Conviene uno barato.",
-    "browse": "Ver modelos en openrouter.ai"
+    "summaryHint": "Modelo de OpenRouter que resume el diff en la revisión. Conviene uno barato.",
+    "browse": "Ver modelos en openrouter.ai",
+    "section": {
+      "claude": "Claude · tu suscripción",
+      "codex": "ChatGPT · tu cuenta",
+      "openrouter": "OpenRouter · pagás por uso",
+      "anthropic": "Claude · API key, pagás por uso"
+    },
+    "default": {
+      "claude": "Predeterminado de Claude Code",
+      "anthropic": "Predeterminado de Claude Code",
+      "codex": "Predeterminado de Codex",
+      "openrouter": "Elegí un modelo"
+    },
+    "tier": {
+      "premium": "Caros",
+      "mid": "Intermedios",
+      "cheap": "Baratos"
+    },
+    "priceHint": "US$ por millón de tokens: entrada / salida",
+    "search": "Buscar modelo",
+    "refresh": "Actualizar lista",
+    "loading": "Cargando modelos…",
+    "searchMore": "Ordenados por puntaje de programación. Buscá entre los {{count}} modelos con herramientas.",
+    "offline": "No pude actualizar la lista: muestro la última guardada.",
+    "connectOpenRouter": "Agregá tu key de OpenRouter para ver sus modelos",
+    "effortLabel": "Esfuerzo",
+    "effort": {
+      "auto": "Auto",
+      "none": "Sin razonar",
+      "minimal": "Mínimo",
+      "low": "Bajo",
+      "medium": "Medio",
+      "high": "Alto",
+      "xhigh": "Muy alto",
+      "max": "Máximo",
+      "ultra": "Ultra"
+    },
+    "runsIn": {
+      "claude": "Corre en una terminal con tu suscripción: los permisos los aprobás ahí.",
+      "codex": "Corre con tu cuenta de ChatGPT; ves la conversación en la app.",
+      "openrouter": "Se factura por uso en tu cuenta de OpenRouter; los permisos te los pide con botones.",
+      "anthropic": "Se factura por uso con tu API key de Anthropic."
+    }
   },
   "budget": {
     "limit": "Tope mensual",
@@ -588,14 +590,14 @@
     "remaining": "créditos restantes en OpenRouter: US$ {{value}}",
     "noKey": "Sin key de OpenRouter no hay gasto por API.",
     "apiError": "No pude consultar OpenRouter; muestro el gasto registrado por la app.",
-    "mode": "Modo",
     "tasks": "Tareas",
     "time": "Tiempo trabajando",
     "cost": "Gasto",
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
     "subscription": "suscripción",
-    "subscriptionNote": "La app no puede leer el cupo de tus suscripciones: solo muestra \"Sin cupo\" cuando el agente lo informa."
+    "subscriptionNote": "La app no puede leer el cupo de tus suscripciones: solo muestra \"Sin cupo\" cuando el agente lo informa.",
+    "provider": "Cuenta"
   },
   "advanced": {
     "shellWarning": "No pude leer el entorno de tu shell: puede faltar algo en PATH.",
@@ -611,8 +613,8 @@
     "envAllowHint": "Nombres que pasan al entorno de los agentes, separados por espacios. Nunca valores.",
     "envAllowInvalid": "Solo nombres en MAYÚSCULAS con letras, números y _.",
     "profiles": "Perfiles",
-    "profilesHint": "Comando y directorio de configuración de cada modo.",
-    "apiMode": "Modo Claude · API",
+    "profilesHint": "Comando y directorio de configuración de cada cuenta.",
+    "apiMode": "Claude por API key",
     "apiModeHint": "Claude Code con tu API key de Anthropic, facturado por uso.",
     "apiKey": "API key de Anthropic",
     "stray": "Copias sin tarea",

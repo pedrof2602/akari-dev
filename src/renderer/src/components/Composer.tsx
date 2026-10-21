@@ -3,16 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleDot } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText, fixAction, newId } from '../lib'
-import { openTask, toast, upsertTask, useStore } from '../store'
-import type { ModeId, Recipe, Task } from '../../../shared/types'
+import { getState, openTask, setState, toast, upsertTask, useStore } from '../store'
+import type { ModelChoice, Recipe, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
-import { ModePicker } from './ModePicker'
+import { ModelPicker } from './ModelPicker'
 import { IssuePicker } from './IssuePicker'
-
-interface Rec {
-  mode: ModeId
-  reason: string
-}
 
 export function Composer() {
   const { t } = useTranslation()
@@ -20,8 +15,7 @@ export function Composer() {
   const projectId = useStore((s) => s.projectId)
   const focusTick = useStore((s) => s.composerFocus)
   const [goal, setGoal] = useState('')
-  const [rec, setRec] = useState<Rec>({ mode: 'quality', reason: 'default' })
-  const [mode, setMode] = useState<ModeId | null>(null)
+  const [model, setModel] = useState<ModelChoice>(() => getState().settings.lastModel)
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [recipeId, setRecipeId] = useState('')
   const [baseRef, setBaseRef] = useState('')
@@ -37,17 +31,15 @@ export function Composer() {
     void call<Recipe[]>('recipes:list').then(setRecipes).catch(() => setRecipes([]))
   }, [])
   useEffect(() => {
-    const h = setTimeout(() => void call<Rec>('recommend', { goal }).then(setRec).catch(() => undefined), 250)
-    return () => clearTimeout(h)
-  }, [goal])
-  useEffect(() => {
-    if (!goal) setMode(null)
-  }, [goal])
-  useEffect(() => {
     if ((more || guide === 'expert') && projectId) void call<string[]>('project:branches', { projectId }).then(setBranches).catch(() => setBranches([]))
   }, [more, guide, projectId])
 
-  const chosen = mode ?? rec.mode
+  // El principal guarda el último modelo; acá se refleja para que la próxima caja arranque con él.
+  const created = (task: Task) => {
+    setState((s) => ({ settings: { ...s.settings, lastModel: model } }))
+    upsertTask(task)
+    openTask(task.id)
+  }
   const start = async () => {
     if (!goal.trim() || !projectId || busy) return
     setBusy(true)
@@ -57,9 +49,7 @@ export function Composer() {
         upsertTask(task)
         openTask(task.id)
       } else {
-        const task = await call<Task>('task:create', { id: pendingId, projectId, goal, mode: chosen, baseRef: baseRef || undefined })
-        upsertTask(task)
-        openTask(task.id)
+        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, baseRef: baseRef || undefined }))
       }
       setGoal('')
       setRecipeId('')
@@ -96,12 +86,8 @@ export function Composer() {
       <div className="composer-row">
         {!recipeId && (
           <div className="composer-mode">
-            <span className="rec">
-              {mode && mode !== rec.mode ? t('composer.chosen') : t('composer.recommended', { mode: t(`modes.${rec.mode}.name`) })}
-              {(!mode || mode === rec.mode) && goal.trim() && <span className="muted"> · {t(`recommend.${rec.reason}`)}</span>}
-              <Help term="mode" />
-            </span>
-            <ModePicker value={chosen} onChange={setMode} label={t('composer.modeLabel')} />
+            <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
+            <Help term="model" />
           </div>
         )}
         <div className="composer-actions">
@@ -150,7 +136,6 @@ export function Composer() {
               ))}
             </select>
           </label>
-          {chosen === 'economic' && <span className="muted small">{t('composer.economicNote')}</span>}
         </div>
       )}
       {!projectId && (
@@ -164,11 +149,8 @@ export function Composer() {
           onClose={() => setIssueOpen(false)}
           onPick={async (issue) => {
             setIssueOpen(false)
-            const task = await attempt(() => call<Task>('task:create', { id: newId(), projectId, goal: issue.title, mode: chosen, issueNumber: issue.number }))
-            if (task) {
-              upsertTask(task)
-              openTask(task.id)
-            }
+            const task = await attempt(() => call<Task>('task:create', { id: newId(), projectId, goal: issue.title, model, issueNumber: issue.number }))
+            if (task) created(task)
           }}
         />
       )}

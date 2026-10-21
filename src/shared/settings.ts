@@ -9,14 +9,14 @@ export const settingsSchema = z.object({
   sound: z.boolean().default(true),
   notifications: z.boolean().default(true),
   editor: z.string().default('code'),
-  economicModels: z
+  /** La tarea nueva arranca con el último modelo usado. */
+  lastModel: z
     .object({
-      opus: z.string().default('deepseek/deepseek-v4-pro'),
-      sonnet: z.string().default('minimax/minimax-m3'),
-      haiku: z.string().default('deepseek/deepseek-v4-flash'),
-      subagent: z.string().default('')
+      provider: z.enum(['claude', 'codex', 'openrouter', 'anthropic']),
+      model: z.string().nullable(),
+      effort: z.string().nullable()
     })
-    .default({ opus: 'deepseek/deepseek-v4-pro', sonnet: 'minimax/minimax-m3', haiku: 'deepseek/deepseek-v4-flash', subagent: '' }),
+    .default({ provider: 'claude', model: null, effort: null }),
   summaryModel: z.string().default('deepseek/deepseek-v4-flash'),
   monthlyBudgetUsd: z.number().min(0).default(20),
   budgetOverrideMonth: z.string().default(''),
