@@ -276,6 +276,15 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       visibleTask = taskId
       windowFocused = focused
     },
+    'window:control': ({ action }) => {
+      if (!win || win.isDestroyed()) return
+      if (action === 'close') win.close()
+      else if (action === 'minimize') win.minimize()
+      else if (win.isFullScreen()) win.setFullScreen(false)
+      else if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    },
+    'window:state': () => ({ focused: !!win?.isFocused(), maximized: !!win && (win.isMaximized() || win.isFullScreen()) }),
     'app:retryShellEnv': async () => {
       shellEnvPromise = loadShellEnv()
       const r = await shellEnvPromise

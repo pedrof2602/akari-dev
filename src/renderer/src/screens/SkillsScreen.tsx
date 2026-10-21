@@ -6,6 +6,7 @@ import { attempt, errorText } from '../lib'
 import { toast } from '../store'
 import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview } from '../../../shared/types'
 import { Button, Confirm, Dialog, EmptyState, Help, Spinner } from '../components/ui'
+import { Toolbar } from '../components/chrome'
 
 type Tab = 'explore' | 'installed'
 
@@ -29,11 +30,14 @@ export function SkillsScreen() {
   }
 
   return (
-    <div className="screen skills">
-      <header className="screen-head">
-        <h1>{t('nav.skills')}</h1>
+    <div className="screen-frame">
+      <Toolbar title={t('nav.skills')}>
         <Help term="skill" />
-      </header>
+        <Button icon={<FolderGit2 size={15} aria-hidden />} onClick={() => setFromGitHub(true)}>
+          {t('skills.fromGitHub')}…
+        </Button>
+      </Toolbar>
+      <div className="screen skills">
       <div className="tabs" role="tablist" aria-label={t('nav.skills')}>
         {(['explore', 'installed'] as const).map((x) => (
           <button key={x} type="button" role="tab" id={`tab-${x}`} aria-selected={tab === x} aria-controls={`panel-${x}`} className={`tab ${tab === x ? 'selected' : ''}`} onClick={() => setTab(x)}>
@@ -71,6 +75,7 @@ export function SkillsScreen() {
         />
       )}
       {bundle && <BundleDialog source={bundle} onClose={() => setBundle(null)} onInstalled={done} />}
+      </div>
     </div>
   )
 }
@@ -99,9 +104,6 @@ function Explore({ onAdd, onGitHub }: { onAdd: (s: SkillInfo) => void; onGitHub:
           <span className="sr-only">{t('skills.search')}</span>
           <input className="input" type="search" value={query} placeholder={t('skills.search')} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <Button icon={<FolderGit2 size={15} aria-hidden />} onClick={onGitHub}>
-          {t('skills.fromGitHub')}
-        </Button>
       </div>
       {catalog?.fallback && (
         <p className="callout callout-warning" role="status">

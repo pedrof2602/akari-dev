@@ -176,7 +176,7 @@ test('Codex con un modelo de ChatGPT, vista en inglés y tema oscuro', async () 
   // Cambiar un ajuste no reinicia los demás (regresión: volvía al primer uso).
   await expect(page.getByText('Revisé el código: no encontré problemas graves.')).toBeVisible()
   await shot(page, '30-second-dark-en')
-  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
   await shot(page, '31-main-dark-en')
   await app.close()
   expect(existsSync(repo)).toBe(true)
@@ -227,7 +227,7 @@ test('Fase 4: aviso al pedir aprobación, contador en el título y clic que abre
   await page.getByPlaceholder('¿Qué querés construir?').fill('Saludo con aviso')
   await page.getByRole('button', { name: 'Empezar' }).click()
   // Salir de la tarea antes de que pida permiso: ya no la estás mirando, así que corresponde avisar.
-  await page.getByRole('button', { name: 'Volver' }).click()
+  await page.getByRole('button', { name: 'Nueva tarea' }).click()
   await expect(page.getByText('Necesita tu aprobación').first()).toBeVisible({ timeout: 15_000 })
   type G = { __akariNotices: Set<{ body: string; emit(e: string): void }> }
   await expect.poll(() => app.evaluate(() => [...(globalThis as unknown as G).__akariNotices].map((n) => n.body))).toEqual(['Saludo con aviso'])
@@ -408,7 +408,8 @@ test('Fase 7: cupo de Claude y de Codex según el modelo, gasto de OpenRouter y 
   await page.getByRole('button', { name: 'Elegir carpeta' }).click()
 
   // Claude: antes de correr una tarea no hay dato; al correr, la barra de estado trae el cupo.
-  await expect(page.getByText('El cupo de Claude se ve cuando corre una tarea con la suscripción')).toBeVisible()
+  // Sin datos todavía, la caja de tarea no muestra nada (la pista va solo en Ajustes y en el detalle).
+  await expect(page.locator('.composer .usage-badge')).toHaveCount(0)
   await page.getByPlaceholder('¿Qué querés construir?').fill('Ver el cupo')
   await page.getByRole('button', { name: 'Empezar' }).click()
   const badge = page.locator('.detail-meta .usage-badge')
@@ -416,7 +417,7 @@ test('Fase 7: cupo de Claude y de Codex según el modelo, gasto de OpenRouter y 
   await expect(badge).toContainText('24%')
   await expect(badge).toContainText('Semana')
   await shot(page, '70-claude-quota')
-  await page.getByRole('button', { name: 'Volver' }).click()
+  await page.getByRole('button', { name: 'Nueva tarea' }).click()
 
   // Codex: el cupo de la cuenta de ChatGPT al elegir uno de sus modelos.
   await page.getByRole('button', { name: 'Modelo' }).click()
@@ -453,3 +454,42 @@ test('Fase 7: cupo de Claude y de Codex según el modelo, gasto de OpenRouter y 
   await app.close()
 })
 
+
+test('Golden Gate: semáforos, barra lateral plegable, acento y transparencia', async () => {
+  const { app, page } = await launch(makeRepo())
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  const lights = page.getByRole('group', { name: 'Controles de la ventana' })
+  await expect(lights.getByRole('button', { name: 'Cerrar' })).toBeVisible()
+  await expect(lights.getByRole('button', { name: 'Minimizar' })).toBeVisible()
+
+  // Maximizar desde el semáforo verde: la ventana pierde las esquinas redondeadas.
+  // Puede arrancar maximizada (pantalla chica): el verde alterna y la interfaz sigue el estado real.
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-maximized', /true|false/)
+  const before = await html.getAttribute('data-maximized')
+  const flipped = before === 'true' ? 'false' : 'true'
+  await lights.getByRole('button', { name: 'Maximizar' }).click()
+  await expect(html).toHaveAttribute('data-maximized', flipped)
+  await lights.getByRole('button', { name: 'Maximizar' }).click()
+  await expect(html).toHaveAttribute('data-maximized', before!)
+
+  // Barra lateral: se oculta con su botón y vuelve con Ctrl+Alt+S; los semáforos siguen visibles.
+  await page.getByRole('button', { name: 'Ocultar la barra lateral' }).click()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Controles de la ventana' })).toBeVisible()
+  await shot(page, '80-sidebar-hidden')
+  await page.keyboard.press('Control+Alt+s')
+  await expect(page.getByRole('navigation')).toBeVisible()
+
+  // Apariencia: acento y Liquid Glass.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('radio', { name: 'Violeta' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'purple')
+  const slider = page.getByRole('slider', { name: 'Transparencia' })
+  await slider.focus()
+  for (let i = 0; i < 4; i++) await slider.press('ArrowRight')
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--glass-t'))).toBe('0.7')
+  await shot(page, '81-settings-appearance')
+  await app.close()
+})

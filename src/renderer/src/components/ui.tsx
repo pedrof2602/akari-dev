@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Loader2, X } from 'lucide-react'
 import type { ModelChoice, Provider, Risk, TaskStatus } from '../../../shared/types'
@@ -178,18 +179,22 @@ export function Dialog({
     }
   }, [onClose])
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={`dialog ${wide ? 'dialog-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <IconButton label={t('common.close')} onClick={onClose}>
-            <X size={16} />
-          </IconButton>
-        </header>
-        <div className="dialog-body">{children}</div>
-        {footer && <footer className="dialog-foot">{footer}</footer>}
-      </div>
-    </div>
+    // En el body: un diálogo modal no hereda el ancho ni el desplazamiento de la pantalla que lo abre.
+    createPortal(
+      <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div ref={ref} className={`dialog ${wide ? 'dialog-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+          <header className="dialog-head">
+            <h2 id={titleId}>{title}</h2>
+            <IconButton label={t('common.close')} onClick={onClose}>
+              <X size={16} />
+            </IconButton>
+          </header>
+          <div className="dialog-body">{children}</div>
+          {footer && <footer className="dialog-foot">{footer}</footer>}
+        </div>
+      </div>,
+      document.body
+    )
   )
 }
 

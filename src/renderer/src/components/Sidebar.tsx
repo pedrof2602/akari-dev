@@ -5,6 +5,7 @@ import { FINAL_STATUSES, ATTENTION_STATUSES } from '../../../shared/types'
 import { updateSettings } from '../lib'
 import { setState, useStore, type View } from '../store'
 import { useAddProject } from './AddProject'
+import { Resizer, SidebarToggle, WindowControls } from './chrome'
 
 export function Sidebar() {
   const { t } = useTranslation()
@@ -40,64 +41,74 @@ export function Sidebar() {
 
   return (
     <nav className="sidebar" aria-label={t('nav.label')}>
-      <div className="brand">
-        <span className="brand-mark" aria-hidden>
-          明
-        </span>
-        <span>Akari</span>
+      <div className="sidebar-top drag">
+        <WindowControls />
+        <SidebarToggle />
       </div>
-
-      <div className="sidebar-section">
-        <div className="sidebar-title">
-          <span>{t('nav.projects')}</span>
-          <button type="button" className="icon-btn small" aria-label={t('nav.addProject')} title={t('nav.addProject')} onClick={() => void add.start()}>
-            <Plus size={14} />
-          </button>
+      <div className="sidebar-scroll">
+        <div className="sidebar-section">
+          <div className="sidebar-title">
+            <span>{t('nav.projects')}</span>
+            <button type="button" className="icon-btn small" aria-label={t('nav.addProject')} title={t('nav.addProject')} onClick={() => void add.start()}>
+              <Plus size={14} />
+            </button>
+          </div>
+          <ul className="nav-list">
+            {projects.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={`nav-item ${p.id === projectId && view !== 'settings' ? 'active-project' : ''}`}
+                  onClick={() => {
+                    setState({ projectId: p.id, selectedTaskId: null, view: view === 'settings' || view === 'skills' || view === 'recipes' ? 'active' : view })
+                    void updateSettings({ lastProjectId: p.id })
+                  }}
+                  title={p.path}
+                >
+                  <FolderGit2 size={16} aria-hidden />
+                  <span className="truncate">{p.name}</span>
+                  {!!attentionByProject[p.id] && (
+                    <span className="nav-attention" aria-label={t('nav.attention', { count: attentionByProject[p.id] })}>
+                      {attentionByProject[p.id]}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {projects.length === 0 && (
+              <li>
+                <button type="button" className="nav-item muted" onClick={() => void add.start()}>
+                  <Plus size={16} aria-hidden />
+                  <span>{t('nav.addFirstProject')}</span>
+                </button>
+              </li>
+            )}
+          </ul>
         </div>
-        <ul className="nav-list">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                className={`nav-item ${p.id === projectId && view !== 'settings' ? 'active-project' : ''}`}
-                onClick={() => {
-                  setState({ projectId: p.id, selectedTaskId: null, view: view === 'settings' || view === 'skills' ? 'active' : view })
-                  void updateSettings({ lastProjectId: p.id })
-                }}
-                title={p.path}
-              >
-                <FolderGit2 size={15} aria-hidden />
-                <span className="truncate">{p.name}</span>
-                {!!attentionByProject[p.id] && (
-                  <span className="nav-attention" aria-label={t('nav.attention', { count: attentionByProject[p.id] })}>
-                    {attentionByProject[p.id]}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-          {projects.length === 0 && (
-            <li>
-              <button type="button" className="nav-item muted" onClick={() => void add.start()}>
-                <Plus size={15} aria-hidden />
-                <span>{t('nav.addFirstProject')}</span>
-              </button>
-            </li>
-          )}
-        </ul>
+        <div className="sidebar-section">
+          <div className="sidebar-title">
+            <span>{t('nav.tasks')}</span>
+          </div>
+          <ul className="nav-list">
+            {item('active', <CircleDot size={16} aria-hidden />, t('nav.active'), counts.active)}
+            {item('review', <Eye size={16} aria-hidden />, t('nav.review'), counts.review)}
+            {item('history', <Archive size={16} aria-hidden />, t('nav.history'))}
+          </ul>
+        </div>
+        <div className="sidebar-section">
+          <div className="sidebar-title">
+            <span>{t('nav.library')}</span>
+          </div>
+          <ul className="nav-list">
+            {item('recipes', <BookOpen size={16} aria-hidden />, t('nav.recipes'))}
+            {item('skills', <Sparkles size={16} aria-hidden />, t('nav.skills'))}
+          </ul>
+        </div>
       </div>
-
-      <ul className="nav-list sidebar-section">
-        {item('active', <CircleDot size={15} aria-hidden />, t('nav.active'), counts.active)}
-        {item('review', <Eye size={15} aria-hidden />, t('nav.review'), counts.review)}
-        {item('history', <Archive size={15} aria-hidden />, t('nav.history'))}
-        {item('recipes', <BookOpen size={15} aria-hidden />, t('nav.recipes'))}
-        {item('skills', <Sparkles size={15} aria-hidden />, t('nav.skills'))}
-      </ul>
-
       <div className="sidebar-foot">
-        <ul className="nav-list">{item('settings', <SettingsIcon size={15} aria-hidden />, t('nav.settings'))}</ul>
+        <ul className="nav-list">{item('settings', <SettingsIcon size={16} aria-hidden />, t('nav.settings'))}</ul>
       </div>
+      <Resizer setting="sidebarWidth" min={180} max={340} fallback={220} label={t('window.resizeSidebar')} />
       {add.dialog}
     </nav>
   )

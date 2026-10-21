@@ -45,7 +45,8 @@ export function resetText(t: TFunction, at: number | null, lang: string): string
 const tone = (pct: number) => (pct >= 90 ? 'danger' : pct >= 70 ? 'warn' : 'ok')
 
 /** Indicador compacto. Un clic lleva a Ajustes > Presupuesto y uso. */
-export function UsageBadge({ provider }: { provider: Provider }) {
+/** `quiet`: sin datos no muestra nada (en la caja de tarea la pista sobra). */
+export function UsageBadge({ provider, quiet }: { provider: Provider; quiet?: boolean }) {
   const { t, i18n } = useTranslation()
   const u = useProviderUsage(provider)
   const budget = useStore((s) => s.settings.monthlyBudgetUsd)
@@ -89,7 +90,7 @@ export function UsageBadge({ provider }: { provider: Provider }) {
 
   // Sin datos todavía: Claude informa su cupo recién cuando corre una tarea con la suscripción.
   const hint = u.error === 'no_session' ? t('usage.claudeLater') : u.error === 'not_logged_in' ? t('usage.codexLogin') : u.error === 'no_key' ? null : t('usage.unavailable')
-  return hint ? (
+  return hint && !quiet ? (
     <span className="usage-badge muted" title={hint}>
       {hint}
     </span>

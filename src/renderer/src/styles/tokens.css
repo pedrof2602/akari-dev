@@ -1,4 +1,13 @@
-/* Tokens de diseño: un solo archivo de variables (PROMPT, ESTILO VISUAL). Escala de espaciado de 4 px. */
+/*
+ * Tokens de diseño estilo macOS Golden Gate, según las Human Interface Guidelines de Apple:
+ * - Colores del sistema: tabla "Color" de las HIG (valores por defecto y de contraste aumentado). Para texto y
+ *   rellenos con texto encima se usan las variantes de contraste aumentado: los valores por defecto no llegan a
+ *   WCAG AA sobre blanco.
+ * - Tipografía: estilos de texto de macOS (cuerpo 13/16, título 22/26…). SF Pro solo se licencia para
+ *   plataformas de Apple: se usa Inter, la alternativa abierta más parecida.
+ * - Materiales: Liquid Glass solo en la capa de controles y navegación (barra de herramientas, menús, popovers),
+ *   con un control de transparencia como el de Ajustes > Apariencia de macOS.
+ */
 :root {
   --space-1: 4px;
   --space-2: 8px;
@@ -10,101 +19,171 @@
   --space-10: 40px;
   --space-12: 48px;
 
+  /* Esquinas: Golden Gate las redondea menos que Tahoe y todas las ventanas usan la misma. */
+  --radius-window: 14px;
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-full: 999px;
 
-  --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-md: 14px;
-  --text-lg: 16px;
-  --text-xl: 20px;
+  --font-ui: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+  /* Estilos de texto de macOS: subtítulo 11, llamada 12, cuerpo 13, título 3 15, título 2 17, título 1 22, grande 26. */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-title2: 17px;
+  --text-xl: 22px;
   --text-2xl: 26px;
-  --leading: 1.5;
+  --leading: 1.38;
 
-  --duration-fast: 150ms;
-  --duration: 200ms;
-  --duration-slow: 250ms;
+  --duration-fast: 120ms;
+  --duration: 180ms;
+  --duration-slow: 260ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
-  --sidebar-width: 232px;
-  --list-width: 340px;
+  --toolbar-height: 52px;
+  --sidebar-width: 220px;
+  --list-width: 300px;
 
-  /* Claro */
-  --bg: #fbfbfa;
+  /* Control de transparencia (0 = más transparente, 1 = opaco): lo fija la app desde Ajustes. */
+  --glass-t: 0.5;
+  --glass-a: calc(0.5 + 0.47 * var(--glass-t));
+  --glass-blur: 24px;
+
+  /* ---------- Claro ---------- */
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f4f4f2;
-  --surface-3: #ebebe8;
-  --sidebar: #f3f3f1;
-  --border: #e6e6e2;
-  --border-strong: #d4d4cf;
+  --surface-2: #f5f5f7;
+  --surface-3: #e8e8ed;
+  --sidebar: #ececf0;
+  --sidebar-selected: rgb(0 0 0 / 0.08);
+  --border: rgb(0 0 0 / 0.1);
+  --border-strong: rgb(0 0 0 / 0.18);
+  --separator: rgb(0 0 0 / 0.1);
   --text: #1d1d1f;
   --text-2: #55555a;
   --text-3: #6e6e73;
-  --accent: #2f62d6;
-  --accent-hover: #2652b8;
-  --accent-soft: #e8eefc;
   --on-accent: #ffffff;
-  --focus: #2f62d6;
-  --danger: #c2372f;
-  --danger-soft: #fbe9e7;
-  --warning: #9a6200;
-  --warning-soft: #fdf3e1;
-  --success: #2d7a4f;
-  --success-soft: #e6f4ec;
-  --provider-claude: #d9824a;
-  --provider-openrouter: #8b6fd6;
-  --provider-codex: #3f9e70;
-  --provider-anthropic: #5f86b0;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.06);
-  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
-  --diff-add: #e6f4ea;
-  --diff-add-strong: #c4e6cf;
-  --diff-del: #fbeaea;
-  --diff-del-strong: #f3cccc;
-  --scrim: rgb(20 20 24 / 0.32);
+  --danger: #e9152d;
+  --warning: #c55300;
+  --success: #008932;
+  --provider-claude: #ff8d28;
+  --provider-openrouter: #6155f5;
+  --provider-codex: #34c759;
+  --provider-anthropic: #00c3d0;
+  --glass-rgb: 250 250 252;
+  --glass-rim: rgb(255 255 255 / 0.75);
+  --glass-edge: rgb(0 0 0 / 0.12);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-lg: 0 22px 60px rgb(0 0 0 / 0.2), 0 4px 14px rgb(0 0 0 / 0.1);
+  --diff-add: #e6f6ea;
+  --diff-add-strong: #c5ebd0;
+  --diff-del: #fdeaec;
+  --diff-del-strong: #f8cdd2;
+  --scrim: rgb(0 0 0 / 0.22);
+  --tl-close: #ff5f57;
+  --tl-minimize: #febc2e;
+  --tl-zoom: #28c840;
+  --tl-inactive: #d4d4d6;
   color-scheme: light;
+
+  /* Acento: el que elegís en Ajustes (los mismos de macOS). Rellenos y texto con la variante accesible. */
+  --accent: #1e6ef4;
+  --accent-text: #1e6ef4;
 }
 
 :root[data-theme='dark'] {
-  --bg: #16161a;
-  --surface: #1c1c21;
-  --surface-2: #232329;
-  --surface-3: #2c2c33;
-  --sidebar: #19191d;
-  --border: #2c2c33;
-  --border-strong: #3a3a42;
-  --text: #ececee;
-  --text-2: #b4b4ba;
-  --text-3: #9a9aa1;
-  --accent: #7ea2ff;
-  --accent-hover: #9ab6ff;
-  --accent-soft: #232c45;
-  --on-accent: #0f1320;
-  --focus: #8fb0ff;
-  --danger: #ff7a70;
-  --danger-soft: #3a1f1d;
-  --warning: #f2b54a;
-  --warning-soft: #3a2e17;
-  --success: #6fcf97;
-  --success-soft: #1d3428;
-  --provider-claude: #f0a272;
-  --provider-openrouter: #ae96f0;
-  --provider-codex: #6ccb9c;
-  --provider-anthropic: #8fb2d6;
+  --bg: #1e1e1e;
+  --surface: #262628;
+  --surface-2: #2c2c2e;
+  --surface-3: #3a3a3c;
+  --sidebar: #161618;
+  --sidebar-selected: rgb(255 255 255 / 0.1);
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --separator: rgb(255 255 255 / 0.1);
+  --text: #f2f2f7;
+  --text-2: #b8b8bd;
+  --text-3: #98989d;
+  --danger: #ff6165;
+  --warning: #ffa056;
+  --success: #4ad968;
+  --provider-claude: #ff9230;
+  --provider-openrouter: #6d7cff;
+  --provider-codex: #30d158;
+  --provider-anthropic: #00d2e0;
+  --glass-rgb: 44 44 48;
+  --glass-rim: rgb(255 255 255 / 0.16);
+  --glass-edge: rgb(0 0 0 / 0.55);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.4);
-  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.55);
-  --diff-add: #17301f;
-  --diff-add-strong: #1f4a2d;
-  --diff-del: #3a1d1d;
-  --diff-del-strong: #5a2626;
-  --scrim: rgb(0 0 0 / 0.5);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 24px 64px rgb(0 0 0 / 0.6), 0 4px 14px rgb(0 0 0 / 0.4);
+  --diff-add: #15301e;
+  --diff-add-strong: #1d4a2b;
+  --diff-del: #3b1a1c;
+  --diff-del-strong: #5c2428;
+  --scrim: rgb(0 0 0 / 0.45);
+  --tl-inactive: #4a4a4d;
   color-scheme: dark;
+  --accent-text: #5cb8ff;
+}
+
+/* Colores de acento de macOS (variante accesible: relleno con texto blanco / texto sobre fondo oscuro). */
+:root[data-accent='purple'] { --accent: #b02fc2; --accent-text: #b02fc2; }
+:root[data-accent='pink'] { --accent: #e7124d; --accent-text: #e7124d; }
+:root[data-accent='red'] { --accent: #e9152d; --accent-text: #e9152d; }
+:root[data-accent='orange'] { --accent: #c55300; --accent-text: #c55300; }
+:root[data-accent='yellow'] { --accent: #a16a00; --accent-text: #a16a00; }
+:root[data-accent='green'] { --accent: #008932; --accent-text: #008932; }
+:root[data-accent='graphite'] { --accent: #6e6e73; --accent-text: #6e6e73; }
+:root[data-theme='dark'][data-accent='purple'] { --accent-text: #ea8dff; }
+:root[data-theme='dark'][data-accent='pink'] { --accent-text: #ff8ac4; }
+:root[data-theme='dark'][data-accent='red'] { --accent-text: #ff6165; }
+:root[data-theme='dark'][data-accent='orange'] { --accent-text: #ffa056; }
+:root[data-theme='dark'][data-accent='yellow'] { --accent-text: #fedf43; }
+:root[data-theme='dark'][data-accent='green'] { --accent-text: #4ad968; }
+:root[data-theme='dark'][data-accent='graphite'] { --accent-text: #b8b8bd; }
+
+/* Derivados: se recalculan solos con el acento y el tema. */
+:root {
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, black);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --focus: color-mix(in srgb, var(--accent) 70%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 13%, transparent);
+  --glass-bg: rgb(var(--glass-rgb) / var(--glass-a));
+}
+
+/* Accesibilidad: "Reducir transparencia" y "Aumentar contraste" del sistema ganan sobre el control de la app. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-a: 0.98;
+    --glass-blur: 0px;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --glass-a: 1;
+    --glass-blur: 0px;
+    --border: rgb(0 0 0 / 0.3);
+    --border-strong: rgb(0 0 0 / 0.45);
+    --separator: rgb(0 0 0 / 0.3);
+    --text-2: #3a3a3c;
+    --text-3: #48484a;
+  }
+  :root[data-theme='dark'] {
+    --border: rgb(255 255 255 / 0.32);
+    --border-strong: rgb(255 255 255 / 0.48);
+    --separator: rgb(255 255 255 / 0.32);
+    --text-2: #d1d1d6;
+    --text-3: #c7c7cc;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8,6 +8,7 @@ import { attempt, newId } from '../lib'
 import { setState, toast, useStore } from '../store'
 import type { Recipe, RecipeNode } from '../../../shared/types'
 import { Button, Confirm, EmptyState, Help, ProviderDot, Spinner } from '../components/ui'
+import { Toolbar } from '../components/chrome'
 import { RunField, StepModelField, StepModelLabel, recipeName, stepName, useRecipes, useStepModel } from '../components/recipeParts'
 
 const VARS = ['{{objetivo}}', '{{resultado_anterior}}', '{{diff}}'] as const
@@ -28,16 +29,14 @@ export function RecipesScreen() {
   })
 
   return (
-    <div className="screen recipes">
-      <header className="screen-head row-between">
-        <div className="row">
-          <h1>{t('nav.recipes')}</h1>
-          <Help term="recipe" />
-        </div>
+    <div className="screen-frame">
+      <Toolbar title={t('nav.recipes')}>
+        <Help term="recipe" />
         <Button icon={<Plus size={15} aria-hidden />} onClick={() => setEditing(blank())}>
           {t('recipes.create')}
         </Button>
-      </header>
+      </Toolbar>
+      <div className="screen recipes">
       {!recipes ? (
         <Spinner />
       ) : recipes.length === 0 ? (
@@ -74,6 +73,7 @@ export function RecipesScreen() {
           ))}
         </div>
       )}
+      </div>
     </div>
   )
 }
@@ -157,41 +157,42 @@ function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => v
   }
 
   return (
-    <div className="screen recipes-editor">
-      <header className="screen-head row-between">
-        <div className="row">
-          <Button variant="ghost" icon={<ArrowLeft size={15} aria-hidden />} onClick={onClose} aria-label={t('common.back')} />
-          {r.builtin ? (
-            <h1>{recipeName(t, r)}</h1>
-          ) : (
-            <label className="grow">
-              <span className="sr-only">{t('recipes.name')}</span>
-              <input className="input title-input" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
-            </label>
-          )}
-        </div>
-        <div className="row">
-          {r.builtin ? (
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                await attempt(() => call('recipes:delete', { id: r.id }))
-                await onSaved()
-                onClose()
-              }}
-            >
-              {t('recipes.restore')}
-            </Button>
-          ) : (
-            <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
-              {t('recipes.delete')}
-            </Button>
-          )}
-          <Button variant="primary" busy={busy} onClick={() => void save()}>
-            {t('common.save')}
+    <div className="screen-frame">
+      <Toolbar
+        title={r.builtin ? recipeName(t, r) : r.name || t('recipes.newName')}
+        leading={
+          <button type="button" className="tool-btn" aria-label={t('common.back')} title={t('common.back')} onClick={onClose}>
+            <ArrowLeft size={17} strokeWidth={1.75} aria-hidden />
+          </button>
+        }
+      >
+        {r.builtin ? (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              await attempt(() => call('recipes:delete', { id: r.id }))
+              await onSaved()
+              onClose()
+            }}
+          >
+            {t('recipes.restore')}
           </Button>
-        </div>
-      </header>
+        ) : (
+          <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
+            {t('recipes.delete')}…
+          </Button>
+        )}
+        <Button variant="primary" busy={busy} onClick={() => void save()}>
+          {t('common.save')}
+        </Button>
+      </Toolbar>
+      <div className="screen recipes-editor">
+      {!r.builtin && (
+        <label className="field-inline">
+          <span>{t('recipes.name')}</span>
+          <input className="input" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
+        </label>
+      )}
 
       <div className="canvas" aria-label={t('recipes.canvasLabel')}>
         <ReactFlow
@@ -265,6 +266,7 @@ function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => v
           }}
         />
       )}
+      </div>
     </div>
   )
 }

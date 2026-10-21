@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, app, dialog, ipcMain, nativeTheme, screen } from 'electron'
+import { BrowserWindow, app, dialog, ipcMain, screen } from 'electron'
 import { invokeSchemas, INVOKE_CHANNELS, type IpcResult } from '../shared/ipc'
 import { createApp, type AppContext } from './app'
 import { FutureDatabaseError } from './db'
@@ -62,7 +62,10 @@ function createWindow(c: AppContext): BrowserWindow {
     show: false,
     title: 'Akari Dev',
     icon: join(app.getAppPath(), 'resources', 'icon.png'),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#16161a' : '#fbfbfa',
+    // Ventana propia estilo macOS: sin marco del sistema; transparente para que las esquinas redondeadas se vean.
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
@@ -73,6 +76,9 @@ function createWindow(c: AppContext): BrowserWindow {
     }
   })
   w.once('ready-to-show', () => w.show())
+  // La interfaz cambia según el estado de la ventana (HIG: la activa y la inactiva se distinguen).
+  const state = () => c.send('window:state', { focused: w.isFocused(), maximized: w.isMaximized() || w.isFullScreen() })
+  for (const ev of ['focus', 'blur', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) w.on(ev as 'focus', state)
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', (e, url) => {
     if (!isDev || !url.startsWith(process.env.ELECTRON_RENDERER_URL!)) e.preventDefault()

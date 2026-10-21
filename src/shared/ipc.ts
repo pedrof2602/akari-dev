@@ -21,6 +21,8 @@ export const invokeSchemas = {
   'app:copyText': z.object({ text: z.string().max(200_000) }),
   'app:visibleTask': z.object({ taskId: id.nullable(), focused: z.boolean() }),
   'app:retryShellEnv': z.undefined(),
+  'window:control': z.object({ action: z.enum(['close', 'minimize', 'toggleMaximize']) }),
+  'window:state': z.undefined(),
   // Se valida el objeto fusionado completo en el principal: `.partial()` de zod 4 rellenaría con defaults.
   'settings:update': z.record(z.string().max(64), z.unknown()),
   'secrets:set': z.object({ name: z.enum(['openrouter', 'anthropic']), value: z.string().min(8).max(500) }),

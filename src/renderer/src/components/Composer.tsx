@@ -106,7 +106,7 @@ export function Composer() {
         {!recipeId && (
           <div className="composer-mode">
             <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
-            <UsageBadge provider={model.provider} />
+            <UsageBadge provider={model.provider} quiet />
             <Help term="model" />
           </div>
         )}

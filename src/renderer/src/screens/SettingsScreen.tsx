@@ -10,6 +10,7 @@ import { resetText, useProviderUsage, windowName } from '../components/UsageBadg
 import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
 import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
 import { ModelPicker, useModels } from '../components/ModelPicker'
+import { Toolbar } from '../components/chrome'
 import { RunField, StepModelField, recipeName, stepName, useRecipes } from '../components/recipeParts'
 
 export function GuidePicker() {
@@ -66,6 +67,60 @@ function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' 
   )
 }
 
+const ACCENTS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'graphite'] as const
+
+/** Los colores de acento de macOS, como en Ajustes del Sistema > Apariencia. */
+function AccentPicker() {
+  const { t } = useTranslation()
+  const accent = useStore((s) => s.settings.accent)
+  return (
+    <div className="accent-picker" role="radiogroup" aria-label={t('settings.accent')}>
+      {ACCENTS.map((a) => (
+        <button
+          key={a}
+          type="button"
+          role="radio"
+          aria-checked={accent === a}
+          aria-label={t(`settings.accents.${a}`)}
+          title={t(`settings.accents.${a}`)}
+          className={`accent-swatch accent-${a}`}
+          onClick={() => void updateSettings({ accent: a })}
+        />
+      ))}
+      <span className="muted small">{t(`settings.accents.${accent}`)}</span>
+    </div>
+  )
+}
+
+/** Liquid Glass: de más transparente a opaco. Se guarda al soltar. */
+function GlassSlider() {
+  const { t } = useTranslation()
+  const glass = useStore((s) => s.settings.glass)
+  const [v, setV] = useState(glass)
+  useEffect(() => setV(glass), [glass])
+  return (
+    <div className="glass-slider">
+      <span className="muted small">{t('settings.glassClear')}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={v}
+        aria-label={t('settings.glass')}
+        onChange={(e) => {
+          const n = Number(e.target.value)
+          setV(n)
+          document.documentElement.style.setProperty('--glass-t', String(n / 100))
+        }}
+        onPointerUp={() => void updateSettings({ glass: v })}
+        onKeyUp={() => void updateSettings({ glass: v })}
+      />
+      <span className="muted small">{t('settings.glassTinted')}</span>
+    </div>
+  )
+}
+
 function General() {
   const { t } = useTranslation()
   const editor = useStore((s) => s.settings.editor)
@@ -82,6 +137,12 @@ function General() {
       </Field>
       <Field label={t('settings.theme')}>
         <Select k="theme" label={t('settings.theme')} options={[{ value: 'system', label: t('settings.themeAuto') }, { value: 'light', label: t('settings.themeLight') }, { value: 'dark', label: t('settings.themeDark') }]} />
+      </Field>
+      <Field label={t('settings.accent')}>
+        <AccentPicker />
+      </Field>
+      <Field label={t('settings.glass')} hint={t('settings.glassHint')}>
+        <GlassSlider />
       </Field>
       <Field label={t('settings.notifications')} hint={t('settings.notificationsHint')}>
         <Toggle k="notifications" label={t('settings.notifications')} />
@@ -508,11 +569,11 @@ export function SettingsScreen() {
   const version = useStore((s) => s.version)
   const tabs: AppState['settingsTab'][] = ['general', 'accounts', 'models', 'recipes', 'budget', 'advanced']
   return (
-    <div className="screen settings">
-      <header className="screen-head">
-        <h1>{t('nav.settings')}</h1>
+    <div className="screen-frame">
+      <Toolbar title={t('nav.settings')}>
         <Help term="guide" />
-      </header>
+      </Toolbar>
+      <div className="screen settings">
       {recovered && (
         <p className="callout callout-warning" role="alert">
           <TriangleAlert size={16} aria-hidden /> {t('settings.recovered')}
@@ -536,6 +597,7 @@ export function SettingsScreen() {
       <p className="about muted small">
         Akari Dev {version} · <span lang="ja">明かり</span> · {t('settings.about')}
       </p>
+      </div>
     </div>
   )
 }

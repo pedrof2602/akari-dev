@@ -11,7 +11,8 @@ export const EVENT_CHANNELS = [
   'app:envReady',
   'recipe:changed',
   'usage:changed',
-  'app:budget'
+  'app:budget',
+  'window:state'
 ] as const
 
 /** Forma de un canal invocable. Que exista y qué acepta lo decide el principal (zod). */

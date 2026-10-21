@@ -23,12 +23,17 @@
     "history": "History",
     "recipes": "Recipes",
     "skills": "Skills",
-    "settings": "Settings"
+    "settings": "Settings",
+    "tasks": "Tasks",
+    "library": "Library"
   },
   "main": {
     "noProjectTitle": "Pick a folder to start",
     "noProjectBody": "Akari Dev works on a project on your disk. Each task runs in an isolated copy: your folder doesn't change until you accept.",
-    "pickFolder": "Pick folder"
+    "pickFolder": "Pick folder",
+    "newTask": "New task",
+    "pickTaskTitle": "Pick a task",
+    "pickTaskBody": "Its conversation and changes show up here."
   },
   "composer": {
     "label": "New task",
@@ -552,7 +557,22 @@
     "editorFound": "Found in your PATH.",
     "editorMissing": "Can't find \"{{editor}}\" in your PATH.",
     "recovered": "Your settings were damaged: I set them aside and went back to defaults.",
-    "about": "No telemetry. Your data stays on this machine."
+    "about": "No telemetry. Your data stays on this machine.",
+    "accent": "Accent color",
+    "glass": "Transparency",
+    "glassHint": "Glass toolbars, menus and alerts. The system's \"Reduce transparency\" always wins.",
+    "glassClear": "Clear",
+    "glassTinted": "Tinted",
+    "accents": {
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "graphite": "Graphite"
+    }
   },
   "models": {
     "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. Here you set which one it starts with and what happens when your subscription runs out of quota.",
@@ -859,5 +879,15 @@
     "codexLogin": "Sign in to Codex to see its quota",
     "notInstalled": "Not installed",
     "unavailable": "Quota unavailable"
+  },
+  "window": {
+    "controls": "Window controls",
+    "close": "Close",
+    "minimize": "Minimize",
+    "zoom": "Zoom",
+    "showSidebar": "Show sidebar",
+    "hideSidebar": "Hide sidebar",
+    "resizeSidebar": "Sidebar width",
+    "resizeList": "List width"
   }
 }

@@ -27,7 +27,8 @@ export function TaskList({ compact }: { compact?: boolean }) {
   if (!tasks.length) {
     if (view === 'history') return <EmptyState icon={<Archive size={22} />} title={t('list.emptyHistoryTitle')} body={t('list.emptyHistoryBody')} />
     if (view === 'review') return <EmptyState icon={<Eye size={22} />} title={t('list.emptyReviewTitle')} body={t('list.emptyReviewBody')} />
-    return compact ? null : (
+    if (compact) return <p className="list-empty muted">{t('list.emptyActiveTitle')}</p>
+    return (
       <EmptyState
         icon={<Inbox size={22} />}
         title={t('list.emptyActiveTitle')}

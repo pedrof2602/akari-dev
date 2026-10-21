@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, RefreshCcw, RotateCcw, Shuffle, Square, Stethoscope, Code2, MoreHorizontal } from 'lucide-react'
+import { ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, RefreshCcw, RotateCcw, Shuffle, Square, Stethoscope, Code2, MoreHorizontal } from 'lucide-react'
 import { call } from '../api'
 import { attempt, updateSettings } from '../lib'
 import { setState, toast, useStore } from '../store'
@@ -119,9 +119,6 @@ export function TaskDetail({ task }: { task: Task }) {
     <section className="detail" aria-labelledby={`title-${task.id}`}>
       <header className="detail-head">
         <div className="detail-title">
-          <button type="button" className="icon-btn" aria-label={t('common.back')} title={t('common.back')} onClick={() => setState({ selectedTaskId: null })}>
-            <ArrowLeft size={16} />
-          </button>
           <div className="truncate">
             <h1 id={`title-${task.id}`} className="truncate">
               {task.title}

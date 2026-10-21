@@ -23,12 +23,17 @@
     "history": "Historial",
     "recipes": "Recetas",
     "skills": "Habilidades",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "tasks": "Tareas",
+    "library": "Biblioteca"
   },
   "main": {
     "noProjectTitle": "Elegí una carpeta para empezar",
     "noProjectBody": "Akari Dev trabaja sobre un proyecto en tu disco. Cada tarea corre en una copia aislada: tu carpeta no cambia hasta que aceptes.",
-    "pickFolder": "Elegir carpeta"
+    "pickFolder": "Elegir carpeta",
+    "newTask": "Nueva tarea",
+    "pickTaskTitle": "Elegí una tarea",
+    "pickTaskBody": "Su conversación y sus cambios se ven acá."
   },
   "composer": {
     "label": "Nueva tarea",
@@ -552,7 +557,22 @@
     "editorFound": "Encontrado en tu PATH.",
     "editorMissing": "No encuentro \"{{editor}}\" en tu PATH.",
     "recovered": "Tus ajustes estaban dañados: los aparté y volví a los valores por defecto.",
-    "about": "Sin telemetría. Tus datos quedan en esta máquina."
+    "about": "Sin telemetría. Tus datos quedan en esta máquina.",
+    "accent": "Color de acento",
+    "glass": "Transparencia",
+    "glassHint": "Barras, menús y avisos de vidrio. \"Reducir transparencia\" del sistema siempre gana.",
+    "glassClear": "Transparente",
+    "glassTinted": "Opaco",
+    "accents": {
+      "blue": "Azul",
+      "purple": "Violeta",
+      "pink": "Rosa",
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "graphite": "Grafito"
+    }
   },
   "models": {
     "intro": "El modelo y el esfuerzo se eligen en cada tarea, desde la caja de \"¿Qué querés construir?\". Acá configurás con cuál arranca y qué pasa cuando tu suscripción se queda sin cupo.",
@@ -859,5 +879,15 @@
     "codexLogin": "Iniciá sesión en Codex para ver su cupo",
     "notInstalled": "No instalado",
     "unavailable": "Cupo no disponible"
+  },
+  "window": {
+    "controls": "Controles de la ventana",
+    "close": "Cerrar",
+    "minimize": "Minimizar",
+    "zoom": "Maximizar",
+    "showSidebar": "Mostrar la barra lateral",
+    "hideSidebar": "Ocultar la barra lateral",
+    "resizeSidebar": "Ancho de la barra lateral",
+    "resizeList": "Ancho de la lista"
   }
 }

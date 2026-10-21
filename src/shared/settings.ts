@@ -13,6 +13,13 @@ export const settingsSchema = z.object({
   guide: z.enum(['guided', 'standard', 'expert']).default('standard'),
   language: z.enum(['system', 'es', 'en']).default('system'),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
+  /** Color de acento, los mismos de macOS. */
+  accent: z.enum(['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'graphite']).default('blue'),
+  /** Liquid Glass: 0 = más transparente, 100 = opaco (como Ajustes > Apariencia de macOS). */
+  glass: z.number().int().min(0).max(100).default(50),
+  sidebarWidth: z.number().int().min(180).max(340).default(220),
+  listWidth: z.number().int().min(240).max(480).default(300),
+  sidebarCollapsed: z.boolean().default(false),
   sound: z.boolean().default(true),
   notifications: z.boolean().default(true),
   editor: z.string().default('code'),

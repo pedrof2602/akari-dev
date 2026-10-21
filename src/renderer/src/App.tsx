@@ -15,6 +15,8 @@ import { Onboarding } from './screens/Onboarding'
 import { RecipesScreen } from './screens/RecipesScreen'
 import { SkillsScreen } from './screens/SkillsScreen'
 import { Spinner } from './components/ui'
+import { WindowControls, useWindowState } from './components/chrome'
+import { updateSettings } from './lib'
 
 interface Bootstrap {
   settings: Settings
@@ -63,6 +65,17 @@ export function App() {
     return () => offs.forEach((f) => f())
   }, [])
 
+  useWindowState()
+  const sidebarCollapsed = useStore((s) => s.settings.sidebarCollapsed)
+  const sidebarWidth = useStore((s) => s.settings.sidebarWidth)
+  const accent = useStore((s) => s.settings.accent)
+  const glass = useStore((s) => s.settings.glass)
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.accent = accent
+    root.style.setProperty('--glass-t', String(glass / 100))
+  }, [accent, glass])
+
   useEffect(() => {
     applyTheme(theme)
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -101,6 +114,10 @@ export function App() {
       } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         setState((s) => ({ view: 'active', selectedTaskId: null, composerFocus: s.composerFocus + 1 }))
+      } else if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
+        // Mostrar u ocultar la barra lateral (HIG: más de una forma de volver a mostrar un panel oculto).
+        e.preventDefault()
+        void updateSettings({ sidebarCollapsed: !getState().settings.sidebarCollapsed })
       } else if (e.ctrlKey && e.key === ',') {
         e.preventDefault()
         setState({ view: 'settings' })
@@ -110,18 +127,33 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!ready) {
+  if (!ready || !onboarded) {
+    // Sin barra lateral (arranque y primer uso): los semáforos y la franja para mover la ventana van igual.
     return (
-      <div className="boot">
-        <Spinner label={t('common.loading')} />
+      <div className="window bare">
+        <div className="bare-top drag">
+          <WindowControls />
+        </div>
+        {ready ? (
+          <Onboarding />
+        ) : (
+          <div className="boot">
+            <Spinner label={t('common.loading')} />
+          </div>
+        )}
+        <Toasts />
       </div>
     )
   }
-  if (!onboarded) return <Onboarding />
 
   return (
-    <div className="app">
-      <Sidebar />
+    <div className={`window ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}>
+      {!sidebarCollapsed && <Sidebar />}
+      {sidebarCollapsed && (
+        <div className="floating-lights drag">
+          <WindowControls />
+        </div>
+      )}
       <main className="content" id="main">
         {view === 'settings' ? <SettingsScreen /> : view === 'recipes' ? <RecipesScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
       </main>
