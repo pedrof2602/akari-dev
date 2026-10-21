@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
@@ -17,6 +18,7 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createRecipes } from './recipes'
+import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
@@ -128,7 +130,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   )
   void hooks.start().catch((e) => log.error('No pude abrir el socket de hooks', e))
 
-  const launcher = createLauncher({ paths, baseEnv, settings: () => settings.get(), secrets, hooks, hookScript, theme })
+  const attachments = createAttachments(join(paths.data, 'attachments'))
+  attachments.cleanup()
+  const launcher = createLauncher({ paths, baseEnv, settings: () => settings.get(), secrets, hooks, hookScript, theme, attachmentsDir: (id) => attachments.taskDir(id) })
   // Habilidades de Claude Code: donde las busca el propio Claude (respeta CLAUDE_CONFIG_DIR del usuario).
   const skills = createSkills({
     store,
@@ -175,6 +179,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     launcher,
     gh,
     settings: () => settings.get(),
+    lang,
     budget,
     summarizer: {
       async summarize(task, diff) {
@@ -361,11 +366,18 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       }
       if (input.model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
       settings.update({ lastModel: input.model })
-      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue })
+      const adopted = input.images?.length ? attachments.adopt(input.id, input.images) : []
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted })
     },
     'task:list': () => store.listTasks(),
     'task:messages': ({ taskId }) => store.listMessages(taskId),
-    'task:send': ({ taskId, text }) => tasks.sendMessage(taskId, text),
+    'task:send': ({ taskId, text, images }) => tasks.sendMessage(taskId, text, images?.length ? attachments.adopt(taskId, images) : []),
+    // Terminal de Claude: la ruta se pega como lo haría arrastrar el archivo; Claude Code la adjunta.
+    'task:pasteImages': ({ taskId, images }) => {
+      const paths = attachments.adopt(taskId, images)
+      tasks.session(taskId)?.write(`\x1b[200~${paths.join(' ')} \x1b[201~`)
+    },
+    'attachments:save': ({ name, mime, data }) => attachments.save(name, mime, data),
     'task:respond': ({ taskId, requestId, decision }) => tasks.respond(taskId, requestId, decision),
     'task:stop': ({ taskId }) => tasks.stop(taskId),
     'task:resume': ({ taskId }) => tasks.resume(taskId),
@@ -462,7 +474,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'recipes:list': () => recipes.list(),
     'recipes:save': (r) => recipes.save(r),
     'recipes:delete': ({ id }) => recipes.remove(id),
-    'recipes:start': (input) => recipes.start(input),
+    'recipes:start': ({ images, ...input }) => {
+      // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
+      const id = randomUUID()
+      return recipes.start({ ...input, id, images: images?.length ? attachments.adopt(id, images) : [] })
+    },
     'recipes:continue': ({ taskId }) => recipes.continue(taskId),
     'recipes:stop': ({ taskId }) => recipes.stop(taskId),
     'recipes:status': ({ taskId }) => recipes.status(taskId)

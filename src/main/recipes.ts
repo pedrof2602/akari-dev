@@ -181,7 +181,7 @@ export function createRecipes(d: RecipesDeps) {
       d.store.resetRecipe(id)
     },
 
-    async start(input: { recipeId: string; projectId: string; goal: string }): Promise<Task> {
+    async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[] }): Promise<Task> {
       const recipe = mustRecipe(input.recipeId)
       const lack = missing(recipe.nodes)
       if (lack.length) throw new TaskError('recipe_missing', lack.join(', '))
@@ -190,6 +190,8 @@ export function createRecipes(d: RecipesDeps) {
       const first = recipe.nodes[0]!
       const prompt = renderPrompt(first.prompt, { objetivo: input.goal, resultado_anterior: '', diff: '' })
       const task = await d.tasks.create({
+        id: input.id,
+        images: input.images,
         projectId: input.projectId,
         goal: input.goal,
         model: resolveModel(first.model, d.settings()),

@@ -7,6 +7,7 @@ import { useStore } from '../store'
 import type { ModelChoice, Recipe, RecipeNode } from '../../../shared/types'
 import { ModelPicker, modelLabel } from './ModelPicker'
 import { ProviderDot } from './ui'
+import { PopUp } from './PopUp'
 
 export function useRecipes(): { recipes: Recipe[] | null; reload: () => Promise<void>; save: (r: Recipe) => Promise<void> } {
   const [recipes, setRecipes] = useState<Recipe[] | null>(null)
@@ -52,10 +53,15 @@ export function StepModelField({ value, onChange, label }: { value: ModelChoice 
   const resolved = useStepModel(value)
   return (
     <div className="step-model">
-      <select aria-label={label} value={value ? 'custom' : 'default'} onChange={(e) => onChange(e.target.value === 'default' ? null : resolved)}>
-        <option value="default">{t('recipes.modelDefault', { model: modelLabel(t, resolved) })}</option>
-        <option value="custom">{t('recipes.modelCustom')}</option>
-      </select>
+      <PopUp
+        label={label}
+        value={value ? 'custom' : 'default'}
+        onChange={(v) => onChange(v === 'default' ? null : resolved)}
+        options={[
+          { value: 'default', label: t('recipes.modelDefault', { model: modelLabel(t, resolved) }) },
+          { value: 'custom', label: t('recipes.modelCustom') }
+        ]}
+      />
       {value && <ModelPicker value={value} onChange={onChange} label={label} />}
     </div>
   )
@@ -64,9 +70,14 @@ export function StepModelField({ value, onChange, label }: { value: ModelChoice 
 export function RunField({ value, onChange, label }: { value: RecipeNode['run']; onChange: (r: RecipeNode['run']) => void; label: string }) {
   const { t } = useTranslation()
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as RecipeNode['run'])}>
-      <option value="solo">{t('recipes.runSolo')}</option>
-      <option value="interactive">{t('recipes.runInteractive')}</option>
-    </select>
+    <PopUp
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: 'solo', label: t('recipes.runSolo') },
+        { value: 'interactive', label: t('recipes.runInteractive') }
+      ]}
+    />
   )
 }

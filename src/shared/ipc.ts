@@ -5,6 +5,8 @@ import { modelChoiceSchema } from './settings'
 
 const id = z.string().min(1).max(200)
 const model = modelChoiceSchema
+// Rutas que devolvió `attachments:save`; el principal verifica que sean suyas antes de usarlas.
+const images = z.array(z.string().min(1).max(4096)).max(6)
 const nodeSchema = z.object({
   id,
   name: z.string().min(1).max(120),
@@ -43,11 +45,15 @@ export const invokeSchemas = {
     goal: z.string().trim().min(1).max(100_000),
     model,
     baseRef: z.string().max(250).optional(),
-    issueNumber: z.number().int().positive().optional()
+    issueNumber: z.number().int().positive().optional(),
+    images: images.optional()
   }),
   'task:list': z.undefined(),
   'task:messages': z.object({ taskId: id }),
-  'task:send': z.object({ taskId: id, text: z.string().trim().min(1).max(100_000) }),
+  'task:send': z.object({ taskId: id, text: z.string().trim().min(1).max(100_000), images: images.optional() }),
+  'task:pasteImages': z.object({ taskId: id, images: images.min(1) }),
+  // 10 MB en base64 son ~13,4 millones de caracteres.
+  'attachments:save': z.object({ name: z.string().min(1).max(200), mime: z.string().max(40), data: z.string().min(1).max(14_000_000) }),
   'task:respond': z.object({ taskId: id, requestId: z.string().max(200), decision: z.enum(['allow', 'allow_always', 'deny']) }),
   'task:stop': z.object({ taskId: id }),
   'task:resume': z.object({ taskId: id }),
@@ -98,7 +104,7 @@ export const invokeSchemas = {
     edges: z.array(z.object({ from: id, to: id })).max(40)
   }),
   'recipes:delete': z.object({ id }),
-  'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000) }),
+  'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000), images: images.optional() }),
   'recipes:continue': z.object({ taskId: id }),
   'recipes:stop': z.object({ taskId: id }),
   'recipes:status': z.object({ taskId: id })

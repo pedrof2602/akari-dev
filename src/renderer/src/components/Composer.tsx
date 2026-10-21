@@ -10,6 +10,8 @@ import { ModelPicker } from './ModelPicker'
 import { UsageBadge } from './UsageBadge'
 import { IssuePicker } from './IssuePicker'
 import { useSlashCommands, useSlashMenu } from './SlashMenu'
+import { PopUp } from './PopUp'
+import { AttachButton, AttachmentStrip, useAttachments } from './Attachments'
 
 export function Composer() {
   const { t } = useTranslation()
@@ -32,6 +34,7 @@ export function Composer() {
   const ref = useRef<HTMLTextAreaElement>(null)
   const commands = useSlashCommands(projectId, model.provider !== 'codex')
   const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, placement: 'below' })
+  const att = useAttachments()
 
   useEffect(() => ref.current?.focus(), [focusTick, projectId])
   // "Usar receta" desde la pantalla Recetas.
@@ -59,11 +62,13 @@ export function Composer() {
     setBusy(true)
     try {
       if (recipeId) {
-        const task = await call<Task>('recipes:start', { recipeId, projectId, goal })
+        const task = await call<Task>('recipes:start', { recipeId, projectId, goal, images: att.items.map((a) => a.path) })
+        att.clear()
         upsertTask(task)
         openTask(task.id)
       } else {
-        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, baseRef: baseRef || undefined }))
+        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, baseRef: baseRef || undefined, images: att.items.map((a) => a.path) }))
+        att.clear()
       }
       setGoal('')
       setRecipeId('')
@@ -78,7 +83,7 @@ export function Composer() {
   }
 
   return (
-    <section className="composer" aria-label={t('composer.label')}>
+    <section className="composer" aria-label={t('composer.label')} onDragOver={att.handlers.onDragOver} onDrop={att.handlers.onDrop}>
       <label htmlFor="goal" className="sr-only">
         {t('composer.placeholder')}
       </label>
@@ -91,6 +96,7 @@ export function Composer() {
           value={goal}
           rows={goal.split('\n').length > 2 ? 5 : 2}
           {...slash.inputProps}
+          onPaste={att.handlers.onPaste}
           onChange={(e) => setGoal(e.target.value)}
           onKeyDown={(e) => {
             if (slash.onKeyDown(e)) return
@@ -102,6 +108,7 @@ export function Composer() {
         />
         {slash.menu}
       </div>
+      <AttachmentStrip items={att.items} onRemove={att.remove} />
       <div className="composer-row">
         {!recipeId && (
           <div className="composer-mode">
@@ -112,18 +119,14 @@ export function Composer() {
         )}
         <div className="composer-actions">
           {recipes.length > 0 && (
-            <label className="select-inline">
-              <span className="sr-only">{t('composer.recipe')}</span>
-              <select value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
-                <option value="">{t('composer.noRecipe')}</option>
-                {recipes.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.builtin ? t(`recipes.builtin.${r.id}`, { defaultValue: r.name }) : r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <PopUp
+              label={t('composer.recipe')}
+              value={recipeId}
+              onChange={setRecipeId}
+              options={[{ value: '', label: t('composer.noRecipe') }, ...recipes.map((r) => ({ value: r.id, label: r.builtin ? t(`recipes.builtin.${r.id}`, { defaultValue: r.name }) : r.name }))]}
+            />
           )}
+          <AttachButton onFiles={(f) => void att.add(f)} />
           <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
             {t('composer.fromIssue')}
           </Button>
@@ -151,17 +154,10 @@ export function Composer() {
       </div>
       {(more || guide === 'expert') && (
         <div className="composer-more">
-          <label className="field-inline">
+          <div className="field-inline">
             <span>{t('composer.baseBranch')}</span>
-            <select value={baseRef} onChange={(e) => setBaseRef(e.target.value)}>
-              <option value="">{t('composer.currentBranch')}</option>
-              {branches.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-          </label>
+            <PopUp label={t('composer.baseBranch')} value={baseRef} onChange={setBaseRef} options={[{ value: '', label: t('composer.currentBranch') }, ...branches.map((b) => ({ value: b, label: b }))]} />
+          </div>
         </div>
       )}
       {!projectId && (

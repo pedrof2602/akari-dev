@@ -402,7 +402,10 @@
     "recipe_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en Ajustes > Recetas o Cuentas.",
     "recipe_not_found": "No encontré esa receta.",
     "recipe_not_waiting": "La receta no está esperando tu aprobación.",
-    "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})"
+    "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
+    "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
+    "attachment_size": "La imagen pesa más de 10 MB.",
+    "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla."
   },
   "project": {
     "init": {
@@ -889,5 +892,13 @@
     "hideSidebar": "Ocultar la barra lateral",
     "resizeSidebar": "Ancho de la barra lateral",
     "resizeList": "Ancho de la lista"
+  },
+  "attach": {
+    "button": "Adjuntar imagen",
+    "list": "Imágenes adjuntas",
+    "remove": "Quitar {{name}}",
+    "type": "{{name}} no es una imagen PNG, JPEG, GIF o WebP.",
+    "size": "{{name}} pesa más de 10 MB.",
+    "max": "Hasta {{count}} imágenes por mensaje."
   }
 }

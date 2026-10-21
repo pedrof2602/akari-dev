@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Brain, Check, ChevronRight, FileEdit, FileText, Globe, ListTodo, Search, Terminal as TermIcon, Wrench, X } from 'lucide-react'
+import { Brain, Image as ImageIcon, Check, ChevronRight, FileEdit, FileText, Globe, ListTodo, Search, Terminal as TermIcon, Wrench, X } from 'lucide-react'
 import { call, on } from '../api'
 import { attempt } from '../lib'
 import type { ChatEntry, Provider, Task, ToolAction } from '../../../shared/types'
 import { Button, RiskBadge, Spinner, useGuide } from './ui'
 import { useSlashCommands, useSlashMenu } from './SlashMenu'
 import { modelLabel } from './ModelPicker'
+import { AttachButton, AttachmentStrip, splitImagesNote, useAttachments } from './Attachments'
 
 const ICONS: Record<ToolAction, typeof FileText> = { read: FileText, edit: FileEdit, command: TermIcon, search: Search, web: Globe, todo: ListTodo, other: Wrench }
 
@@ -141,6 +142,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
   const groups = useMemo(() => group(entries), [entries])
   const commands = useSlashCommands(task.projectId, task.provider !== 'codex')
   const slash = useSlashMenu({ text, setText, inputRef, commands, placement: 'above' })
+  const att = useAttachments()
   const working = task.status === 'working' || task.status === 'preparing'
   const blockSend = task.provider === 'codex' && working
   const final = ['merged', 'pr_open', 'discarded', 'closing', 'integrating'].includes(task.status)
@@ -150,8 +152,10 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
     if (!msg || blockSend) return
     setSending(true)
     setText('')
-    const ok = await attempt(() => call('task:send', { taskId: task.id, text: msg }))
+    const images = att.items.map((a) => a.path)
+    const ok = await attempt(() => call('task:send', { taskId: task.id, text: msg, images }))
     if (ok === undefined) setText(msg)
+    else att.clear()
     setSending(false)
   }
 
@@ -171,9 +175,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
           g.type === 'tools' ? (
             <ToolGroup key={g.entries[0]!.id + i} g={g} />
           ) : g.entry.kind === 'user' ? (
-            <div key={g.entry.id} className="msg msg-user">
-              {g.entry.text}
-            </div>
+            <UserMessage key={g.entry.id} text={g.entry.text} />
           ) : g.entry.kind === 'assistant' ? (
             <div key={g.entry.id} className="msg msg-assistant">
               {g.entry.text}
@@ -199,7 +201,8 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
         <ApprovalCard task={task} />
       </div>
       {!final && (
-        <div className="chat-input">
+        <div className="chat-input" onDragOver={att.handlers.onDragOver} onDrop={att.handlers.onDrop}>
+          <AttachButton onFiles={(f) => void att.add(f)} disabled={blockSend} />
           <label htmlFor={`msg-${task.id}`} className="sr-only">
             {t('chat.placeholder')}
           </label>
@@ -211,6 +214,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
               value={text}
               placeholder={blockSend ? t('chat.waitTurn') : commands.length ? t('chat.placeholderSlash') : t('chat.placeholder')}
               {...slash.inputProps}
+              onPaste={att.handlers.onPaste}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (slash.onKeyDown(e)) return
@@ -221,6 +225,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
               }}
             />
             {slash.menu}
+            <AttachmentStrip items={att.items} onRemove={att.remove} />
           </div>
           <Button variant="primary" onClick={() => void send()} busy={sending} disabled={!text.trim() || blockSend}>
             {t('chat.send')}
@@ -236,5 +241,24 @@ function systemText(text: string, t: (k: string, o?: Record<string, string>) => 
   const m = /^fallback:(\w+):(.*)$/.exec(text)
   if (!m) return text
   return t('chat.fallback', { model: modelLabel(t, { provider: m[1] as Provider, model: m[2] || null }) })
+}
+
+/** Mensaje propio: el texto y, aparte, las imágenes que se adjuntaron (no la lista de rutas que ve el agente). */
+function UserMessage({ text }: { text: string }) {
+  const parts = splitImagesNote(text)
+  return (
+    <div className="msg msg-user">
+      {parts.text}
+      {parts.images.length > 0 && (
+        <span className="msg-images">
+          {parts.images.map((p) => (
+            <span key={p} className="chip">
+              <ImageIcon size={12} aria-hidden /> {p.split('/').pop()}
+            </span>
+          ))}
+        </span>
+      )}
+    </div>
+  )
 }
 

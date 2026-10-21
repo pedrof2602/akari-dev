@@ -51,12 +51,15 @@ function fakeLog(): string {
 const callsOf = (log: string, bin: string): string[][] =>
   readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.bin === bin).map((c) => c.args)
 
+// PNG mínimo válido (1×1) para adjuntar.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
 const shot = async (page: Page, name: string) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
 
 test('primer uso → Claude con suscripción, Opus en esfuerzo alto (pty + hooks) → aprobar → revisar → integrar', async () => {
   const repo = makeRepo()
   const log = fakeLog()
-  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
+  const { app, page, data } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
   const t0 = Date.now()
   await expect(page.getByRole('heading', { name: 'Tus agentes' })).toBeVisible()
   await shot(page, '10-onboarding')
@@ -85,6 +88,9 @@ test('primer uso → Claude con suscripción, Opus en esfuerzo alto (pty + hooks
   await expect(page.getByText('Listo para revisar').first()).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('.file-row', { hasText: 'hola.txt' })).toBeVisible()
   await shot(page, '13-quality-ready')
+  // Terminal de Claude: la imagen se guarda en la carpeta de la tarea y su ruta se pega en la terminal.
+  await page.locator('.detail-actions input[type=file]').setInputFiles({ name: 'pantalla.png', mimeType: 'image/png', buffer: PNG })
+  await expect.poll(() => execFileSync('find', [join(data, 'data', 'attachments', 'tasks'), '-name', '*pantalla.png'], { encoding: 'utf8' }).trim()).not.toBe('')
   await page.getByRole('button', { name: 'Revisar cambios' }).click()
   await expect(page.getByText('1 archivo cambiado (+1 / −0 líneas)')).toBeVisible()
   await shot(page, '14-review')
@@ -119,7 +125,12 @@ test('OpenRouter: elegir un modelo barato, chat nativo, permiso con botones, des
   await picker.getByRole('button', { name: /GLM 5.3 Flash/ }).click()
   await picker.getByRole('radio', { name: 'Alto', exact: true }).click()
   await page.keyboard.press('Escape')
+  // Captura del bug: se adjunta desde la caja de tarea y se ve la miniatura antes de empezar.
+  await page.locator('.composer input[type=file]').setInputFiles({ name: 'bug.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.getByRole('list', { name: 'Imágenes adjuntas' }).getByRole('img')).toHaveCount(1)
+  await shot(page, '18-attach-composer')
   await page.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page.locator('.msg-user .chip', { hasText: 'bug.png' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Leyó README.md')).toBeVisible()
   await shot(page, '20-economic-approval')
@@ -134,11 +145,14 @@ test('OpenRouter: elegir un modelo barato, chat nativo, permiso con botones, des
   await expect(page.getByText('Tarea descartada')).toBeVisible()
   expect(git(repo, 'branch', '--list', 'tarea/*')).toBe('')
   expect(callsOf(log, 'claude').find((a) => a.includes('-p'))).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash', '--effort', 'high']))
+  // Claude puede leer la carpeta de imágenes de la tarea sin pedir permiso.
+  expect(callsOf(log, 'claude').find((a) => a.includes('-p'))).toEqual(expect.arrayContaining(['--add-dir']))
 
   // Ajustes: tareas nuevas con un modelo fijo y, sin cupo, seguir sola con uno de OpenRouter.
   await page.getByRole('button', { name: 'Ajustes' }).click()
   await page.getByRole('tab', { name: 'Modelos' }).click()
-  await page.getByLabel('Si tu suscripción se queda sin cupo').selectOption('switch')
+  await page.getByRole('combobox', { name: 'Si tu suscripción se queda sin cupo' }).click()
+  await page.getByRole('option', { name: 'Seguir sola con:' }).click()
   await expect(page.getByText('Elegí el modelo con el que seguir')).toBeVisible()
   await page.getByRole('button', { name: 'Seguir sola con:' }).click()
   await page.getByRole('dialog', { name: 'Seguir sola con:' }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
@@ -169,6 +183,11 @@ test('Codex con un modelo de ChatGPT, vista en inglés y tema oscuro', async () 
   await page.getByRole('button', { name: 'Start' }).click()
   await expect(page.getByText('Revisé el código: no encontré problemas graves.')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Waiting for you').first()).toBeVisible()
+  // Un mensaje siguiente con una captura: a Codex le llega con -i.
+  await page.locator('.chat-input input[type=file]').setInputFiles({ name: 'ui.png', mimeType: 'image/png', buffer: PNG })
+  await page.getByPlaceholder('Message the agent…').fill('What about this screen?')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.msg-user .chip', { hasText: 'ui.png' })).toBeVisible({ timeout: 15_000 })
   await page.keyboard.press('Control+k')
   await page.getByPlaceholder('Search for an action, task or project…').fill('theme')
   await page.keyboard.press('Enter')
@@ -181,6 +200,9 @@ test('Codex con un modelo de ChatGPT, vista en inglés y tema oscuro', async () 
   await app.close()
   expect(existsSync(repo)).toBe(true)
   expect(callsOf(log, 'codex')[0]).toEqual(expect.arrayContaining(['-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="low"']))
+  const withImage = callsOf(log, 'codex').find((c) => c.includes('-i'))!
+  expect(withImage[withImage.indexOf('-i') + 1]).toMatch(/ui\.png$/)
+  expect(withImage.slice(-2)).toEqual(['--', 'What about this screen?'])
 })
 
 test('Fase 3: tarea desde un issue de GitHub, abrir en el editor y estado de GitHub', async () => {
@@ -353,7 +375,8 @@ test('Fase 6: receta Planificar → Construir → Revisar con modelos elegidos e
   await page.getByRole('button', { name: 'Ajustes' }).click()
   await page.getByRole('tab', { name: 'Recetas' }).click()
   for (const step of ['Construir', 'Revisar']) {
-    await page.getByRole('combobox', { name: `Modelo de ${step}` }).first().selectOption('custom')
+    await page.getByRole('combobox', { name: `Modelo de ${step}` }).first().click()
+    await page.getByRole('option', { name: 'Elegir uno…' }).click()
     await page.getByRole('button', { name: `Modelo de ${step}` }).first().click()
     await page.getByRole('dialog', { name: `Modelo de ${step}` }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
     await page.keyboard.press('Escape')
@@ -491,5 +514,18 @@ test('Golden Gate: semáforos, barra lateral plegable, acento y transparencia', 
   for (let i = 0; i < 4; i++) await slider.press('ArrowRight')
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--glass-t'))).toBe('0.7')
   await shot(page, '81-settings-appearance')
+
+  // Pop-up buttons: menú propio con tilde en la opción elegida, legible en claro y en oscuro.
+  await page.getByRole('combobox', { name: 'Tema' }).click()
+  await expect(page.getByRole('option', { name: 'Automático' })).toHaveAttribute('aria-selected', 'true')
+  await shot(page, '82-popup-light')
+  await page.getByRole('option', { name: 'Oscuro' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Tareas activas' }).click()
+  await page.getByRole('combobox', { name: 'Receta' }).click()
+  await page.keyboard.press('ArrowDown')
+  await shot(page, '83-popup-dark')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('combobox', { name: 'Receta' })).toContainText('Planificar → Construir → Revisar')
   await app.close()
 })

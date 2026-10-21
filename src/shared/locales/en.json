@@ -402,7 +402,10 @@
     "recipe_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check Settings > Recipes or Accounts.",
     "recipe_not_found": "Recipe not found.",
     "recipe_not_waiting": "The recipe isn't waiting for your approval.",
-    "budget_exceeded": "You reached your monthly API spend cap ({{detail}})"
+    "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
+    "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
+    "attachment_size": "The image is larger than 10 MB.",
+    "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again."
   },
   "project": {
     "init": {
@@ -889,5 +892,13 @@
     "hideSidebar": "Hide sidebar",
     "resizeSidebar": "Sidebar width",
     "resizeList": "List width"
+  },
+  "attach": {
+    "button": "Attach image",
+    "list": "Attached images",
+    "remove": "Remove {{name}}",
+    "type": "{{name}} isn't a PNG, JPEG, GIF or WebP image.",
+    "size": "{{name}} is larger than 10 MB.",
+    "max": "Up to {{count}} images per message."
   }
 }

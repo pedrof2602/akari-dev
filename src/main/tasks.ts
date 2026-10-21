@@ -8,6 +8,7 @@ import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } fr
 import { stripAnsi } from './agents/ringBuffer'
 import type { Store } from './db'
 import { KeyedLock } from './exec'
+import { imagesNote } from './attachments'
 import {
   addWorktree, aheadCount, changedFiles, commitAll, currentBranch, deleteBranch, dirtyFiles, git, hasCommits, isRepo,
   remoteUrl, removeWorktree, revParse, slugify, uniqueSlug
@@ -29,7 +30,7 @@ export interface TaskEvents {
 
 export interface Launcher {
   /** Arranca el agente del modo. `resumeId` reanuda; `prompt` puede ir vacío al reanudar. */
-  launch(task: Task, prompt: string, resumeId: string | null, cb: AgentCallbacks, opts: { sandbox: 'read-only' | 'workspace-write' }): Promise<AgentSession>
+  launch(task: Task, prompt: string, resumeId: string | null, cb: AgentCallbacks, opts: { sandbox: 'read-only' | 'workspace-write'; images?: string[] }): Promise<AgentSession>
   /** Entorno para comandos de preparación (sin keys de ningún modo). */
   scriptEnv(extra: Record<string, string>): Promise<Record<string, string>>
 }
@@ -52,6 +53,8 @@ export interface TaskManagerDeps {
   summarizer: Summarizer
   gh: GhClient
   settings: () => Pick<Settings, 'mergeStrategy' | 'inactivityMinutes' | 'onNoQuota' | 'fallbackModel'>
+  /** Idioma de los textos que la app agrega a los mensajes (por ejemplo, la lista de imágenes). */
+  lang?: () => 'es' | 'en'
   /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
   budget?: { check(t: Task): Promise<void> }
 }
@@ -79,6 +82,8 @@ export interface CreateTaskInput {
   sandbox?: 'read-only' | 'workspace-write'
   /** Primer mensaje al agente si no es el objetivo (recetas: el texto del primer paso). */
   firstPrompt?: string
+  /** Imágenes adjuntas al primer mensaje (ya en la carpeta de la tarea). */
+  images?: string[]
   recipeRunId?: string
 }
 
@@ -102,6 +107,7 @@ export function titleFromGoal(goal: string): string {
 export class TaskManager {
   private sessions = new Map<string, AgentSession>()
   private firstPrompts = new Map<string, string>()
+  private firstImages = new Map<string, string[]>()
   /** Generación de la sesión de cada tarea: lo que llegue de una sesión anterior (por ejemplo su "exit" tardío) se ignora. */
   private gens = new Map<string, number>()
   /** Sesiones que están arrancando: todavía no están en `sessions`, pero no son huérfanas ni se arrancan dos veces. */
@@ -193,7 +199,9 @@ export class TaskManager {
     })
     if (fresh) {
       if (input.recipeRunId) this.d.store.setRecipeRun(task.id, input.recipeRunId)
-      if (input.firstPrompt) this.firstPrompts.set(task.id, input.firstPrompt)
+      const first = this.withImages(task, input.firstPrompt ?? task.goal, input.images ?? [])
+      if (first.text !== task.goal) this.firstPrompts.set(task.id, first.text)
+      if (first.images.length) this.firstImages.set(task.id, first.images)
       this.emit(task)
       void this.prepareAndStart(task.id)
     }
@@ -220,7 +228,7 @@ export class TaskManager {
         }
       }
     }
-    await this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null)
+    await this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null, this.firstImages.get(taskId))
   }
 
   /**
@@ -262,7 +270,7 @@ export class TaskManager {
 
   // ---------- Sesión del agente ----------
 
-  private async startAgent(taskId: string, prompt: string, resumeId: string | null): Promise<void> {
+  private async startAgent(taskId: string, prompt: string, resumeId: string | null, images?: string[]): Promise<void> {
     const t = this.mustTask(taskId)
     if (this.sessions.has(taskId) || this.starting.has(taskId)) return
     this.starting.add(taskId)
@@ -273,10 +281,11 @@ export class TaskManager {
     this.stopping.delete(taskId)
     try {
       await this.checkBudget(t)
-      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId) })
+      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId), images })
       this.sessions.set(taskId, session)
       // El primer mensaje se guarda hasta que el agente arranca de verdad (por ejemplo, si lo frenó el tope).
       this.firstPrompts.delete(taskId)
+      this.firstImages.delete(taskId)
       this.watchChanges(taskId)
     } catch (e) {
       const err = e instanceof TaskError ? { code: e.code, detail: e.detail } : { code: 'spawn', detail: (e as Error).message }
@@ -399,15 +408,23 @@ export class TaskManager {
   }
 
   /** Mensaje nuevo del usuario. Si no hay sesión viva, reanuda con ese mensaje (FR-009). */
-  async sendMessage(taskId: string, text: string): Promise<void> {
+  async sendMessage(taskId: string, text: string, images: string[] = []): Promise<void> {
+    const t = this.mustTask(taskId)
+    const m = this.withImages(t, text, images)
     const s = this.sessions.get(taskId)
     if (s) {
-      await this.checkBudget(this.mustTask(taskId))
-      s.send(text)
+      await this.checkBudget(t)
+      s.send(m.text, m.images)
       return
     }
-    const t = this.mustTask(taskId)
-    await this.startAgent(taskId, text, t.agentSessionId ?? (t.provider === 'codex' ? null : t.sessionId))
+    await this.startAgent(taskId, m.text, t.agentSessionId ?? (t.provider === 'codex' ? null : t.sessionId), m.images)
+  }
+
+  /** Codex recibe las imágenes con -i; Claude, como rutas en el texto (las abre con Read). */
+  private withImages(t: Task, text: string, images: string[]): { text: string; images: string[] } {
+    if (!images.length) return { text, images: [] }
+    if (t.provider === 'codex') return { text, images }
+    return { text: text + imagesNote(images, this.d.lang?.() ?? 'es'), images: [] }
   }
 
   respond(taskId: string, requestId: string, decision: PermissionDecision): void {

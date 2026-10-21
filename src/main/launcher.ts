@@ -25,6 +25,8 @@ export interface LauncherDeps {
   hooks: HookServer
   hookScript: string
   theme: () => 'light' | 'dark'
+  /** Carpeta de imágenes adjuntas de una tarea. */
+  attachmentsDir: (taskId: string) => string
 }
 
 // Carpeta "economico": nombre de antes de los proveedores, se mantiene para no perder la config ya creada.
@@ -73,7 +75,9 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       }
 
       cb.signal({ type: 'version', version: versions.get(binary) ?? '' })
-      const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: opts.sandbox }
+      const shots = d.attachmentsDir(task.id)
+      mkdirSync(shots, { recursive: true })
+      const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, addDirs: task.provider === 'codex' ? [] : [shots], images: opts.images, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: opts.sandbox }
       if (task.provider === 'claude') {
         await d.hooks.ensureAlive()
         const token = d.hooks.register(task.id)

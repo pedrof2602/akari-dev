@@ -50,9 +50,11 @@ describe('Claude con suscripción: nunca -p', () => {
     const args = qualityArgs({ taskId: 't', provider: 'claude', model: null, effort: null, cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: 'Hacé X', settingsFile: '/d/s.json' })
     expect(args).not.toContain('-p')
     expect(args).not.toContain('--print')
-    expect(args).toEqual(['--settings', '/d/s.json', '--session-id', 'S', 'Hacé X'])
-    const withModel = qualityArgs({ taskId: 't', provider: 'claude', model: 'opus', effort: 'xhigh', cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: '', settingsFile: '/d/s.json' })
-    expect(withModel).toEqual(['--settings', '/d/s.json', '--model', 'opus', '--effort', 'xhigh', '--session-id', 'S'])
+    expect(args).toEqual(['--settings', '/d/s.json', '--session-id', 'S', '--', 'Hacé X'])
+    const withModel = qualityArgs({ taskId: 't', provider: 'claude', model: 'opus', effort: 'xhigh', cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: '', settingsFile: '/d/s.json', addDirs: ['/data/att/t'] })
+    expect(withModel).toEqual(['--settings', '/d/s.json', '--model', 'opus', '--effort', 'xhigh', '--add-dir', '/data/att/t', '--session-id', 'S'])
+    // Un objetivo que empieza con "-" no se lee como opción.
+    expect(qualityArgs({ taskId: 't', provider: 'claude', model: null, effort: null, cwd: '/wt', env: {}, binary: 'claude', sessionId: 'S', resumeId: null, prompt: '--dangerously-skip-permissions', settingsFile: '/d/s.json' }).slice(-2)).toEqual(['--', '--dangerously-skip-permissions'])
   })
 })
 
@@ -78,10 +80,12 @@ describe('codex exec --json', () => {
   })
   it('args: sandbox y resume', () => {
     const spec = { taskId: 't', provider: 'codex' as const, model: null, effort: null, cwd: '/wt', env: {}, binary: 'codex', sessionId: 'S', resumeId: null, prompt: 'p' }
-    expect(codexArgs(spec, null, 'p')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'p'])
-    expect(codexArgs(spec, 'th', 'q')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'resume', 'th', 'q'])
+    expect(codexArgs(spec, null, 'p')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', '--', 'p'])
+    expect(codexArgs(spec, 'th', 'q')).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'resume', 'th', '--', 'q'])
+    // Imágenes con -i (una por flag) y el texto después de `--` para que -i no se lo coma.
+    expect(codexArgs(spec, 'th', 'q', ['/a.png', '/b.jpg'])).toEqual(['exec', '--json', '-C', '/wt', '-s', 'read-only', 'resume', 'th', '-i', '/a.png', '-i', '/b.jpg', '--', 'q'])
     expect(codexArgs({ ...spec, model: 'gpt-6-sol', effort: 'high' }, null, 'p')).toEqual(
-      ['exec', '--json', '-C', '/wt', '-s', 'read-only', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="high"', 'p']
+      ['exec', '--json', '-C', '/wt', '-s', 'read-only', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="high"', '--', 'p']
     )
   })
 })

@@ -158,6 +158,8 @@
   --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
   --success-soft: color-mix(in srgb, var(--success) 13%, transparent);
   --glass-bg: rgb(var(--glass-rgb) / var(--glass-a));
+  /* Menús y popovers (mucho texto): variante más opaca, como pide la HIG. */
+  --menu-bg: rgb(var(--glass-rgb) / calc(0.84 + 0.15 * var(--glass-t)));
 }
 
 /* Accesibilidad: "Reducir transparencia" y "Aumentar contraste" del sistema ganan sobre el control de la app. */

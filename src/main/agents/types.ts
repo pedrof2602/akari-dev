@@ -25,7 +25,8 @@ export type PermissionDecision = 'allow' | 'allow_always' | 'deny'
 export interface AgentSession {
   readonly kind: 'terminal' | 'chat'
   readonly pid: number | null
-  send(text: string): void
+  /** `images`: rutas de imágenes adjuntas (Codex las manda con -i; Claude las recibe en el texto). */
+  send(text: string, images?: string[]): void
   respond(requestId: string, decision: PermissionDecision): void
   write(data: string): void
   resize(cols: number, rows: number): void
@@ -53,12 +54,20 @@ export interface LaunchSpec {
   settingsFile?: string
   /** `--mcp-config` para perfiles por API, si el usuario compartió sus MCP. */
   mcpConfig?: string
+  /** Carpetas extra que Claude puede leer sin pedir permiso (las imágenes adjuntas de la tarea). */
+  addDirs?: string[]
+  /** Imágenes del primer mensaje (Codex). */
+  images?: string[]
   sandbox?: 'read-only' | 'workspace-write'
 }
 
 export type AgentFactory = (spec: LaunchSpec, cb: AgentCallbacks) => AgentSession
 
 /** Flags de modelo y esfuerzo de Claude Code (ambos validados en el IPC: no empiezan con "-"). */
-export function modelArgs(spec: Pick<LaunchSpec, 'model' | 'effort'>): string[] {
-  return [...(spec.model ? ['--model', spec.model] : []), ...(spec.effort ? ['--effort', spec.effort] : [])]
+export function modelArgs(spec: Pick<LaunchSpec, 'model' | 'effort' | 'addDirs'>): string[] {
+  return [
+    ...(spec.model ? ['--model', spec.model] : []),
+    ...(spec.effort ? ['--effort', spec.effort] : []),
+    ...(spec.addDirs?.length ? ['--add-dir', ...spec.addDirs] : [])
+  ]
 }

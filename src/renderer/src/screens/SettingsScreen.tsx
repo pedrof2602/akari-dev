@@ -12,6 +12,7 @@ import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../compon
 import { ModelPicker, useModels } from '../components/ModelPicker'
 import { Toolbar } from '../components/chrome'
 import { RunField, StepModelField, recipeName, stepName, useRecipes } from '../components/recipeParts'
+import { PopUp } from '../components/PopUp'
 
 export function GuidePicker() {
   const { t } = useTranslation()
@@ -46,13 +47,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 function Select<K extends keyof Settings>({ k, options, label }: { k: K; options: { value: Settings[K] & string; label: string }[]; label: string }) {
   const value = useStore((s) => s.settings[k]) as string
   return (
-    <select aria-label={label} value={value} onChange={(e) => void updateSettings({ [k]: e.target.value } as Partial<Settings>)}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <PopUp label={label} value={value} options={options} onChange={(v) => void updateSettings({ [k]: v } as Partial<Settings>)} />
   )
 }
 
@@ -152,13 +147,7 @@ function General() {
       </Field>
       <Field label={t('settings.editor')} hint={editors.includes(editor) ? t('settings.editorFound') : t('settings.editorMissing', { editor })}>
         <div className="row">
-          <select aria-label={t('settings.editor')} value={editor} onChange={(e) => void updateSettings({ editor: e.target.value })}>
-            {options.map((e) => (
-              <option key={e} value={e}>
-                {e}
-              </option>
-            ))}
-          </select>
+          <PopUp label={t('settings.editor')} value={editor} options={options.map((e) => ({ value: e, label: e }))} onChange={(v) => void updateSettings({ editor: v })} />
           <input className="input mono" aria-label={t('settings.editorCustom')} placeholder={t('settings.editorCustom')} defaultValue="" onBlur={(e) => e.target.value.trim() && void updateSettings({ editor: e.target.value.trim() })} />
         </div>
       </Field>

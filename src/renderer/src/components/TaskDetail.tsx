@@ -13,6 +13,7 @@ import { Review } from './Review'
 import { ModelPicker } from './ModelPicker'
 import { RecipeProgress } from './RecipeProgress'
 import { UsageBadge } from './UsageBadge'
+import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
 
 export function TaskDetail({ task }: { task: Task }) {
   const { t } = useTranslation()
@@ -43,6 +44,14 @@ export function TaskDetail({ task }: { task: Task }) {
     },
     [task.id]
   )
+
+  // Terminal de Claude: la imagen se guarda y su ruta se pega en lo que estás escribiendo (como arrastrar el archivo).
+  const pasteImages = async (files: File[]) => {
+    const saved = (await Promise.all(files.slice(0, MAX_IMAGES).map((f) => saveImage(f, t)))).filter((x): x is NonNullable<typeof x> => !!x)
+    if (!saved.length) return
+    await attempt(() => call('task:pasteImages', { taskId: task.id, images: saved.map((s) => s.path) }))
+    setFocusTick((n) => n + 1)
+  }
 
   const askDiscard = async () => {
     const info = await attempt(() => call<{ files: number; unpushedCommits: number }>('task:discardInfo', { taskId: task.id }))
@@ -137,6 +146,7 @@ export function TaskDetail({ task }: { task: Task }) {
           </div>
         </div>
         <div className="detail-actions">
+          {terminal && !final && <AttachButton onFiles={(f) => void pasteImages(f)} />}
           {mode === 'review' && (
             <Button variant="ghost" onClick={() => setState({ detailMode: 'conversation' })}>
               {t('detail.backToConversation')}
@@ -177,10 +187,26 @@ export function TaskDetail({ task }: { task: Task }) {
           {mode === 'review' ? (
             <Review task={task} jumpTo={jumpTo} onKeepWorking={() => keepWorking()} onDiscard={() => void askDiscard()} />
           ) : terminal ? (
-            <>
+            <div
+              className="terminal-wrap"
+              onDragOver={(e) => [...e.dataTransfer.items].some((i) => i.kind === 'file') && e.preventDefault()}
+              onDrop={(e) => {
+                const imgs = imageFiles(e.dataTransfer.files)
+                if (!imgs.length) return
+                e.preventDefault()
+                void pasteImages(imgs)
+              }}
+              onPasteCapture={(e) => {
+                const imgs = imageFiles(e.clipboardData.files)
+                if (!imgs.length) return
+                e.preventDefault()
+                e.stopPropagation()
+                void pasteImages(imgs)
+              }}
+            >
               {task.status === 'needs_approval' && task.pendingApproval && <TerminalApproval task={task} />}
               <TerminalView id={task.id} focusTick={focusTick} />
-            </>
+            </div>
           ) : (
             <ChatView task={task} inputFocusTick={focusTick} draft={draft} />
           )}

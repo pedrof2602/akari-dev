@@ -87,7 +87,8 @@ function createWindow(c: AppContext): BrowserWindow {
   w.on('close', (e) => {
     if (quitting) return
     const n = c.tasks.activeCount()
-    if (n > 0) {
+    // e2e: sin diálogo nativo (bloquea el cierre y nadie lo contesta).
+    if (n > 0 && process.env.AKARI_E2E !== '1') {
       const lang = c.lang()
       const choice = dialog.showMessageBoxSync(w, {
         type: 'warning',

@@ -2870,3 +2870,153 @@ button.usage-badge:hover {
   font-size: var(--text-md);
 }
 
+/* Pop-up button y su menú (en lugar del <select> nativo). */
+.popup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 9px 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-md);
+  cursor: pointer;
+  box-shadow:
+    0 0 0 0.5px var(--border-strong),
+    0 1px 1.5px rgb(0 0 0 / 0.08);
+}
+:root[data-theme='dark'] .popup-btn {
+  background: rgb(255 255 255 / 0.12);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
+    0 0 0 0.5px rgb(0 0 0 / 0.5);
+}
+.popup-btn:hover {
+  background: var(--surface-2);
+}
+:root[data-theme='dark'] .popup-btn:hover {
+  background: rgb(255 255 255 / 0.17);
+}
+.popup-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 0.5px var(--accent),
+    0 0 0 3.5px var(--focus);
+}
+.popup-btn svg {
+  flex: none;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.popup-menu {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-rim),
+    0 0 0 0.5px var(--glass-edge),
+    var(--shadow-lg);
+  animation: rise var(--duration-fast) var(--ease);
+}
+.popup-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 12px 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: default;
+}
+.popup-item.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.popup-check {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  flex: none;
+}
+.menu-list,
+.model-pop,
+.slash-menu,
+.help-pop,
+.popup-menu {
+  background: var(--menu-bg);
+}
+
+/* Imágenes adjuntas */
+.attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attach-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 0.5px var(--border-strong);
+}
+.attach-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.attach-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  cursor: pointer;
+}
+.chat-input .slash-anchor {
+  gap: var(--space-2);
+}
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.msg-user .chip {
+  background: rgb(255 255 255 / 0.22);
+  color: inherit;
+}
+.terminal-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+

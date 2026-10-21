@@ -4,16 +4,19 @@ import { randomUUID } from 'node:crypto'
 import type { ChatEntry } from '../../shared/types'
 import { terminateTree } from '../procTree'
 import type { AgentCallbacks, AgentSession, LaunchSpec } from './types'
+import { imagesNote } from '../attachments'
 
 // Modo Segunda opinión: `codex exec --json` con el login de ChatGPT (sin OPENAI_API_KEY).
 // Cada mensaje es un turno nuevo; los siguientes usan `exec resume <thread>` (lanzamiento-de-agentes.md FR-022).
 
-export function codexArgs(spec: LaunchSpec, threadId: string | null, prompt: string): string[] {
+export function codexArgs(spec: LaunchSpec, threadId: string | null, prompt: string, images: string[] = []): string[] {
   const args = ['exec', '--json', '-C', spec.cwd, '-s', spec.sandbox ?? 'read-only']
   if (spec.model) args.push('-m', spec.model)
   if (spec.effort) args.push('-c', `model_reasoning_effort="${spec.effort}"`)
-  if (threadId) args.push('resume', threadId, prompt)
-  else args.push(prompt)
+  if (threadId) args.push('resume', threadId)
+  // -i acepta varios archivos: `--` cierra las opciones para que el texto no se lea como otra imagen ni como flag.
+  for (const img of images) args.push('-i', img)
+  args.push('--', prompt)
   return args
 }
 
@@ -119,10 +122,11 @@ export function createCodexSession(spec: LaunchSpec, cb: AgentCallbacks): AgentS
     }
   })
 
-  const turn = (prompt: string) => {
-    cb.entry({ id: randomUUID(), kind: 'user', text: prompt, ts: Date.now() })
+  const turn = (prompt: string, images: string[] = []) => {
+    // En el chat se ven las imágenes adjuntas aunque a Codex le lleguen con -i.
+    cb.entry({ id: randomUUID(), kind: 'user', text: prompt + imagesNote(images, 'es'), ts: Date.now() })
     cb.signal({ type: 'working' })
-    const p = spawn(spec.binary, codexArgs(spec, threadId, prompt), { cwd: spec.cwd, env: spec.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    const p = spawn(spec.binary, codexArgs(spec, threadId, prompt, images), { cwd: spec.cwd, env: spec.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     child = p
     const errTail: string[] = []
     createInterface({ input: p.stdout! }).on('line', (line) => {
@@ -151,7 +155,7 @@ export function createCodexSession(spec: LaunchSpec, cb: AgentCallbacks): AgentS
     })
   }
 
-  if (spec.prompt) turn(spec.prompt)
+  if (spec.prompt) turn(spec.prompt, spec.images)
 
   return {
     kind: 'chat',

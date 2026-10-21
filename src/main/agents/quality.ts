@@ -13,7 +13,8 @@ export function qualityArgs(spec: LaunchSpec): string[] {
   const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec)]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)
-  if (spec.prompt && Buffer.byteLength(spec.prompt) <= PASTE_LIMIT) args.push(spec.prompt)
+  // `--` antes del texto: un mensaje que empiece con "-" nunca se lee como opción.
+  if (spec.prompt && Buffer.byteLength(spec.prompt) <= PASTE_LIMIT) args.push('--', spec.prompt)
   return args
 }
 
