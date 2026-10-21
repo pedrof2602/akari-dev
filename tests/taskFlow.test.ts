@@ -228,3 +228,18 @@ describe('sin cupo en la suscripción', () => {
     expect(store.getTask(t.id)?.provider).toBe('claude')
   })
 })
+
+describe('sesiones', () => {
+  it('el "exit" tardío de la sesión anterior no desconecta la nueva al cambiar de modelo', async () => {
+    const repo = makeRepo()
+    const { tm, store } = setup(((_t: unknown, cb: { signal: (s: unknown) => void }) => cb.signal({ type: 'working' })) as never, { lateExit: true })
+    const p = await tm.addProject(repo)
+    const t = await tm.create({ projectId: p.id, goal: 'Cambiar de modelo', model: OR })
+    await waitFor(() => !!tm.session(t.id))
+    await tm.switchModel(t.id, { ...OR, model: 'otro/modelo' })
+    await new Promise((r) => setTimeout(r, 80))
+    expect(tm.session(t.id)).toBeTruthy()
+    expect(store.getTask(t.id)?.status).toBe('working')
+  })
+})
+

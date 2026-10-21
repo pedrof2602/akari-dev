@@ -75,6 +75,9 @@ export interface CreateTaskInput {
   issue?: { number: number; url: string; title: string } | null
   /** Para recetas: Codex con permiso de escritura. */
   sandbox?: 'read-only' | 'workspace-write'
+  /** Primer mensaje al agente si no es el objetivo (recetas: el texto del primer paso). */
+  firstPrompt?: string
+  recipeRunId?: string
 }
 
 export type AcceptResult =
@@ -96,6 +99,9 @@ export function titleFromGoal(goal: string): string {
 
 export class TaskManager {
   private sessions = new Map<string, AgentSession>()
+  private firstPrompts = new Map<string, string>()
+  /** Generación de la sesión de cada tarea: lo que llegue de una sesión anterior (por ejemplo su "exit" tardío) se ignora. */
+  private gens = new Map<string, number>()
   private stopping = new Set<string>()
   private watchers = new Map<string, NodeJS.Timeout>()
   private staleSet = new Set<string>()
@@ -182,6 +188,8 @@ export class TaskManager {
       return t
     })
     if (fresh) {
+      if (input.recipeRunId) this.d.store.setRecipeRun(task.id, input.recipeRunId)
+      if (input.firstPrompt) this.firstPrompts.set(task.id, input.firstPrompt)
       this.emit(task)
       void this.prepareAndStart(task.id)
     }
@@ -208,7 +216,28 @@ export class TaskManager {
         }
       }
     }
-    await this.startAgent(taskId, t.goal, null)
+    const prompt = this.firstPrompts.get(taskId) ?? t.goal
+    this.firstPrompts.delete(taskId)
+    await this.startAgent(taskId, prompt, null)
+  }
+
+  /**
+   * Paso de receta: mismo modelo y sesión viva → otro mensaje en la misma conversación; si no, sesión nueva con
+   * el texto del paso (que ya trae el objetivo, el resultado anterior y el diff).
+   */
+  async runStep(taskId: string, m: ModelChoice, prompt: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    if (m.provider === 'codex') this.sandboxes.set(taskId, 'workspace-write')
+    const same = t.provider === m.provider && t.model === m.model && t.effort === m.effort
+    const s = this.sessions.get(taskId)
+    if (same && s) {
+      this.update(taskId, { status: 'working', pendingApproval: null, error: null })
+      s.send(prompt)
+      return
+    }
+    await this.stop(taskId)
+    this.d.store.updateTask(taskId, { provider: m.provider, model: m.model, effort: m.effort, sessionId: randomUUID(), agentSessionId: null })
+    await this.startAgent(taskId, prompt, null)
   }
 
   async approveSetup(taskId: string): Promise<void> {
@@ -235,8 +264,11 @@ export class TaskManager {
     if (this.sessions.has(taskId)) return
     // Reanudar sin mensaje deja al agente esperando: no está "Trabajando".
     this.update(taskId, { status: prompt ? 'working' : 'waiting', error: null, pendingApproval: null })
+    const gen = (this.gens.get(taskId) ?? 0) + 1
+    this.gens.set(taskId, gen)
+    this.stopping.delete(taskId)
     try {
-      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId), { sandbox: this.sandboxFor(taskId) })
+      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId) })
       this.sessions.set(taskId, session)
       this.watchChanges(taskId)
     } catch (e) {
@@ -249,14 +281,19 @@ export class TaskManager {
     return this.sandboxes.get(taskId) ?? 'read-only'
   }
 
-  private callbacks(taskId: string): AgentCallbacks {
+  private callbacks(taskId: string, gen: number): AgentCallbacks {
+    const live = () => this.gens.get(taskId) === gen
     return {
-      signal: (s) => void this.onSignal(taskId, s),
+      signal: (s) => {
+        if (live()) void this.onSignal(taskId, s)
+      },
       entry: (e) => {
+        if (!live()) return
         this.d.store.upsertMessage(taskId, e)
         this.d.events.entry(taskId, e)
       },
       data: (chunk) => {
+        if (!live()) return
         this.d.events.data(taskId, chunk)
         this.bufferTranscript(taskId, chunk)
         this.unstale(taskId)

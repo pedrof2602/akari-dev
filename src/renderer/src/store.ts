@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { defaultSettings, type Settings } from '../../shared/settings'
-import type { Project, Task } from '../../shared/types'
+import type { Project, RecipeRun, Task } from '../../shared/types'
 
 // Estado global de la interfaz: un store externo chico, sin dependencias.
 
@@ -26,7 +26,11 @@ export interface AppState {
   tasks: Record<string, Task>
   projectId: string | null
   view: View
-  settingsTab: 'general' | 'accounts' | 'models' | 'budget' | 'advanced'
+  settingsTab: 'general' | 'accounts' | 'models' | 'recipes' | 'budget' | 'advanced'
+  /** Receta elegida desde la pantalla Recetas para la próxima tarea. */
+  composerRecipe: string | null
+  /** Estado de la receta de cada tarea (lo mantiene RecipeProgress). */
+  recipeRuns: Record<string, RecipeRun['status']>
   selectedTaskId: string | null
   detailMode: 'conversation' | 'review'
   secrets: { openrouter: boolean; anthropic: boolean; canPersist: boolean }
@@ -50,6 +54,8 @@ let state: AppState = {
   view: 'active',
   settingsTab: 'general',
   selectedTaskId: null,
+  composerRecipe: null,
+  recipeRuns: {},
   detailMode: 'conversation',
   secrets: { openrouter: false, anthropic: false, canPersist: true },
   stale: {},

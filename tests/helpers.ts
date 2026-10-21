@@ -35,7 +35,7 @@ export function makeRepo(): string {
 /** Agente simulado: escribe un archivo en el worktree y termina el turno. */
 export type MockScript = (task: Task, cb: AgentCallbacks, prompt: string) => void | Promise<void>
 
-export function mockLauncher(script: MockScript): Launcher & { launched: string[] } {
+export function mockLauncher(script: MockScript, lateExit = false): Launcher & { launched: string[] } {
   const launched: string[] = []
   return {
     launched,
@@ -53,7 +53,12 @@ export function mockLauncher(script: MockScript): Launcher & { launched: string[
         buffer: () => '',
         lastActivity: () => Date.now(),
         async stop() {
-          if (alive) cb.signal({ type: 'exit', code: 0, signal: null })
+          // lateExit: el proceso avisa que terminó un rato después (como un pty real).
+          if (alive) {
+            const fire = () => cb.signal({ type: 'exit', code: 0, signal: null })
+            if (lateExit) setTimeout(fire, 30)
+            else fire()
+          }
           alive = false
         }
       }
@@ -64,7 +69,7 @@ export function mockLauncher(script: MockScript): Launcher & { launched: string[
   }
 }
 
-export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> = {}) {
+export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean } = {}) {
   const data = tmp('akari-data-')
   const store = new Store(join(data, 'db.sqlite'))
   const seen: Task[] = []
@@ -76,7 +81,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
     attention() {},
     stale() {}
   }
-  const launcher = mockLauncher(script)
+  const launcher = mockLauncher(script, opts.lateExit)
   const make = () => new TaskManager({
     store,
     worktreeRoot: join(data, 'worktrees'),

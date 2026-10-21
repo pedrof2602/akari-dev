@@ -8,7 +8,7 @@ const model = modelChoiceSchema
 const nodeSchema = z.object({
   id,
   name: z.string().min(1).max(120),
-  model,
+  model: model.nullable(),
   prompt: z.string().max(20_000),
   run: z.enum(['interactive', 'solo'])
 })
@@ -96,6 +96,7 @@ export const invokeSchemas = {
   'recipes:delete': z.object({ id }),
   'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000) }),
   'recipes:continue': z.object({ taskId: id }),
+  'recipes:stop': z.object({ taskId: id }),
   'recipes:status': z.object({ taskId: id })
 } as const
 

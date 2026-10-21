@@ -1,6 +1,8 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import type { ChatEntry, Project, Provider, Recipe, Task, TaskStatus } from '../shared/types'
+import type { ChatEntry, Project, Provider, Recipe, RecipeNode, Task, TaskStatus } from '../shared/types'
+
+type RecipeRunState = { name: string; nodes: RecipeNode[]; results: string[] }
 
 // Spec: datos-locales.md. Solo el proceso principal escribe (FR-002).
 
@@ -273,17 +275,19 @@ export class Store {
       .prepare('INSERT INTO recipes (id, name, builtin, graph_json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, graph_json = excluded.graph_json')
       .run(r.id, r.name, r.builtin ? 1 : 0, JSON.stringify({ nodes: r.nodes, edges: r.edges }))
   }
-  deleteRecipe(id: string): void {
-    this.db.prepare('DELETE FROM recipes WHERE id = ? AND builtin = 0').run(id)
+  /** Borra una receta propia o la personalización de una incluida (vuelve a la original). */
+  resetRecipe(id: string): void {
+    this.db.prepare('DELETE FROM recipes WHERE id = ?').run(id)
   }
 
   // Ejecuciones de recetas
-  insertRecipeRun(run: { id: string; recipeId: string; projectId: string; goal: string }): void {
+  // `results_json` guarda el estado completo: nombre, copia de los pasos y resultado de cada uno.
+  insertRecipeRun(run: { id: string; recipeId: string; projectId: string; goal: string; state: RecipeRunState }): void {
     this.db
-      .prepare("INSERT INTO recipe_runs (id, recipe_id, project_id, goal, step, status, results_json, created_at) VALUES (?, ?, ?, ?, 0, 'running', '[]', ?)")
-      .run(run.id, run.recipeId, run.projectId, run.goal, Date.now())
+      .prepare("INSERT INTO recipe_runs (id, recipe_id, project_id, goal, step, status, results_json, created_at) VALUES (?, ?, ?, ?, 0, 'running', ?, ?)")
+      .run(run.id, run.recipeId, run.projectId, run.goal, JSON.stringify(run.state), Date.now())
   }
-  getRecipeRunRow(id: string): { id: string; recipeId: string; projectId: string; goal: string; step: number; status: string; results: string[] } | undefined {
+  getRecipeRunRow(id: string): ({ id: string; recipeId: string; projectId: string; goal: string; step: number; status: string } & RecipeRunState) | undefined {
     const r = this.db.prepare('SELECT * FROM recipe_runs WHERE id = ?').get(id) as Row | undefined
     if (!r) return undefined
     return {
@@ -293,11 +297,11 @@ export class Store {
       goal: r.goal as string,
       step: r.step as number,
       status: r.status as string,
-      results: JSON.parse(r.results_json as string)
+      ...(JSON.parse(r.results_json as string) as RecipeRunState)
     }
   }
-  updateRecipeRun(id: string, step: number, status: string, results: string[]): void {
-    this.db.prepare('UPDATE recipe_runs SET step = ?, status = ?, results_json = ? WHERE id = ?').run(step, status, JSON.stringify(results), id)
+  updateRecipeRun(id: string, step: number, status: string, state: RecipeRunState): void {
+    this.db.prepare('UPDATE recipe_runs SET step = ?, status = ?, results_json = ? WHERE id = ?').run(step, status, JSON.stringify(state), id)
   }
 
   // Habilidades

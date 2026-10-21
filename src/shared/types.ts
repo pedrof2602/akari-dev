@@ -173,9 +173,22 @@ export interface Recipe {
 export interface RecipeNode {
   id: string
   name: string
-  model: ModelChoice
+  /** null = el modelo para tareas nuevas (Ajustes > Modelos). */
+  model: ModelChoice | null
   prompt: string
+  /** interactive: al terminar espera "Aprobar y continuar"; solo: sigue sola (salvo hacia un paso con la suscripción). */
   run: 'interactive' | 'solo'
+}
+
+/** Una receta en curso sobre una tarea. Guarda una copia de los pasos: editar la receta no cambia las que ya corren. */
+export interface RecipeRun {
+  id: string
+  recipeId: string
+  name: string
+  step: number
+  status: 'running' | 'approval' | 'done' | 'stopped'
+  nodes: RecipeNode[]
+  results: string[]
 }
 
 export interface SkillInfo {

@@ -16,6 +16,7 @@ import { createLauncher } from './launcher'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
+import { createRecipes } from './recipes'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
 import { claudeUserDir } from './profiles'
@@ -155,6 +156,14 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     }
   })
   tasks.startInactivityWatch()
+  const recipes = createRecipes({
+    store,
+    tasks,
+    settings: () => settings.get(),
+    hasKey: (name) => secrets.has(name),
+    changed: (taskId, run) => send('recipe:changed', { taskId, run })
+  })
+  tasks.onTurnDone = (t) => void recipes.onTurnDone(t).catch((e: Error) => log.error(`receta: ${e.message}`))
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
   const notices = new Set<Notification>()
@@ -391,14 +400,13 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:install': ({ previewId }) => skills.install(previewId),
     'skills:uninstall': ({ name }) => skills.uninstall(name),
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
-    'recipes:list': () => [],
-    'recipes:save': () => undefined,
-    'recipes:delete': () => undefined,
-    'recipes:start': () => {
-      throw new TaskError('not_implemented')
-    },
-    'recipes:continue': () => undefined,
-    'recipes:status': () => null
+    'recipes:list': () => recipes.list(),
+    'recipes:save': (r) => recipes.save(r),
+    'recipes:delete': ({ id }) => recipes.remove(id),
+    'recipes:start': (input) => recipes.start(input),
+    'recipes:continue': ({ taskId }) => recipes.continue(taskId),
+    'recipes:stop': ({ taskId }) => recipes.stop(taskId),
+    'recipes:status': ({ taskId }) => recipes.status(taskId)
   }
 
   let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null

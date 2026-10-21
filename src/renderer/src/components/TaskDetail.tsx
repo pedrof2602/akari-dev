@@ -18,6 +18,8 @@ export function TaskDetail({ task }: { task: Task }) {
   const guide = useGuide()
   const mode = useStore((s) => s.detailMode)
   const panelOpen = useStore((s) => s.settings.changesPanelOpen)
+  // Con la receta esperando "Aprobar y continuar", ese es el botón principal: revisar pasa a secundario.
+  const recipeWaiting = useStore((s) => s.recipeRuns[task.id] === 'approval')
   const stale = useStore((s) => s.stale[task.id])
   const files = useChanges(task.id)
   const [focusTick, setFocusTick] = useState(0)
@@ -73,7 +75,7 @@ export function TaskDetail({ task }: { task: Task }) {
         ) : null
       case 'ready':
         return (
-          <Button variant="primary" onClick={() => setState({ detailMode: 'review' })}>
+          <Button variant={recipeWaiting ? 'secondary' : 'primary'} onClick={() => setState({ detailMode: 'review' })}>
             {t('detail.reviewChanges')}
           </Button>
         )

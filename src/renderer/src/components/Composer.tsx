@@ -33,6 +33,13 @@ export function Composer() {
   const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, placement: 'below' })
 
   useEffect(() => ref.current?.focus(), [focusTick, projectId])
+  // "Usar receta" desde la pantalla Recetas.
+  const chosenRecipe = useStore((s) => s.composerRecipe)
+  useEffect(() => {
+    if (!chosenRecipe) return
+    setRecipeId(chosenRecipe)
+    setState({ composerRecipe: null })
+  }, [chosenRecipe])
   useEffect(() => {
     void call<Recipe[]>('recipes:list').then(setRecipes).catch(() => setRecipes([]))
   }, [])

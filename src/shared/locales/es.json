@@ -377,7 +377,8 @@
     "fix": {
       "general": "Elegir editor",
       "accounts": "Ir a Cuentas",
-      "advanced": "Ir a Ajustes avanzados"
+      "advanced": "Ir a Ajustes avanzados",
+      "recipes": "Revisar las recetas"
     },
     "no_model": "Elegí un modelo de OpenRouter para esta tarea.",
     "skill_bad_url": "Esa URL no es de un repo de GitHub (https://github.com/dueño/repo).",
@@ -390,7 +391,10 @@
     "skill_exists": "Ya hay una habilidad llamada {{detail}} que no instaló la app.",
     "skill_not_managed": "Esa habilidad no la instaló la app: manejala desde ~/.claude/skills.",
     "skill_duplicate": "Hay dos habilidades llamadas {{detail}} en el repo: instalo solo la primera.",
-    "skill_unreadable": "No pude leer esta habilidad."
+    "skill_unreadable": "No pude leer esta habilidad.",
+    "recipe_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en Ajustes > Recetas o Cuentas.",
+    "recipe_not_found": "No encontré esa receta.",
+    "recipe_not_waiting": "La receta no está esperando tu aprobación."
   },
   "project": {
     "init": {
@@ -526,7 +530,8 @@
       "accounts": "Cuentas",
       "models": "Modelos",
       "budget": "Presupuesto y uso",
-      "advanced": "Ajustes avanzados"
+      "advanced": "Ajustes avanzados",
+      "recipes": "Recetas"
     },
     "guide": "Nivel de guía",
     "guideHint": "Cambia cuánto se explica, nunca las confirmaciones.",
@@ -659,7 +664,56 @@
     "builtin": {
       "plan-build-review": "Planificar → Construir → Revisar",
       "fix-bug": "Arreglar bug"
-    }
+    },
+    "create": "Nueva receta",
+    "emptyTitle": "Todavía no hay recetas",
+    "emptyBody": "Una receta encadena pasos sobre la misma tarea, cada uno con su modelo.",
+    "stepsOf": "Pasos de {{name}}",
+    "customize": "Personalizar",
+    "use": "Usar receta",
+    "newName": "Mi receta",
+    "newStep": "Nuevo paso",
+    "stepN": "Paso {{n}}",
+    "name": "Nombre de la receta",
+    "restore": "Restaurar la original",
+    "delete": "Borrar receta",
+    "deleteTitle": "¿Borrar {{name}}?",
+    "deleteBody": "Se borra la receta. Las tareas que ya la usaron no cambian.",
+    "canvasLabel": "Pasos de la receta",
+    "editStep": "Editar el paso {{n}}",
+    "moveLeft": "Mover antes",
+    "moveRight": "Mover después",
+    "addStep": "Agregar paso",
+    "removeStep": "Quitar paso",
+    "stepName": "Nombre",
+    "step": "Paso",
+    "model": "Modelo",
+    "when": "Al terminar",
+    "modelOf": "Modelo de {{step}}",
+    "whenOf": "Al terminar {{step}}",
+    "prompt": "Qué le pide al agente",
+    "vars": "Variables:",
+    "var": {
+      "objetivo": "Lo que escribiste en la caja de tarea",
+      "resultado_anterior": "La última respuesta del paso anterior",
+      "diff": "Los cambios hechos hasta ahora"
+    },
+    "modelDefault": "El de tareas nuevas ({{model}})",
+    "modelCustom": "Elegir uno…",
+    "default": "por defecto",
+    "usesDefault": "Usa el modelo para tareas nuevas (Ajustes > Modelos)",
+    "runSolo": "Sigue sola",
+    "runInteractive": "Espera mi aprobación",
+    "saved": "Receta guardada",
+    "settingsIntro": "Qué modelo usa cada paso y si al terminar sigue sola o espera tu aprobación. Los pasos en \"El de tareas nuevas\" siguen lo que elijas en Modelos, incluido el respaldo cuando tu suscripción se queda sin cupo. Para cambiar nombres, textos o pasos, usá Personalizar en Recetas.",
+    "subscriptionNote": "Un paso con tu suscripción de Claude siempre espera tu aprobación antes de arrancar: la app nunca la usa sin que lo veas.",
+    "progressLabel": "Progreso de la receta",
+    "stepOf": "Paso {{step}} de {{total}}",
+    "next": "Sigue: {{step}} con",
+    "stopHere": "Terminar acá",
+    "approveContinue": "Aprobar y continuar",
+    "done": "Receta terminada: revisá los cambios.",
+    "stopped": "Receta detenida: la tarea queda para revisar."
   },
   "notify": {
     "needs_approval": {

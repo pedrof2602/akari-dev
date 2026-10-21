@@ -338,3 +338,62 @@ test('Fase 5: habilidades desde el catálogo y desde GitHub, con vista previa, c
   await expect(menu).toHaveCount(0)
   await app.close()
 })
+
+test('Fase 6: receta Planificar → Construir → Revisar con modelos elegidos en Ajustes', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+
+  // Ajustes > Recetas: Planificar con la suscripción (por defecto), Construir y Revisar con OpenRouter.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Recetas' }).click()
+  for (const step of ['Construir', 'Revisar']) {
+    await page.getByRole('combobox', { name: `Modelo de ${step}` }).first().selectOption('custom')
+    await page.getByRole('button', { name: `Modelo de ${step}` }).first().click()
+    await page.getByRole('dialog', { name: `Modelo de ${step}` }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
+    await page.keyboard.press('Escape')
+  }
+  await shot(page, '60-settings-recipes')
+
+  await page.getByRole('button', { name: 'Recetas' }).click()
+  const card = page.locator('.card', { hasText: 'Planificar → Construir → Revisar' })
+  await shot(page, '61-recipes-gallery')
+  await card.getByRole('button', { name: 'Personalizar' }).click()
+  await expect(page.locator('.flow-node')).toHaveCount(3)
+  await shot(page, '62-recipe-editor')
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await card.getByRole('button', { name: 'Usar receta' }).click()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Agregar un saludo')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+
+  // Paso 1 (suscripción, en la terminal): aprobar ahí; al terminar, la receta espera.
+  await expect(page.getByText('Paso 1 de 3')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Necesita tu aprobación').first()).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Aprobar en la terminal' }).click()
+  await page.keyboard.press('y')
+  await expect(page.getByRole('button', { name: 'Aprobar y continuar' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Sigue: Construir con')).toBeVisible()
+  await shot(page, '63-recipe-approval')
+  await page.getByRole('button', { name: 'Aprobar y continuar' }).click()
+
+  // Pasos 2 y 3 (OpenRouter, solos): cada uno pide permiso con botones y la receta avanza sola.
+  await expect(page.getByText('Paso 2 de 3')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Paso 3 de 3')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
+  await shot(page, '64-recipe-done')
+
+  const claude = callsOf(log, 'claude')
+  expect(claude.find((a) => a.includes('--settings'))).not.toContain('--model')
+  const headless = claude.filter((a) => a.includes('-p'))
+  // Construir y Revisar usan el mismo modelo: una sola sesión, el paso 3 es otro mensaje.
+  expect(headless).toHaveLength(1)
+  expect(headless[0]).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash']))
+  await app.close()
+})

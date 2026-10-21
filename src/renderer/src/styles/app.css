@@ -1997,14 +1997,16 @@ td.diff-add + .ln {
 }
 .recipe-progress {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border);
   font-size: var(--text-sm);
   background: var(--bg);
 }
 .rp-step {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -2030,11 +2032,75 @@ td.diff-add + .ln {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-sm);
-  min-width: 180px;
+  width: 220px;
   font-size: var(--text-sm);
+  overflow: hidden;
+}
+.flow-node > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .flow-node.selected {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* El borde izquierdo del paso lleva el color del proveedor. */
+.provider-edge-claude {
+  border-left: 3px solid var(--provider-claude);
+}
+.provider-edge-openrouter {
+  border-left: 3px solid var(--provider-openrouter);
+}
+.provider-edge-codex {
+  border-left: 3px solid var(--provider-codex);
+}
+.provider-edge-anthropic {
+  border-left: 3px solid var(--provider-anthropic);
+}
+.recipes-editor {
+  gap: var(--space-4);
+}
+.title-input {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  min-width: 280px;
+}
+.recipe-settings {
+  margin-bottom: var(--space-4);
+}
+.recipe-settings td {
+  vertical-align: top;
+}
+.step-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rp-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.rp-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.rp-next {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.steps-inline li {
+  gap: var(--space-1);
 }
 .step-editor {
   display: flex;

@@ -377,7 +377,8 @@
     "fix": {
       "general": "Choose editor",
       "accounts": "Go to Accounts",
-      "advanced": "Go to Advanced settings"
+      "advanced": "Go to Advanced settings",
+      "recipes": "Check recipes"
     },
     "no_model": "Pick an OpenRouter model for this task.",
     "skill_bad_url": "That URL isn't a GitHub repo (https://github.com/owner/repo).",
@@ -390,7 +391,10 @@
     "skill_exists": "There's already a skill called {{detail}} that the app didn't install.",
     "skill_not_managed": "The app didn't install that skill: manage it from ~/.claude/skills.",
     "skill_duplicate": "There are two skills named {{detail}} in the repo: only the first is installed.",
-    "skill_unreadable": "Couldn't read this skill."
+    "skill_unreadable": "Couldn't read this skill.",
+    "recipe_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check Settings > Recipes or Accounts.",
+    "recipe_not_found": "Recipe not found.",
+    "recipe_not_waiting": "The recipe isn't waiting for your approval."
   },
   "project": {
     "init": {
@@ -526,7 +530,8 @@
       "accounts": "Accounts",
       "models": "Models",
       "budget": "Budget and usage",
-      "advanced": "Advanced settings"
+      "advanced": "Advanced settings",
+      "recipes": "Recipes"
     },
     "guide": "Guidance level",
     "guideHint": "Changes how much is explained, never the confirmations.",
@@ -659,7 +664,56 @@
     "builtin": {
       "plan-build-review": "Plan → Build → Review",
       "fix-bug": "Fix a bug"
-    }
+    },
+    "create": "New recipe",
+    "emptyTitle": "No recipes yet",
+    "emptyBody": "A recipe chains steps on the same task, each with its own model.",
+    "stepsOf": "Steps of {{name}}",
+    "customize": "Customize",
+    "use": "Use recipe",
+    "newName": "My recipe",
+    "newStep": "New step",
+    "stepN": "Step {{n}}",
+    "name": "Recipe name",
+    "restore": "Restore the original",
+    "delete": "Delete recipe",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The recipe is deleted. Tasks that already used it don't change.",
+    "canvasLabel": "Recipe steps",
+    "editStep": "Edit step {{n}}",
+    "moveLeft": "Move earlier",
+    "moveRight": "Move later",
+    "addStep": "Add step",
+    "removeStep": "Remove step",
+    "stepName": "Name",
+    "step": "Step",
+    "model": "Model",
+    "when": "When done",
+    "modelOf": "Model for {{step}}",
+    "whenOf": "When {{step}} is done",
+    "prompt": "What it asks the agent",
+    "vars": "Variables:",
+    "var": {
+      "objetivo": "What you wrote in the task box",
+      "resultado_anterior": "The last answer of the previous step",
+      "diff": "The changes made so far"
+    },
+    "modelDefault": "The new-task model ({{model}})",
+    "modelCustom": "Pick one…",
+    "default": "default",
+    "usesDefault": "Uses the model for new tasks (Settings > Models)",
+    "runSolo": "Continues on its own",
+    "runInteractive": "Waits for my approval",
+    "saved": "Recipe saved",
+    "settingsIntro": "Which model each step uses and whether it continues on its own or waits for your approval. Steps on \"The new-task model\" follow what you pick in Models, including the fallback when your subscription runs out. To change names, prompts or steps, use Customize in Recipes.",
+    "subscriptionNote": "A step on your Claude subscription always waits for your approval before starting: the app never uses it without you seeing it.",
+    "progressLabel": "Recipe progress",
+    "stepOf": "Step {{step}} of {{total}}",
+    "next": "Next: {{step}} with",
+    "stopHere": "Stop here",
+    "approveContinue": "Approve and continue",
+    "done": "Recipe finished: review the changes.",
+    "stopped": "Recipe stopped: the task is left for review."
   },
   "notify": {
     "needs_approval": {

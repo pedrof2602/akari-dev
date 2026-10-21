@@ -42,7 +42,8 @@ Electron + TypeScript strict + React. Un proceso principal (Node) que hace todo 
 | `github.ts` / `tools.ts` | `gh` (issues, PR), detección de herramientas y login sin leer tokens | PROMPT §7, onboarding |
 | `skills.ts` (+ `skills-index.json`) | Catálogo (claudeskills.info, índice local de respaldo), vista previa desde GitHub con clon parcial, chequeo por reglas, instalar/activar/desinstalar con un adaptador de destino (`SkillTarget`, v1 Claude Code) | PROMPT §6 |
 | `notices.ts` | Cuándo avisar (sonido, notificación) | estado-del-agente FR-011, plataforma-linux FR-040..042 |
-| `recipes.ts` / `spend.ts` | Recetas, gasto y tope | PROMPT §5, §9 |
+| `recipes.ts` | Recetas incluidas y propias, texto de cada paso con variables, modelo por paso (o el de tareas nuevas), avance y "Aprobar y continuar" | PROMPT §5 |
+| `spend.ts` | Gasto y tope | PROMPT §9 |
 
 ## IPC
 `src/shared/ipc.ts` define cada canal con su esquema zod. El principal valida toda entrada, rechaza remitentes que no sean la ventana propia y devuelve `{ok, data} | {ok:false, code, detail}`; la interfaz traduce `code` con `errors.<code>`. Eventos del principal: `task:changed`, `task:entry`, `task:changes`, `task:stale`, `term:data`, `term:exit`, `nav:openTask`, `app:sound`, `app:envReady`.
