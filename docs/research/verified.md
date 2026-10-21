@@ -1,0 +1,74 @@
+# Verificado (VERIFICAR del PROMPT)
+
+Fecha: 2026-10-21 · Máquina: Fedora 44, kernel 7.2, x86_64.
+Versiones: Claude Code 2.1.306 · codex-cli 0.163.0 · gh 2.97.0 · git 2.56.0 · Node 22.23.1 · pnpm 12.14.0 · Docker 29.9.1.
+
+Cada fila dice qué se confirmó y con qué fuente. "help" = salida de `--help` en esta máquina.
+
+## Claude Code
+
+| Tema | Resultado | Fuente |
+|---|---|---|
+| Settings por sesión sin tocar `~/.claude/settings.json` | `--settings <file-or-json>`: ruta a un JSON o un string JSON con settings adicionales. Sirve para pasar `hooks` generados por la app. | help |
+| Eventos de hook | `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PermissionDenied`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure`, `SubagentStart/Stop`, `SessionEnd`, `PreCompact/PostCompact`, entre otros. | code.claude.com/docs/en/hooks |
+| Entrada del hook | JSON por stdin con `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name` + campos del evento (`tool_name`, `tool_input` en tools; `last_assistant_message` en `Stop`). | docs hooks |
+| "Pide permiso" | `PermissionRequest` (matcher = nombre de tool). También `Notification` con matcher `permission_prompt`. | docs hooks |
+| "Terminó de responder" | `Stop`. `Notification` `idle_prompt` cuando queda esperando. | docs hooks |
+| "Sesión terminó" | `SessionEnd` (matchers `clear`, `resume`, `logout`, `prompt_input_exit`, `other`; presupuesto por defecto 1,5 s; no bloquea). | docs hooks |
+| Cupo agotado | `StopFailure` con matcher `rate_limit` (otros: `overloaded`, `billing_error`, `authentication_failed`). Notificaciones `quota_auto_resume_*` relacionadas. No hay evento "usage" dedicado. | docs hooks |
+| Salida estructurada | `-p/--print` + `--output-format stream-json` (requiere `--verbose` en la práctica, ver Vibe Kanban) + `--include-partial-messages`. Entrada `--input-format stream-json` para conversación continua. | help, refs/vibe-kanban `crates/executors/src/executors/claude.rs:189` |
+| Continuar | `-c/--continue` (última del directorio), `-r/--resume <id>`, `--session-id <uuid>` para fijar el id desde la app, `--fork-session`. | help |
+| Permisos en modo `-p` | `--permission-mode` (`acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`); `--permission-prompts host|none` (con `-p`: "host" = el host SDK o `--permission-prompt-tool` responde). `--permission-prompt-tool` no figura en help 2.1.306 pero lo usa Vibe Kanban (`=stdio`). **Pendiente probar en PARTE B** con un perfil de API. | help, refs/vibe-kanban |
+| Login sin leer tokens | `claude auth status` → JSON (`loggedIn`, `authMethod`, `apiProvider`, `configDirectory`…), exit 0 si está logueado y 1 si no. Respeta `CLAUDE_CONFIG_DIR`. La app solo debe leer `loggedIn`/`authMethod`; el resto (email, org) no se guarda ni se loguea. | probado |
+| Config dir aislado | `CLAUDE_CONFIG_DIR=<dir>` | docs authentication |
+| Precedencia de credenciales | Si `ANTHROPIC_API_KEY` existe, Claude Code la puede preferir al login. Por eso Calidad elimina `ANTHROPIC_*`. `CLAUDE_CODE_OAUTH_TOKEN` también se elimina en Calidad (nunca lo setea la app). | docs authentication/errors |
+| `/status` | Muestra el método de auth activo; criterio de aceptación de Calidad. | docs OpenRouter |
+
+## OpenRouter (modo Económico)
+
+| Tema | Resultado | Fuente |
+|---|---|---|
+| Variables | `ANTHROPIC_BASE_URL=https://openrouter.ai/api`, `ANTHROPIC_AUTH_TOKEN=<key OpenRouter>`, `ANTHROPIC_API_KEY=""` (explícitamente vacía). | openrouter.ai/docs/cookbook/coding-agents/claude-code-integration.md |
+| Slots de modelo | `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`; también `ANTHROPIC_DEFAULT_FABLE_MODEL`. Sufijo `[1m]` para ventana de 1M. | idem |
+| Caveat | Si hubo un login de Anthropic en ese config dir, puede dar model-not-found: por eso Económico usa su propio `CLAUDE_CONFIG_DIR` limpio. | idem |
+| Uso y créditos | `GET https://openrouter.ai/api/v1/key` → `data.usage`, `usage_daily/weekly/monthly`, `limit`, `limit_remaining`, `limit_reset`. | openrouter.ai/docs/api-reference/limits |
+| Gasto por tarea | No hay campo por request en esa página. Estrategia: diferencia de `usage` antes/después de la tarea (aproximado si hay tareas en paralelo) o el costo del mensaje `result` de stream-json. **Verificar en PARTE B** qué trae `result` vía OpenRouter. | — |
+
+## Codex CLI
+
+| Tema | Resultado | Fuente |
+|---|---|---|
+| Instalación | `npm install -g --prefix ~/.local @openai/codex` (sin sudo). | probado |
+| Config dir | `CODEX_HOME` (default `~/.codex`); `--profile` lee `$CODEX_HOME/<name>.config.toml`. Codex se niega a crear helpers si `CODEX_HOME` está bajo `/tmp`. | help, probado |
+| Login sin leer tokens | `codex login status` → "Not logged in", exit 1; exit 0 logueado. | probado |
+| Salida estructurada | `codex exec --json` (JSONL), `-o/--output-last-message <file>`, `--output-schema`, `-C/--cd <dir>`, `-s/--sandbox`, `--skip-git-repo-check`, `--ephemeral`. | help |
+| Continuar | `codex exec resume [SESSION_ID] [PROMPT]` o `--last`. | help |
+| Aprobaciones con UI propia | `codex exec` no permite aprobar en vivo. `codex app-server` (experimental, JSON-RPC por stdio) sí: lo usa Vibe Kanban. Para Segunda opinión v1 alcanza `exec --json` con sandbox `read-only` (revisión) o `workspace-write`. | help, refs/vibe-kanban `executors/codex.rs:453` |
+| Login ChatGPT | Sin `OPENAI_API_KEY` en el entorno; `codex login` abre el flujo de ChatGPT. | README Codex |
+
+## GitHub CLI
+| Tema | Resultado | Fuente |
+|---|---|---|
+| Estado | `gh auth status` exit 0/≠0. | probado |
+
+## Catálogo de skills
+| Sitio | API/CLI | Términos | Decisión |
+|---|---|---|---|
+| claudeskills.info | HTTP JSON público: `GET /api/v1/search?q=&type=skill`, `GET /api/v1/meta`; cada resultado trae `source.repo` y `source.url` de GitHub. Probado. | Permite "lawful automated access" respetando controles de crawler y capacidad; sin licencia de API explícita. | **Elegido** para v1, con poco tráfico y la instalación vía GitHub. Fallback: índice JSON local curado. |
+| skills-hub.ai | Solo CLI (`npx @skills-hub-ai/cli`), sin API documentada. | /terms | No (ejecutar su CLI = código de terceros). |
+| mdskills.ai | Sin API documentada. | /terms | No. |
+| tomevault.io | "TomeVault is paused". | — | No. |
+
+## PARTE B (2026-10-21)
+
+| Tema | Resultado | Fuente |
+|---|---|---|
+| Permisos en `-p` | `--permission-prompts host` figura en `claude --help` 2.1.306 ("the SDK host or --permission-prompt-tool"). Akari lo usa junto con `--input-format stream-json` y responde `control_request` `can_use_tool` con `control_response` `{behavior: allow, updatedInput}` / `{behavior: deny, message}`. **Sin probar contra OpenRouter real** (sin key en la máquina); probado con agente simulado. | help, refs/vibe-kanban `claude/types.rs` (formato) |
+| Inicialización del protocolo | Se envía `control_request` `{subtype: initialize}` al arrancar. | refs/vibe-kanban `claude/protocol.rs` |
+| Hook `StopFailure` | Campo `error` (`rate_limit`, `overloaded`, `authentication_failed`, `oauth_org_not_allowed`, `billing_error`, `invalid_request`, `model_not_found`, `server_error`, `max_output_tokens`, `unknown`), `error_details`, `last_assistant_message`. | Context7 (docs oficiales de hooks) |
+| Hook `Notification` | Campo `notification_type` (`permission_prompt`, `idle_prompt`, …) y `message`. | Context7 (docs del Agent SDK) |
+| `codex exec --json` | Eventos `thread.started{thread_id}`, `turn.started`, `item.started/updated/completed{item}`, `turn.completed{usage}`, `turn.failed{error}`, `error{message}`; items `agent_message`, `reasoning`, `command_execution`, `file_change`, `mcp_tool_call`, `web_search`, `todo_list`, `error`. | refs/codex `sdk/typescript/src/events.ts`, `items.ts` (commit d138398) |
+| `codex exec resume` | `codex exec resume --help` no lista `--json`/`-C`: Akari pasa esas opciones antes del subcomando (`codex exec --json -C <wt> -s <sandbox> resume <id> <prompt>`). **Pendiente probar** con Codex logueado. | help |
+| Login de Claude en Calidad | `/status` con la suscripción: **pendiente manual** (criterio de aceptación SC-006). | — |
+| Hooks reales de Claude con `--settings` | Pendiente manual con el Claude real (los tests usan un Claude simulado que lee el mismo archivo de settings y ejecuta los comandos de hook). | — |
+| safeStorage en Linux | `safeStorage.getSelectedStorageBackend()` devuelve `basic_text` sin llavero; Akari no persiste en ese caso. | Electron docs |

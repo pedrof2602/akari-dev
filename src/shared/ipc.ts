@@ -1,0 +1,117 @@
+import { z } from 'zod'
+
+// Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
+
+const id = z.string().min(1).max(200)
+const mode = z.enum(['quality', 'economic', 'second', 'api'])
+const nodeSchema = z.object({
+  id,
+  name: z.string().min(1).max(120),
+  mode,
+  prompt: z.string().max(20_000),
+  run: z.enum(['interactive', 'solo'])
+})
+
+export const invokeSchemas = {
+  'app:bootstrap': z.undefined(),
+  'app:openExternal': z.object({ url: z.string().url().max(2000) }),
+  'app:openDataDir': z.undefined(),
+  'app:wipeData': z.object({ confirm: z.literal('BORRAR') }),
+  'app:copyText': z.object({ text: z.string().max(200_000) }),
+  'app:visibleTask': z.object({ taskId: id.nullable(), focused: z.boolean() }),
+  'app:retryShellEnv': z.undefined(),
+  // Se valida el objeto fusionado completo en el principal: `.partial()` de zod 4 rellenaría con defaults.
+  'settings:update': z.record(z.string().max(64), z.unknown()),
+  'secrets:set': z.object({ name: z.enum(['openrouter', 'anthropic']), value: z.string().min(8).max(500) }),
+  'secrets:delete': z.object({ name: z.enum(['openrouter', 'anthropic']) }),
+  'secrets:status': z.undefined(),
+  'tools:check': z.undefined(),
+  'tools:editors': z.undefined(),
+  'project:pick': z.undefined(),
+  'project:inspect': z.object({ path: z.string().min(1).max(4096) }),
+  'project:init': z.object({ path: z.string().min(1).max(4096) }),
+  'project:add': z.object({ path: z.string().min(1).max(4096) }),
+  'project:remove': z.object({ projectId: id }),
+  'project:relocate': z.object({ projectId: id }),
+  'project:branches': z.object({ projectId: id }),
+  'project:commands': z.object({ projectId: id }),
+  'task:create': z.object({
+    id,
+    projectId: id,
+    goal: z.string().trim().min(1).max(100_000),
+    mode,
+    baseRef: z.string().max(250).optional(),
+    issueNumber: z.number().int().positive().optional()
+  }),
+  'task:list': z.undefined(),
+  'task:messages': z.object({ taskId: id }),
+  'task:send': z.object({ taskId: id, text: z.string().trim().min(1).max(100_000) }),
+  'task:respond': z.object({ taskId: id, requestId: z.string().max(200), decision: z.enum(['allow', 'allow_always', 'deny']) }),
+  'task:stop': z.object({ taskId: id }),
+  'task:resume': z.object({ taskId: id }),
+  'task:restartWithSummary': z.object({ taskId: id }),
+  'task:reset': z.object({ taskId: id }),
+  'task:switchMode': z.object({ taskId: id, mode }),
+  'task:review': z.object({ taskId: id, ignoreWs: z.boolean().optional() }),
+  'task:acceptMerge': z.object({ taskId: id, confirmBranch: z.boolean().optional(), noVerify: z.boolean().optional() }),
+  'task:acceptPr': z.object({ taskId: id, noVerify: z.boolean().optional() }),
+  'task:discardInfo': z.object({ taskId: id }),
+  'task:discard': z.object({ taskId: id }),
+  'task:resolveConflicts': z.object({ taskId: id }),
+  'task:manualMerge': z.object({ taskId: id }),
+  'task:approveSetup': z.object({ taskId: id }),
+  'task:retrySetup': z.object({ taskId: id }),
+  'task:startAnyway': z.object({ taskId: id }),
+  'task:changes': z.object({ taskId: id }),
+  'task:transcript': z.object({ taskId: id }),
+  'task:openEditor': z.object({ taskId: id }),
+  'task:openFolder': z.object({ taskId: id }),
+  'task:killOrphans': z.object({ taskId: id, pids: z.array(z.number().int().positive()).max(100) }),
+  'task:recreate': z.object({ taskId: id }),
+  'task:diagnostics': z.object({ taskId: id }),
+  'worktree:removeStray': z.object({ path: z.string().min(1).max(4096) }),
+  'term:attach': z.object({ id }),
+  'term:input': z.object({ id, data: z.string().max(1_000_000) }),
+  'term:resize': z.object({ id, cols: z.number().int().min(2).max(1000), rows: z.number().int().min(2).max(500) }),
+  'login:open': z.object({ tool: z.enum(['claude', 'codex', 'gh']) }),
+  'login:close': z.object({ tool: z.enum(['claude', 'codex', 'gh']) }),
+  recommend: z.object({ goal: z.string().max(100_000) }),
+  'gh:issues': z.object({ projectId: id }),
+  'usage:get': z.undefined(),
+  'skills:catalog': z.object({ query: z.string().max(200) }),
+  'skills:installed': z.undefined(),
+  'skills:preview': z.object({ source: z.string().min(1).max(2000), path: z.string().max(1000).optional() }),
+  'skills:install': z.object({ previewId: id }),
+  'skills:uninstall': z.object({ name: z.string().min(1).max(200) }),
+  'skills:toggle': z.object({ name: z.string().min(1).max(200), enabled: z.boolean() }),
+  'recipes:list': z.undefined(),
+  'recipes:save': z.object({
+    id,
+    name: z.string().min(1).max(120),
+    nodes: z.array(nodeSchema).min(1).max(20),
+    edges: z.array(z.object({ from: id, to: id })).max(40)
+  }),
+  'recipes:delete': z.object({ id }),
+  'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000) }),
+  'recipes:continue': z.object({ taskId: id }),
+  'recipes:status': z.object({ taskId: id })
+} as const
+
+export type InvokeChannel = keyof typeof invokeSchemas
+export const INVOKE_CHANNELS = Object.keys(invokeSchemas) as InvokeChannel[]
+
+export const EVENT_CHANNELS = [
+  'task:changed',
+  'task:entry',
+  'task:changes',
+  'task:stale',
+  'term:data',
+  'term:exit',
+  'nav:openTask',
+  'app:sound',
+  'app:envReady'
+] as const
+export type EventChannel = (typeof EVENT_CHANNELS)[number]
+
+/** Respuesta uniforme: los errores viajan como datos con un código traducible, nunca como excepciones crudas. */
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; code: string; detail?: string }

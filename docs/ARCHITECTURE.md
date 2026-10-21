@@ -1,0 +1,60 @@
+# Arquitectura
+
+Electron + TypeScript strict + React. Un proceso principal (Node) que hace todo el trabajo con git, agentes y disco, una interfaz React sin acceso a Node, y un preload que solo reenvía canales conocidos.
+
+## Procesos
+
+```
+┌──────────────── Electron main ────────────────┐      ┌── renderer (React) ──┐
+│ index.ts   ventana, instancia única, cierre   │ IPC  │ App / screens /       │
+│ app.ts     servicios + handlers IPC (zod)     │◀────▶│ components            │
+│ tasks.ts   ciclo de vida de tareas            │      │ store.ts (estado)     │
+│ agents/*   sesiones de agente por modo        │      └───────────────────────┘
+│ hooks.ts   socket Unix para hooks de Claude   │◀── akari-hook.cjs (lo lanza claude)
+└──────┬──────────────┬─────────────────────────┘
+       │ node-pty     │ child_process (pipes)
+   claude (Calidad)   claude -p (Económico/API) · codex exec --json (Segunda opinión) · git · gh
+```
+
+## Módulos (`src/main`) y qué especificación implementan
+
+| Módulo | Qué hace | Spec |
+|---|---|---|
+| `paths.ts` | Rutas XDG + `AKARI_DATA_DIR` | plataforma-linux FR-001..006 |
+| `db.ts` | SQLite (WAL, FK, migraciones con backup) | datos-locales |
+| `settings.ts` | JSON atómico validado con zod, recuperación de corruptos | datos-locales FR-004 |
+| `secrets.ts` | Keys con `safeStorage`; sin llavero real → solo memoria | plataforma-linux FR-010/011 |
+| `logger.ts` | Logs locales rotados con filtro de secretos | datos-locales FR-006 |
+| `shellEnv.ts` | Entorno del login shell (`env -0`, timeout) | lanzamiento FR-001..004 |
+| `childEnv.ts` | `buildChildEnv` puro: lista blanca + modo + eliminaciones finales | lanzamiento FR-010..019 |
+| `launcher.ts` | Binario, args, entorno y settings de sesión por modo | lanzamiento FR-020..024 |
+| `agents/quality.ts` | `claude` en pty; estados por hooks | estado-del-agente FR-004 |
+| `agents/streamJson.ts` | `claude -p` stream-json + protocolo de control (permisos) | estado-del-agente FR-006 |
+| `agents/codex.ts` | `codex exec --json` / `exec resume` | lanzamiento FR-022 |
+| `hooks.ts` + `resources/hook/akari-hook.cjs` | Socket 0600 con token por sesión; script que siempre sale 0 | estado-del-agente FR-001..003 |
+| `procTree.ts` | Árbol de procesos por `/proc`, cierre SIGHUP→TERM→KILL, huérfanos | procesos-y-terminales FR-006/007 |
+| `git.ts` | worktrees, slug, diff vs base con índice temporal, init | tareas-y-worktrees, revision-y-git |
+| `tasks.ts` | Crear (transacción), preparar, estados, aceptar (merge/PR), descartar, reconciliar | tareas-y-worktrees, estado-del-agente, revision-y-git |
+| `review.ts` | Orden y categoría de archivos, estadísticas, resumen con OpenRouter | revision-y-git FR-010..013 |
+| `projectConfig.ts` | `akari.json` + override local; comandos de preparación/limpieza | tareas-y-worktrees FR-008 |
+| `risk.ts` / `recommend.ts` | Riesgo de comandos y modo recomendado por reglas | estado-del-agente FR-007, PROMPT |
+| `github.ts` / `tools.ts` | `gh` (issues, PR), detección de herramientas y login sin leer tokens | PROMPT §7, onboarding |
+| `skills.ts` / `recipes.ts` / `spend.ts` | Habilidades, recetas, gasto y tope | PROMPT §5, §6, §9 |
+
+## IPC
+`src/shared/ipc.ts` define cada canal con su esquema zod. El principal valida toda entrada, rechaza remitentes que no sean la ventana propia y devuelve `{ok, data} | {ok:false, code, detail}`; la interfaz traduce `code` con `errors.<code>`. Eventos del principal: `task:changed`, `task:entry`, `task:changes`, `task:stale`, `term:data`, `term:exit`, `nav:openTask`, `app:sound`, `app:envReady`.
+
+## Modelo de datos (SQLite)
+`projects` · `tasks` (estado, rama, worktree, commit base, sesión del agente, receta, issue, resultado) · `messages` (chat normalizado) · `transcripts` (Calidad, sin ANSI, ≤1 MB) · `events` (transiciones, para "Uso") · `spend` · `recipes` (grafo nodos + aristas) · `recipe_runs` · `skills`.
+
+## Una tarea de punta a punta
+1. `task:create` (id generado en la interfaz → idempotente). Bajo el lock del repo: slug único → `git worktree add -b tarea/<slug>` en `$XDG_DATA_HOME/akari-dev/worktrees/<proyecto>/<slug>` → insert en la base (si falla, se deshace el worktree).
+2. Preparación (`akari.json`, aprobada por hash) → lanzamiento del agente del modo con `buildChildEnv`.
+3. Señales (hooks en Calidad, stream-json en Económico, JSONL en Codex) → `working` / `needs_approval` / `ready` | `waiting` (según haya cambios) / `failed` / `no_quota`. Cambios en vivo con `fs.watch` recursivo (fallback a sondeo).
+4. Revisión: diff base → árbol actual (índice temporal), resumen (OpenRouter o estadísticas).
+5. Aceptar: commit de lo pendiente → `git merge --no-ff` (abort inmediato si hay conflictos) o push + `gh pr create` → limpieza (procesos, worktree, rama) → Historial.
+
+## Decisiones
+- Sin daemon en la v1: los agentes son hijos de la app (procesos-y-terminales FR-008).
+- El script de hook corre con el propio binario de Electron (`ELECTRON_RUN_AS_NODE=1`): no depende de que el usuario tenga Node.
+- Tests: vitest corre con el Node de Electron para usar los módulos nativos compilados para Electron; Playwright usa binarios `claude`/`codex` simulados en `tests/e2e/fakebin`.

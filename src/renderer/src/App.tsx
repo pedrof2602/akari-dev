@@ -1,0 +1,124 @@
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { call, on } from './api'
+import i18n, { systemLang } from './i18n'
+import { getState, openTask, setState, upsertTask, useStore } from './store'
+import type { Settings } from '../../shared/settings'
+import type { Project, Task, TaskStatus } from '../../shared/types'
+import { chime } from './sound'
+import { Sidebar } from './components/Sidebar'
+import { Toasts } from './components/Toasts'
+import { CommandPalette } from './components/CommandPalette'
+import { TasksScreen } from './screens/TasksScreen'
+import { SettingsScreen } from './screens/SettingsScreen'
+import { Onboarding } from './screens/Onboarding'
+import { RecipesScreen } from './screens/RecipesScreen'
+import { SkillsScreen } from './screens/SkillsScreen'
+import { Spinner } from './components/ui'
+
+interface Bootstrap {
+  settings: Settings
+  settingsRecovered: boolean
+  projects: Project[]
+  tasks: Task[]
+  secrets: { openrouter: boolean; anthropic: boolean; canPersist: boolean }
+  strayWorktrees: string[]
+  shellEnvOk: boolean | null
+  version: string
+  dataDir: string
+}
+
+function applyTheme(theme: Settings['theme']) {
+  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+}
+
+export function App() {
+  const { t } = useTranslation()
+  const ready = useStore((s) => s.ready)
+  const onboarded = useStore((s) => s.settings.onboarded)
+  const theme = useStore((s) => s.settings.theme)
+  const language = useStore((s) => s.settings.language)
+  const view = useStore((s) => s.view)
+  const paletteOpen = useStore((s) => s.paletteOpen)
+  const selected = useStore((s) => s.selectedTaskId)
+
+  useEffect(() => {
+    void call<Bootstrap>('app:bootstrap').then((b) => {
+      const tasks: Record<string, Task> = {}
+      for (const x of b.tasks) tasks[x.id] = x
+      const projectId = b.projects.find((p) => p.id === b.settings.lastProjectId)?.id ?? b.projects[0]?.id ?? null
+      setState({ ...b, tasks, projectId, ready: true })
+    })
+    const offs = [
+      on<Task>('task:changed', upsertTask),
+      on<string>('nav:openTask', (id) => openTask(id)),
+      on<{ taskId: string; stale: boolean }>('task:stale', ({ taskId, stale }) => setState((s) => ({ stale: { ...s.stale, [taskId]: stale } }))),
+      on<{ status: TaskStatus }>('app:sound', ({ status }) => chime(status === 'ready' ? 'done' : status === 'failed' || status === 'no_quota' || status === 'prep_failed' ? 'error' : 'attention'))
+    ]
+    return () => offs.forEach((f) => f())
+  }, [])
+
+  useEffect(() => {
+    applyTheme(theme)
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const f = () => applyTheme(getState().settings.theme)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [theme])
+
+  useEffect(() => {
+    const lng = language === 'system' ? systemLang() : language
+    void i18n.changeLanguage(lng)
+    document.documentElement.lang = lng
+  }, [language])
+
+  // El principal necesita saber qué tarea se ve para no notificar lo que ya estás mirando (FR-011).
+  useEffect(() => {
+    const report = () => void call('app:visibleTask', { taskId: getState().selectedTaskId, focused: document.hasFocus() })
+    report()
+    window.addEventListener('focus', report)
+    window.addEventListener('blur', report)
+    return () => {
+      window.removeEventListener('focus', report)
+      window.removeEventListener('blur', report)
+    }
+  }, [selected])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setState((s) => ({ paletteOpen: !s.paletteOpen }))
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        setState((s) => ({ view: 'active', selectedTaskId: null, composerFocus: s.composerFocus + 1 }))
+      } else if (e.ctrlKey && e.key === ',') {
+        e.preventDefault()
+        setState({ view: 'settings' })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  if (!ready) {
+    return (
+      <div className="boot">
+        <Spinner label={t('common.loading')} />
+      </div>
+    )
+  }
+  if (!onboarded) return <Onboarding />
+
+  return (
+    <div className="app">
+      <Sidebar />
+      <main className="content" id="main">
+        {view === 'settings' ? <SettingsScreen /> : view === 'recipes' ? <RecipesScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
+      </main>
+      <Toasts />
+      {paletteOpen && <CommandPalette />}
+    </div>
+  )
+}

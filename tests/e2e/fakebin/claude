@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// Claude Code simulado para tests e2e: imita `--version`, `auth status`, el modo interactivo (dispara los hooks
+// del archivo --settings) y `-p --output-format stream-json` con el protocolo de control.
+'use strict'
+const fs = require('node:fs')
+const path = require('node:path')
+const { execSync } = require('node:child_process')
+const args = process.argv.slice(2)
+if (args[0] === '--version') { console.log('9.9.9 (Claude Code simulado)'); process.exit(0) }
+if (args[0] === 'auth') { console.log('{"loggedIn":true}'); process.exit(0) }
+
+const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined }
+const settingsFile = flag('--settings')
+
+function hook(event, extra = {}) {
+  if (!settingsFile) return
+  const s = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+  for (const h of s.hooks?.[event]?.[0]?.hooks ?? []) {
+    execSync(h.command, { input: JSON.stringify({ hook_event_name: event, session_id: flag('--session-id') || 'x', ...extra }), stdio: ['pipe', 'ignore', 'ignore'], shell: '/bin/sh' })
+  }
+}
+
+if (!args.includes('-p')) {
+  // Interactivo: imprime algo tipo TUI, pide permiso, escribe un archivo y termina el turno.
+  const prompt = args[args.length - 1]
+  process.stdout.write('\x1b[1mClaude simulado\x1b[0m\r\n> ' + prompt + '\r\n')
+  hook('SessionStart')
+  hook('UserPromptSubmit')
+  setTimeout(() => {
+    hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm install' } })
+    process.stdout.write('¿Permitir npm install? (y/n) ')
+  }, 400)
+  process.stdin.setRawMode?.(true)
+  process.stdin.on('data', (d) => {
+    const k = d.toString()
+    if (k === 'y') {
+      process.stdout.write('y\r\n')
+      hook('PostToolUse', { tool_name: 'Bash' })
+      fs.writeFileSync(path.join(process.cwd(), 'hola.txt'), 'hola desde Calidad\n')
+      process.stdout.write('Listo: creé hola.txt\r\n')
+      hook('Stop')
+    } else if (k === '\x03' || k === 'q') process.exit(0)
+  })
+} else {
+  // stream-json: init, pedido de permiso para escribir, respuesta y resultado con costo.
+  const rl = require('node:readline').createInterface({ input: process.stdin })
+  const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
+  let turn = 0
+  rl.on('line', (line) => {
+    const msg = JSON.parse(line)
+    if (msg.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } })
+    if (msg.type === 'control_response') {
+      const ok = msg.response?.response?.behavior === 'allow'
+      if (ok) fs.writeFileSync(path.join(process.cwd(), 'economico.txt'), 'hecho en Económico\n')
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu' + turn, content: ok ? 'ok' : 'denied by user', is_error: !ok } ] } })
+      out({ type: 'assistant', message: { id: 'm2-' + turn, content: [{ type: 'text', text: ok ? 'Creé economico.txt.' : 'No lo creé.' }] } })
+      return out({ type: 'result', subtype: 'success', total_cost_usd: 0.0042, usage: { input_tokens: 100, output_tokens: 20 } })
+    }
+    if (msg.type === 'user') {
+      turn++
+      out({ type: 'system', subtype: 'init', session_id: flag('--session-id') || 's' })
+      out({ type: 'assistant', message: { id: 'm1-' + turn, content: [{ type: 'text', text: 'Voy a leer y escribir.' }, { type: 'tool_use', id: 'r' + turn, name: 'Read', input: { file_path: 'README.md' } }] } })
+      out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r' + turn, content: '# demo' }] } })
+      out({ type: 'assistant', message: { id: 'm1b-' + turn, content: [{ type: 'tool_use', id: 'tu' + turn, name: 'Write', input: { file_path: path.join(process.cwd(), 'economico.txt') } }] } })
+      out({ type: 'control_request', request_id: 'req' + turn, request: { subtype: 'can_use_tool', tool_name: 'Write', input: { file_path: path.join(process.cwd(), 'economico.txt') }, tool_use_id: 'tu' + turn } })
+    }
+  })
+}

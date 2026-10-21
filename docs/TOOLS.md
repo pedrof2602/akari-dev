@@ -1,0 +1,30 @@
+# Herramientas (inventario PARTE B)
+
+Sesión B, 2026-10-21, Fedora 44 (Wayland), x86_64.
+
+## Entorno
+| Herramienta | Versión | Estado |
+|---|---|---|
+| Node | 22.23.1 | OK |
+| pnpm | 12.14.0 | OK. Exige aprobar scripts de build (`allowBuilds` en `pnpm-workspace.yaml`): aprobados `electron`, `esbuild`, `node-pty`, `better-sqlite3`; denegado `electron-winstaller`. |
+| git / gh | 2.56.0 / 2.97.0 (logueado) | OK |
+| claude | 2.1.306 (logueado) | OK |
+| codex | 0.163.0 | Instalado, **sin login** (`codex login status` → exit 1). |
+| `code` | — | No está en el PATH. La app lo detecta y ofrece otro editor. |
+| gcc, make, python3 | sistema | OK para recompilar `node-pty` y `better-sqlite3`. |
+| ImageMagick, Pillow | sistema | Usados solo para generar `resources/icon.png`. |
+
+Versiones del stack elegidas: Electron 44.9.1 (la 45 estable aún no la resolvía pnpm: instalaba un beta), electron-vite 6, Vite 8, React 19.3, TypeScript **6.0.3** (TS 7 rompe typescript-eslint 8), vitest 5, Playwright 1.64, node-pty 1.1, better-sqlite3 13, xterm 6, @xyflow/react 12, i18next 26, zod 4.
+
+## Herramientas de Claude Code
+| Nombre | Qué hace (según su descripción) | Fase donde conviene |
+|---|---|---|
+| Ponytail 5.3.2 (plugin `ponytail@ponytail`) | "Lazy senior dev": la solución completa más chica; skills `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`. Se activa por hook al iniciar la sesión. | Todas (implementación y revisión de cierre). |
+| Spec Kit (`specify`, CLI en `~/.local/bin`) | Scaffold de SDD: `specify init` instala comandos `speckit-*` (constitution, specify, plan, tasks, implement…). | B: forma de las specs y del plan por fase. |
+| Context7 (MCP) | Docs actualizadas de librerías. | B: electron-vite, hooks de Claude Code. |
+| REA (MCP `rea` + skill) | Análisis de apps instaladas, Electron, web. | Solo si el código no alcanza. |
+| Skills `engineering:*`, `design:*`, `code-review`, `security-review`, `run` | Arquitectura, testing, revisión, accesibilidad, copy, lanzar la app. | B: cierre de fases. |
+| MCP de claude.ai (Gmail, Drive, Canva, Calendar, etc.) | Fuera de alcance. | — |
+
+## Uso por fase
+- **Fase 1–2**: Context7 (config de electron-vite 6 y esquema de hooks `StopFailure`/`Notification`) aportó: confirmó campos `error` y `notification_type`. Ponytail activo por hook: mantuvo el código sin dependencias de más (sin router, sin store externo, sin librería de diff de UI). Spec Kit: no se corrió `specify init` en el repo (instalaría skills y `.specify/` sin aportar más que las specs que ya están en su formato); se siguió su estructura (historias, FR, SC) para ARCHITECTURE/UX y el plan por fases. REA no hizo falta. Playwright (`_electron`) fue la herramienta más útil: encontró un bug real de ajustes (ver ASSUMPTIONS).

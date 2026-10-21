@@ -1,0 +1,652 @@
+{
+  "common": {
+    "back": "Volver",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "copy": "Copiar",
+    "loading": "Cargando…",
+    "moreOptions": "Más opciones",
+    "next": "Siguiente",
+    "retry": "Reintentar",
+    "save": "Guardar",
+    "understood": "Entendido"
+  },
+  "nav": {
+    "label": "Navegación",
+    "projects": "Proyectos",
+    "addProject": "Agregar proyecto",
+    "addFirstProject": "Agregar una carpeta",
+    "attention_one": "{{count}} tarea te necesita",
+    "attention_other": "{{count}} tareas te necesitan",
+    "active": "Tareas activas",
+    "review": "Para revisar",
+    "history": "Historial",
+    "recipes": "Recetas",
+    "skills": "Habilidades",
+    "settings": "Ajustes"
+  },
+  "main": {
+    "noProjectTitle": "Elegí una carpeta para empezar",
+    "noProjectBody": "Akari Dev trabaja sobre un proyecto en tu disco. Cada tarea corre en una copia aislada: tu carpeta no cambia hasta que aceptes.",
+    "pickFolder": "Elegir carpeta"
+  },
+  "composer": {
+    "label": "Nueva tarea",
+    "placeholder": "¿Qué querés construir?",
+    "recommended": "Recomendado: {{mode}}",
+    "chosen": "Modo elegido",
+    "modeLabel": "Modo",
+    "configureEconomic": "Configurar Económico",
+    "recipe": "Receta",
+    "noRecipe": "Sin receta",
+    "fromIssue": "Desde un issue",
+    "start": "Empezar",
+    "toStart": "para empezar",
+    "guidedHint": "Escribí el objetivo con tus palabras. La app elige el modo; podés cambiarlo con un clic.",
+    "baseBranch": "Salir de la rama",
+    "currentBranch": "Rama actual",
+    "economicNote": "Se factura en tu cuenta de OpenRouter.",
+    "noProject": "Agregá un proyecto desde la barra lateral para crear tareas."
+  },
+  "recommend": {
+    "review": "porque pediste una revisión",
+    "design": "porque es diseño o arquitectura",
+    "hard_bug": "porque es un bug difícil",
+    "long": "porque es una tarea larga",
+    "small": "porque es un cambio chico",
+    "tests": "porque son tests",
+    "docs": "porque es documentación",
+    "rename": "porque es un cambio mecánico",
+    "default": "es la opción más capaz"
+  },
+  "modes": {
+    "quality": {
+      "name": "Calidad",
+      "short": "Claude con tu suscripción, en la terminal"
+    },
+    "economic": {
+      "name": "Económico",
+      "short": "Claude Code con modelos baratos de OpenRouter"
+    },
+    "second": {
+      "name": "Segunda opinión",
+      "short": "Codex con tu cuenta de ChatGPT"
+    },
+    "api": {
+      "name": "Claude · API",
+      "short": "Claude con tu API key de Anthropic"
+    }
+  },
+  "status": {
+    "preparing": "Preparando",
+    "prep_failed": "Falló la preparación",
+    "working": "Trabajando",
+    "needs_approval": "Necesita tu aprobación",
+    "waiting": "Esperando tu respuesta",
+    "ready": "Listo para revisar",
+    "no_quota": "Sin cupo",
+    "interrupted": "Interrumpida",
+    "failed": "Falló",
+    "integrating": "Integrando",
+    "closing": "Cerrando",
+    "merged": "Integrada",
+    "pr_open": "PR abierto",
+    "discarded": "Descartada",
+    "approximate": "estado aproximado"
+  },
+  "risk": {
+    "safe": "seguro",
+    "review": "revisá",
+    "danger": "cuidado",
+    "explain": {
+      "neutral": "Comando sin explicación conocida: revisalo antes de permitirlo.",
+      "sudo": "Ejecuta con permisos de administrador.",
+      "rm_rf": "Borra archivos y carpetas sin pedir confirmación.",
+      "rm": "Borra archivos.",
+      "git_push": "Sube commits a un remoto.",
+      "git_reset_hard": "Descarta cambios y mueve la rama: no se puede deshacer fácil.",
+      "git_rebase": "Reescribe la historia de la rama.",
+      "git_clean": "Borra archivos que git no sigue.",
+      "force": "Fuerza la operación aunque pise trabajo existente.",
+      "chmod_r": "Cambia permisos de muchos archivos a la vez.",
+      "network": "Hace una conexión de red.",
+      "pkg_install": "Instala dependencias.",
+      "pkg_script": "Corre un script del proyecto.",
+      "tests": "Corre los tests.",
+      "git_read": "Solo lee el estado del repo.",
+      "git_commit": "Crea un commit en la rama de la tarea.",
+      "read_cmd": "Solo lee archivos.",
+      "mkdir": "Crea carpetas.",
+      "mv": "Mueve o renombra archivos.",
+      "write_outside": "Escribe fuera de la copia de la tarea.",
+      "write_file": "Modifica un archivo de la copia de la tarea.",
+      "read_file": "Solo lee."
+    }
+  },
+  "help": {
+    "whatIsThis": "¿Qué es esto?",
+    "mode": {
+      "title": "Modo",
+      "body": "Cómo se ejecuta la tarea: Calidad usa tu suscripción de Claude en una terminal interactiva; Económico usa modelos baratos de OpenRouter y te pide permisos con botones; Segunda opinión usa Codex con tu cuenta de ChatGPT."
+    },
+    "recipe": {
+      "title": "Receta",
+      "body": "Una secuencia de pasos, cada uno con su modo. Por ejemplo: planificar con Calidad, construir con Económico y revisar con Segunda opinión."
+    },
+    "skill": {
+      "title": "Habilidad",
+      "body": "Instrucciones extra que Claude Code carga cuando le sirven (una carpeta con un SKILL.md). Se instalan en ~/.claude/skills."
+    },
+    "worktree": {
+      "title": "Copia aislada",
+      "body": "Cada tarea trabaja en su propia copia del repo (git worktree) y su rama tarea/…, fuera de tu carpeta."
+    },
+    "review": {
+      "title": "Resumen",
+      "body": "Con una key de OpenRouter, un modelo barato resume el diff. Sin key, ves estadísticas del cambio."
+    },
+    "guide": {
+      "title": "Nivel de guía",
+      "body": "Cambia cuánto se explica y cuánto se muestra. Las confirmaciones antes de acciones destructivas existen en los tres niveles."
+    }
+  },
+  "guide": {
+    "default": "por defecto",
+    "guided": {
+      "name": "Guiado",
+      "body": "Explicaciones en cada momento importante y avisos de riesgo completos."
+    },
+    "standard": {
+      "name": "Estándar",
+      "body": "Vocabulario técnico normal. Explica solo lo propio de los agentes y lo riesgoso."
+    },
+    "expert": {
+      "name": "Experto",
+      "body": "Lo mínimo: comandos exactos, ramas, rutas y opciones avanzadas a la vista."
+    }
+  },
+  "list": {
+    "emptyActiveTitle": "No hay tareas activas",
+    "emptyActiveBody": "Escribí arriba qué querés construir y tocá Empezar.",
+    "emptyActiveAction": "Escribir una tarea",
+    "emptyReviewTitle": "Nada para revisar",
+    "emptyReviewBody": "Cuando una tarea termine con cambios, aparece acá.",
+    "emptyHistoryTitle": "Todavía no hay historial",
+    "emptyHistoryBody": "Las tareas integradas, con PR o descartadas quedan acá."
+  },
+  "detail": {
+    "conversation": "Conversación",
+    "terminalLabel": "Terminal del agente",
+    "changes": "Cambios",
+    "noChanges": "Todavía no hay archivos tocados.",
+    "showChanges": "Mostrar cambios",
+    "hideChanges": "Ocultar cambios",
+    "approveInTerminal": "Aprobar en la terminal",
+    "reviewChanges": "Revisar cambios",
+    "backToConversation": "Volver a la conversación",
+    "resume": "Reanudar",
+    "restartWithSummary": "Empezar de nuevo con un resumen",
+    "continueEconomic": "Continuar en modo Económico",
+    "wait": "Esperar",
+    "waitQuota": "La tarea queda en pausa. Cuando tu cupo se renueve, tocá Reanudar.",
+    "openEditor": "Abrir en mi editor",
+    "openFolder": "Ver carpeta",
+    "stop": "Detener",
+    "switchMode": "Cambiar de modo",
+    "switchModeTitle": "Cambiar de modo",
+    "switchModeBody": "La tarea sigue en la misma copia, con un resumen de lo hecho hasta ahora.",
+    "switchModeConfirm": "Cambiar",
+    "resetStatus": "Reiniciar estado",
+    "openPr": "Abrir el PR",
+    "diagnostics": "Diagnóstico",
+    "discard": "Descartar",
+    "discardTitle": "¿Descartar la tarea?",
+    "discardBody_one": "Se va a perder {{count}} archivo cambiado. No se puede deshacer.",
+    "discardBody_other": "Se van a perder {{count}} archivos cambiados. No se puede deshacer.",
+    "discardConfirm": "Descartar",
+    "discarded": "Tarea descartada",
+    "closeTask": "Cerrar tarea",
+    "closeTitle": "¿Cerrar la tarea?",
+    "closeBody": "No tiene cambios. Se borra su copia y pasa al historial.",
+    "stale": "Sin actividad hace {{minutes}} min.",
+    "staleShort": "sin actividad",
+    "showTerminal": "Ver terminal",
+    "keepWaiting": "Seguir esperando",
+    "orphans_one": "Quedó {{count}} proceso corriendo en esta tarea",
+    "orphans_other": "Quedaron {{count}} procesos corriendo en esta tarea",
+    "orphansStop": "Detener",
+    "orphansKeep": "Dejar corriendo",
+    "answerInTerminal": "Respondé en la terminal."
+  },
+  "chat": {
+    "placeholder": "Escribile al agente…",
+    "waitTurn": "Esperá a que termine el turno",
+    "send": "Enviar",
+    "thinking": "Razonamiento",
+    "approvalTitle": "Pide permiso",
+    "allow": "Permitir",
+    "allowAlways": "Permitir siempre en esta tarea",
+    "deny": "Rechazar",
+    "done": "Listo",
+    "failed": "Falló",
+    "tool": {
+      "read": {
+        "one": "Leyó {{target}}",
+        "many_one": "Leyó {{count}} archivo",
+        "many_other": "Leyó {{count}} archivos"
+      },
+      "edit": {
+        "one": "Editó {{target}}",
+        "many_one": "Editó {{count}} archivo",
+        "many_other": "Editó {{count}} archivos"
+      },
+      "command": {
+        "one": "{{target}}",
+        "many_one": "Ejecutó {{count}} comando",
+        "many_other": "Ejecutó {{count}} comandos"
+      },
+      "search": {
+        "one": "Buscó {{target}}",
+        "many_one": "Hizo {{count}} búsqueda",
+        "many_other": "Hizo {{count}} búsquedas"
+      },
+      "web": {
+        "one": "Consultó {{target}}",
+        "many_one": "Consultó {{count}} página",
+        "many_other": "Consultó {{count}} páginas"
+      },
+      "todo": {
+        "one": "Actualizó su lista de pasos",
+        "many_one": "Actualizó su lista de pasos",
+        "many_other": "Actualizó su lista de pasos"
+      },
+      "other": {
+        "one": "Usó {{name}}",
+        "many_one": "Usó {{count}} herramienta",
+        "many_other": "Usó {{count}} herramientas"
+      }
+    }
+  },
+  "diff": {
+    "kind": {
+      "added": "nuevo",
+      "modified": "modificado",
+      "deleted": "borrado",
+      "renamed": "renombrado"
+    },
+    "binary": "Archivo binario ({{size}})",
+    "binaryShort": "binario",
+    "lockCollapsed": "Archivo de dependencias, colapsado.",
+    "bigCollapsed": "Cambio grande, colapsado.",
+    "show": "Mostrar",
+    "onlyWhitespace": "Solo cambian espacios en blanco."
+  },
+  "review": {
+    "loading": "Preparando la revisión…",
+    "errorTitle": "No pude armar la revisión",
+    "summary": "Qué cambió",
+    "statsNote": "Resumen con estadísticas. Con una key de OpenRouter se genera uno en lenguaje simple.",
+    "stats": {
+      "files_one": "{{count}} archivo cambiado (+{{add}} / −{{del}} líneas)",
+      "files_other": "{{count}} archivos cambiados (+{{add}} / −{{del}} líneas)",
+      "added_one": "{{count}} archivo nuevo",
+      "added_other": "{{count}} archivos nuevos",
+      "deleted_one": "{{count}} archivo borrado",
+      "deleted_other": "{{count}} archivos borrados",
+      "dirs": "Más cambios en: {{dirs}}"
+    },
+    "view": "Vista del diff",
+    "unified": "Unificada",
+    "split": "Lado a lado",
+    "ignoreWs": "Ignorar espacios",
+    "fileCount_one": "{{count}} archivo",
+    "fileCount_other": "{{count}} archivos",
+    "accept": "Aceptar",
+    "keepWorking": "Seguir trabajando",
+    "acceptTitle": "¿Cómo querés aceptar los cambios?",
+    "mergeTitle": "Integrar en mi rama actual",
+    "mergeBody": "Merge local en {{branch}}. La copia de la tarea se borra.",
+    "prTitle": "Abrir un pull request",
+    "prBody": "Push de la rama y PR contra {{base}} con el resumen como descripción.",
+    "prBlocked": {
+      "no_remote": "El repo no tiene remoto: solo se puede integrar local.",
+      "not_github": "El remoto no es de GitHub.",
+      "gh_not_logged": "GitHub no está conectado"
+    },
+    "configureGithub": "Configurar GitHub",
+    "noGithubBody": "Conectá GitHub en Ajustes > Cuentas para abrir pull requests.",
+    "merged": "Cambios integrados en tu rama",
+    "prCreated": "Pull request creado",
+    "branchMismatchTitle": "Estás en otra rama",
+    "branchMismatchBody": "Vas a integrar en {{current}}, pero la tarea salió de {{base}}.",
+    "mergeAnyway": "Integrar en {{current}}",
+    "dirtyTitle": "Tenés cambios sin commitear que se pisan",
+    "dirtyBody": "Guardá o descartá tus cambios en estos archivos antes de integrar:",
+    "conflictTitle_one": "Hay conflictos en {{count}} archivo",
+    "conflictTitle_other": "Hay conflictos en {{count}} archivos",
+    "conflictBody": "Tu rama quedó exactamente como estaba. Elegí cómo resolverlos:",
+    "askAgentResolve": "Pedirle al agente que lo resuelva",
+    "openEditor": "Abrir en mi editor",
+    "commitFailedTitle": "El commit falló",
+    "commitFailedBody": "Probablemente un hook de pre-commit de tu repo. Esta es su salida:",
+    "commitNoVerify": "Commitear sin hooks (cuidado)",
+    "pushFailedTitle": "No pude subir la rama",
+    "prFailedTitle": "No pude crear el pull request",
+    "copyCommand": "Copiar comando",
+    "noChangesTitle": "Esta tarea no tiene cambios",
+    "noChangesBody": "No hay nada para integrar. Podés seguir trabajando o cerrarla."
+  },
+  "result": {
+    "merged": "Integrada en tu rama · commit {{commit}}",
+    "prOpen": "Pull request abierto",
+    "discarded": "Descartada"
+  },
+  "setup": {
+    "approvalTitle": "Este proyecto trae comandos de preparación",
+    "approvalBody": "Vienen del repo (akari.json). Revisalos antes de ejecutarlos: corren en la copia de la tarea.",
+    "approve": "Aprobar y ejecutar",
+    "skip": "Empezar sin preparar",
+    "failed": "La preparación falló en {{command}}",
+    "startAnyway": "Empezar igual",
+    "edit": "Editar preparación"
+  },
+  "failure": {
+    "generic": "Algo falló en el agente",
+    "exit": "El agente se cerró de forma inesperada. Estas son sus últimas líneas:",
+    "spawn": "No pude abrir la terminal del agente",
+    "binary_missing": "No encuentro el agente en tu PATH",
+    "no_openrouter_key": "Falta la key de OpenRouter",
+    "no_anthropic_key": "Falta la API key de Anthropic",
+    "auth_key": "OpenRouter rechazó la key",
+    "no_credits": "Tu cuenta de OpenRouter no tiene créditos",
+    "agent_error": "El agente terminó con un error",
+    "not_logged_in": "Codex no tiene sesión iniciada",
+    "authentication_failed": "Claude Code no tiene sesión iniciada",
+    "oauth_org_not_allowed": "Tu organización no permite este login",
+    "billing_error": "Hay un problema de facturación en tu cuenta de Claude",
+    "overloaded": "El servicio está sobrecargado",
+    "server_error": "El servicio respondió con un error",
+    "invalid_request": "El pedido al modelo no fue válido",
+    "model_not_found": "No encuentro ese modelo",
+    "max_output_tokens": "La respuesta superó el largo máximo",
+    "unknown": "El agente falló sin dar detalles",
+    "project_missing": "No encuentro la carpeta del proyecto",
+    "worktree_missing": "Desapareció la copia de la tarea",
+    "remove_failed": "No pude borrar la copia de la tarea",
+    "worktree_warning": "La copia se creó, pero un hook de git del repo dio un error.",
+    "recreate": "Recrear desde la rama",
+    "login": "Iniciar sesión",
+    "checkKey": "Revisar key",
+    "askAgent": "Pedirle al agente que lo arregle",
+    "askAgentMessage": "Lo último falló. Revisá el error, arreglalo y seguí con el objetivo.",
+    "goBack": "Volver al estado anterior"
+  },
+  "errors": {
+    "unexpected": "Algo salió mal. Probá de nuevo.",
+    "invalid_input": "Los datos enviados no son válidos.",
+    "forbidden": "Acción no permitida.",
+    "not_repo": "Esta carpeta todavía no tiene historial de git.",
+    "no_commits": "El repo no tiene commits todavía: hace falta un commit inicial.",
+    "project_missing": "No encuentro el proyecto en {{detail}}.",
+    "folder_missing": "No encuentro la carpeta {{detail}}.",
+    "worktree_failed": "No pude crear la copia de la tarea: {{detail}}",
+    "disk_full": "No hay espacio en disco para la copia de la tarea.",
+    "db_failed": "No pude guardar la tarea.",
+    "task_not_found": "No encuentro esa tarea.",
+    "project_not_found": "No encuentro ese proyecto.",
+    "binary_missing": "No encuentro {{detail}} en tu PATH. Instalalo y volvé a verificar en Ajustes > Cuentas.",
+    "no_openrouter_key": "El modo Económico necesita una key de OpenRouter (Ajustes > Cuentas).",
+    "no_anthropic_key": "El modo API necesita una API key de Anthropic (Ajustes avanzados).",
+    "editor_missing": "No encuentro el editor {{detail}}. Elegí otro en Ajustes > Generales.",
+    "editor_failed": "El editor no pudo abrir la carpeta.",
+    "invalid_url": "Dirección no permitida.",
+    "remove_failed": "No pude borrar la copia de la tarea: {{detail}}",
+    "outside_root": "Esa carpeta no es una copia de Akari Dev.",
+    "not_implemented": "Todavía no disponible.",
+    "unknown_channel": "Acción desconocida."
+  },
+  "project": {
+    "init": {
+      "title": "Inicializar git",
+      "notRepo": "Esta carpeta todavía no es un repo git. Para aislar cada tarea, Akari Dev necesita un historial:",
+      "noCommits": "El repo no tiene commits. Hace falta un commit inicial:",
+      "files_one": "Se commitea {{count}} archivo (git init + commit inicial).",
+      "files_other": "Se commitean {{count}} archivos (git init + commit inicial).",
+      "gitignore": "Se crea un .gitignore con node_modules/ y .env.",
+      "secretsTitle": "Hay archivos que parecen secretos",
+      "bigTitle": "Hay archivos de más de 50 MB",
+      "confirm": "Inicializar"
+    }
+  },
+  "issues": {
+    "title": "Desde un issue de GitHub",
+    "loading": "Buscando issues abiertos…",
+    "search": "Filtrar issues",
+    "errorTitle": "No pude leer los issues",
+    "configure": "Configurar GitHub",
+    "emptyTitle": "No hay issues abiertos",
+    "emptyBody": "Este repo no tiene issues abiertos en GitHub."
+  },
+  "palette": {
+    "label": "Paleta de comandos",
+    "placeholder": "Buscá una acción, tarea o proyecto…",
+    "empty": "Sin resultados",
+    "actions": "Acciones",
+    "go": "Ir a",
+    "tasks": "Tareas",
+    "projects": "Proyectos",
+    "newTask": "Nueva tarea",
+    "toggleTheme": "Cambiar tema claro/oscuro",
+    "guide": "Nivel de guía: {{level}}"
+  },
+  "tools": {
+    "install": "Instalalo con:",
+    "others": "otras instalaciones: {{list}}",
+    "claude": {
+      "name": "Claude Code",
+      "what": "modos Calidad y Económico"
+    },
+    "codex": {
+      "name": "Codex",
+      "what": "modo Segunda opinión"
+    },
+    "git": {
+      "name": "git",
+      "what": "copias aisladas y revisión"
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "what": "pull requests e issues (opcional)"
+    },
+    "editor": {
+      "name": "Editor",
+      "what": "abrir tareas en tu editor"
+    }
+  },
+  "accounts": {
+    "checking": "Verificando cuentas…",
+    "recheck": "Volver a verificar",
+    "connect": "Conectar",
+    "connected": "Conectada",
+    "notInstalled": "No instalado",
+    "claude": {
+      "name": "Claude",
+      "what": "tu suscripción, para el modo Calidad"
+    },
+    "codex": {
+      "name": "Codex",
+      "what": "tu cuenta de ChatGPT, para Segunda opinión"
+    },
+    "gh": {
+      "name": "GitHub",
+      "what": "pull requests e issues"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "what": "modo Económico y resúmenes. Se factura por uso en tu cuenta."
+    },
+    "loginTitle": {
+      "claude": "Iniciar sesión en Claude Code",
+      "codex": "Iniciar sesión en Codex",
+      "gh": "Iniciar sesión en GitHub"
+    },
+    "loginHint": {
+      "claude": "Escribí /login y seguí los pasos. La app no ve ni guarda tu sesión: queda en Claude Code.",
+      "codex": "Elegí \"Sign in with ChatGPT\" y seguí los pasos en el navegador.",
+      "gh": "Seguí los pasos de gh. El token lo guarda gh, no la app."
+    },
+    "loginDone": "Listo",
+    "openrouterKey": "Key de OpenRouter",
+    "keyConfigured": "Key configurada",
+    "replaceKey": "Reemplazar",
+    "removeKey": "Quitar",
+    "keySaved": "Key guardada en el llavero del sistema",
+    "keySession": "Key activa solo en esta sesión (no hay llavero del sistema)",
+    "keyInvalid": "OpenRouter rechazó esa key. Revisala y probá de nuevo.",
+    "getKey": "Conseguir una key en openrouter.ai",
+    "noKeyring": "No encontré un llavero del sistema (GNOME Keyring o KWallet). Sin él no puedo guardar la key de forma segura: vale solo mientras la app esté abierta."
+  },
+  "onboarding": {
+    "progress": "Pasos del primer uso",
+    "skip": "Saltar",
+    "useExisting": "Ir a mis proyectos",
+    "agents": {
+      "title": "Tus agentes",
+      "body": "Akari Dev usa las herramientas oficiales que ya tenés instaladas."
+    },
+    "accounts": {
+      "title": "Conectá tus cuentas",
+      "body": "Cada agente usa tu propia cuenta. Akari Dev nunca lee tus credenciales."
+    },
+    "economic": {
+      "title": "Modo económico (opcional)",
+      "body": "Con una key de OpenRouter, las tareas rutinarias corren con modelos baratos y la revisión trae un resumen en lenguaje simple.",
+      "models": "Los modelos sugeridos se cambian en Ajustes > Modelos."
+    },
+    "guide": {
+      "title": "¿Cuánta guía querés?",
+      "body": "Elegí cuánto explica la app.",
+      "note": "Se cambia cuando quieras en Ajustes."
+    },
+    "folder": {
+      "title": "Elegí una carpeta",
+      "body": "Elegí el proyecto donde vas a trabajar. Si no es un repo git, la app te ofrece inicializarlo."
+    }
+  },
+  "settings": {
+    "tabs": {
+      "general": "Generales",
+      "accounts": "Cuentas",
+      "models": "Modelos",
+      "budget": "Presupuesto y uso",
+      "advanced": "Ajustes avanzados"
+    },
+    "guide": "Nivel de guía",
+    "guideHint": "Cambia cuánto se explica, nunca las confirmaciones.",
+    "language": "Idioma",
+    "system": "Del sistema",
+    "theme": "Tema",
+    "themeAuto": "Automático",
+    "themeLight": "Claro",
+    "themeDark": "Oscuro",
+    "notifications": "Notificaciones",
+    "notificationsHint": "Cuando una tarea necesita aprobación, está lista, falla o se queda sin cupo.",
+    "sound": "Sonido",
+    "editor": "Editor",
+    "editorCustom": "Otro comando",
+    "editorFound": "Encontrado en tu PATH.",
+    "editorMissing": "No encuentro \"{{editor}}\" en tu PATH.",
+    "recovered": "Tus ajustes estaban dañados: los aparté y volví a los valores por defecto.",
+    "about": "Sin telemetría. Tus datos quedan en esta máquina."
+  },
+  "models": {
+    "intro": "Modelos de OpenRouter para cada nivel de Claude Code en modo Económico. Un campo vacío usa el valor de Claude Code.",
+    "sonnet": "Modelo principal",
+    "sonnetHint": "Slot Sonnet: el que hace casi todo el trabajo.",
+    "opus": "Modelo para lo difícil",
+    "opusHint": "Slot Opus.",
+    "haiku": "Modelo rápido",
+    "haikuHint": "Slot Haiku: tareas de fondo.",
+    "subagent": "Subagentes",
+    "subagentHint": "Opcional.",
+    "empty": "vacío",
+    "summary": "Modelo para resúmenes",
+    "summaryHint": "Resume el diff en la revisión. Conviene uno barato.",
+    "browse": "Ver modelos en openrouter.ai"
+  },
+  "budget": {
+    "limit": "Tope mensual",
+    "limitHint": "Aviso al 80% y confirmación antes de superarlo.",
+    "usage": "Uso del mes",
+    "month": "Gasto del mes",
+    "spent": "US$ {{spent}} de US$ {{budget}}",
+    "remaining": "créditos restantes en OpenRouter: US$ {{value}}",
+    "noKey": "Sin key de OpenRouter no hay gasto por API.",
+    "apiError": "No pude consultar OpenRouter; muestro el gasto registrado por la app.",
+    "mode": "Modo",
+    "tasks": "Tareas",
+    "time": "Tiempo trabajando",
+    "cost": "Gasto",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "subscription": "suscripción",
+    "subscriptionNote": "La app no puede leer el cupo de tus suscripciones: solo muestra \"Sin cupo\" cuando el agente lo informa."
+  },
+  "advanced": {
+    "shellWarning": "No pude leer el entorno de tu shell: puede faltar algo en PATH.",
+    "retryShell": "Reintentar lectura",
+    "merge": "Forma de integrar",
+    "mergeHint": "Cómo se integra una tarea en tu rama.",
+    "mergeNoFf": "Merge (git merge --no-ff)",
+    "mergeSquash": "Squash (un solo commit)",
+    "inactivity": "Aviso de inactividad (min)",
+    "inactivityHint": "Avisa si un agente no muestra actividad. Nunca lo detiene solo.",
+    "shellTimeout": "Timeout del login shell (s)",
+    "envAllow": "Variables extra permitidas",
+    "envAllowHint": "Nombres que pasan al entorno de los agentes, separados por espacios. Nunca valores.",
+    "envAllowInvalid": "Solo nombres en MAYÚSCULAS con letras, números y _.",
+    "profiles": "Perfiles",
+    "profilesHint": "Comando y directorio de configuración de cada modo.",
+    "apiMode": "Modo Claude · API",
+    "apiModeHint": "Claude Code con tu API key de Anthropic, facturado por uso.",
+    "apiKey": "API key de Anthropic",
+    "stray": "Copias sin tarea",
+    "strayHint": "Carpetas de tareas que ya no están en la base.",
+    "clean": "Limpiar",
+    "data": "Datos de la app",
+    "openData": "Abrir carpeta de datos",
+    "wipe": "Borrar todos los datos",
+    "wipeTitle": "¿Borrar todos los datos?",
+    "wipeBody": "Se borran tareas, historial, ajustes y keys guardadas. Tus repos no se tocan. No se puede deshacer.",
+    "wipeType": "Escribí BORRAR para confirmar",
+    "wipeConfirm": "Borrar todo"
+  },
+  "recipes": {
+    "builtin": {
+      "plan-build-review": "Planificar → Construir → Revisar",
+      "fix-bug": "Arreglar bug"
+    }
+  },
+  "notify": {
+    "needs_approval": {
+      "title": "Una tarea necesita tu aprobación"
+    },
+    "ready": {
+      "title": "Una tarea está lista para revisar"
+    },
+    "failed": {
+      "title": "Una tarea falló"
+    },
+    "no_quota": {
+      "title": "Una tarea se quedó sin cupo"
+    }
+  },
+  "quit": {
+    "message_one": "Hay {{count}} tarea trabajando. Si cerrás, se detiene.",
+    "message_other": "Hay {{count}} tareas trabajando. Si cerrás, se detienen.",
+    "message": "Hay {{count}} tareas trabajando. Si cerrás, se detienen.",
+    "detail": "Al volver a abrir, aparecen como Interrumpida y las podés reanudar.",
+    "cancel": "Cancelar",
+    "confirm": "Cerrar igual"
+  }
+}

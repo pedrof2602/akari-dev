@@ -1,0 +1,652 @@
+{
+  "common": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "loading": "Loading…",
+    "moreOptions": "More options",
+    "next": "Next",
+    "retry": "Retry",
+    "save": "Save",
+    "understood": "Got it"
+  },
+  "nav": {
+    "label": "Navigation",
+    "projects": "Projects",
+    "addProject": "Add project",
+    "addFirstProject": "Add a folder",
+    "attention_one": "{{count}} task needs you",
+    "attention_other": "{{count}} tasks need you",
+    "active": "Active tasks",
+    "review": "To review",
+    "history": "History",
+    "recipes": "Recipes",
+    "skills": "Skills",
+    "settings": "Settings"
+  },
+  "main": {
+    "noProjectTitle": "Pick a folder to start",
+    "noProjectBody": "Akari Dev works on a project on your disk. Each task runs in an isolated copy: your folder doesn't change until you accept.",
+    "pickFolder": "Pick folder"
+  },
+  "composer": {
+    "label": "New task",
+    "placeholder": "What do you want to build?",
+    "recommended": "Recommended: {{mode}}",
+    "chosen": "Chosen mode",
+    "modeLabel": "Mode",
+    "configureEconomic": "Set up Economy",
+    "recipe": "Recipe",
+    "noRecipe": "No recipe",
+    "fromIssue": "From an issue",
+    "start": "Start",
+    "toStart": "to start",
+    "guidedHint": "Describe the goal in your own words. The app picks the mode; you can change it with one click.",
+    "baseBranch": "Start from branch",
+    "currentBranch": "Current branch",
+    "economicNote": "Billed to your OpenRouter account.",
+    "noProject": "Add a project from the sidebar to create tasks."
+  },
+  "recommend": {
+    "review": "because you asked for a review",
+    "design": "because it's design or architecture",
+    "hard_bug": "because it's a hard bug",
+    "long": "because it's a long task",
+    "small": "because it's a small change",
+    "tests": "because it's tests",
+    "docs": "because it's documentation",
+    "rename": "because it's a mechanical change",
+    "default": "it's the most capable option"
+  },
+  "modes": {
+    "quality": {
+      "name": "Quality",
+      "short": "Claude with your subscription, in the terminal"
+    },
+    "economic": {
+      "name": "Economy",
+      "short": "Claude Code with cheap OpenRouter models"
+    },
+    "second": {
+      "name": "Second opinion",
+      "short": "Codex with your ChatGPT account"
+    },
+    "api": {
+      "name": "Claude · API",
+      "short": "Claude with your Anthropic API key"
+    }
+  },
+  "status": {
+    "preparing": "Preparing",
+    "prep_failed": "Setup failed",
+    "working": "Working",
+    "needs_approval": "Needs your approval",
+    "waiting": "Waiting for you",
+    "ready": "Ready to review",
+    "no_quota": "Out of quota",
+    "interrupted": "Interrupted",
+    "failed": "Failed",
+    "integrating": "Integrating",
+    "closing": "Closing",
+    "merged": "Merged",
+    "pr_open": "PR open",
+    "discarded": "Discarded",
+    "approximate": "approximate status"
+  },
+  "risk": {
+    "safe": "safe",
+    "review": "check",
+    "danger": "careful",
+    "explain": {
+      "neutral": "No known explanation for this command: check it before allowing.",
+      "sudo": "Runs with administrator privileges.",
+      "rm_rf": "Deletes files and folders without asking.",
+      "rm": "Deletes files.",
+      "git_push": "Pushes commits to a remote.",
+      "git_reset_hard": "Discards changes and moves the branch: hard to undo.",
+      "git_rebase": "Rewrites the branch history.",
+      "git_clean": "Deletes untracked files.",
+      "force": "Forces the operation even if it overwrites existing work.",
+      "chmod_r": "Changes permissions on many files at once.",
+      "network": "Makes a network connection.",
+      "pkg_install": "Installs dependencies.",
+      "pkg_script": "Runs a project script.",
+      "tests": "Runs the tests.",
+      "git_read": "Only reads the repo state.",
+      "git_commit": "Creates a commit on the task branch.",
+      "read_cmd": "Only reads files.",
+      "mkdir": "Creates folders.",
+      "mv": "Moves or renames files.",
+      "write_outside": "Writes outside the task copy.",
+      "write_file": "Changes a file in the task copy.",
+      "read_file": "Read only."
+    }
+  },
+  "help": {
+    "whatIsThis": "What's this?",
+    "mode": {
+      "title": "Mode",
+      "body": "How the task runs: Quality uses your Claude subscription in an interactive terminal; Economy uses cheap OpenRouter models and asks for permissions with buttons; Second opinion uses Codex with your ChatGPT account."
+    },
+    "recipe": {
+      "title": "Recipe",
+      "body": "A sequence of steps, each with its own mode. For example: plan with Quality, build with Economy and review with Second opinion."
+    },
+    "skill": {
+      "title": "Skill",
+      "body": "Extra instructions Claude Code loads when they help (a folder with a SKILL.md). Installed in ~/.claude/skills."
+    },
+    "worktree": {
+      "title": "Isolated copy",
+      "body": "Each task works in its own copy of the repo (git worktree) and its own tarea/… branch, outside your folder."
+    },
+    "review": {
+      "title": "Summary",
+      "body": "With an OpenRouter key, a cheap model summarizes the diff. Without one, you see change statistics."
+    },
+    "guide": {
+      "title": "Guidance level",
+      "body": "Changes how much is explained and shown. Confirmations before destructive actions exist at every level."
+    }
+  },
+  "guide": {
+    "default": "default",
+    "guided": {
+      "name": "Guided",
+      "body": "Explanations at every key moment and full risk warnings."
+    },
+    "standard": {
+      "name": "Standard",
+      "body": "Normal technical vocabulary. Explains only agent-specific and risky things."
+    },
+    "expert": {
+      "name": "Expert",
+      "body": "Minimal: exact commands, branches, paths and advanced options in sight."
+    }
+  },
+  "list": {
+    "emptyActiveTitle": "No active tasks",
+    "emptyActiveBody": "Write what you want to build above and press Start.",
+    "emptyActiveAction": "Write a task",
+    "emptyReviewTitle": "Nothing to review",
+    "emptyReviewBody": "When a task finishes with changes, it shows up here.",
+    "emptyHistoryTitle": "No history yet",
+    "emptyHistoryBody": "Merged, PR'd or discarded tasks end up here."
+  },
+  "detail": {
+    "conversation": "Conversation",
+    "terminalLabel": "Agent terminal",
+    "changes": "Changes",
+    "noChanges": "No files touched yet.",
+    "showChanges": "Show changes",
+    "hideChanges": "Hide changes",
+    "approveInTerminal": "Approve in the terminal",
+    "reviewChanges": "Review changes",
+    "backToConversation": "Back to conversation",
+    "resume": "Resume",
+    "restartWithSummary": "Start over with a summary",
+    "continueEconomic": "Continue in Economy mode",
+    "wait": "Wait",
+    "waitQuota": "The task is paused. When your quota resets, press Resume.",
+    "openEditor": "Open in my editor",
+    "openFolder": "Show folder",
+    "stop": "Stop",
+    "switchMode": "Switch mode",
+    "switchModeTitle": "Switch mode",
+    "switchModeBody": "The task stays in the same copy, with a summary of what's been done.",
+    "switchModeConfirm": "Switch",
+    "resetStatus": "Reset status",
+    "openPr": "Open the PR",
+    "diagnostics": "Diagnostics",
+    "discard": "Discard",
+    "discardTitle": "Discard the task?",
+    "discardBody_one": "{{count}} changed file will be lost. This can't be undone.",
+    "discardBody_other": "{{count}} changed files will be lost. This can't be undone.",
+    "discardConfirm": "Discard",
+    "discarded": "Task discarded",
+    "closeTask": "Close task",
+    "closeTitle": "Close the task?",
+    "closeBody": "It has no changes. Its copy is deleted and it moves to history.",
+    "stale": "No activity for {{minutes}} min.",
+    "staleShort": "idle",
+    "showTerminal": "Show terminal",
+    "keepWaiting": "Keep waiting",
+    "orphans_one": "{{count}} process is still running in this task",
+    "orphans_other": "{{count}} processes are still running in this task",
+    "orphansStop": "Stop",
+    "orphansKeep": "Leave running",
+    "answerInTerminal": "Answer in the terminal."
+  },
+  "chat": {
+    "placeholder": "Message the agent…",
+    "waitTurn": "Wait for the turn to finish",
+    "send": "Send",
+    "thinking": "Reasoning",
+    "approvalTitle": "Asks for permission",
+    "allow": "Allow",
+    "allowAlways": "Always allow in this task",
+    "deny": "Deny",
+    "done": "Done",
+    "failed": "Failed",
+    "tool": {
+      "read": {
+        "one": "Read {{target}}",
+        "many_one": "Read {{count}} file",
+        "many_other": "Read {{count}} files"
+      },
+      "edit": {
+        "one": "Edited {{target}}",
+        "many_one": "Edited {{count}} file",
+        "many_other": "Edited {{count}} files"
+      },
+      "command": {
+        "one": "{{target}}",
+        "many_one": "Ran {{count}} command",
+        "many_other": "Ran {{count}} commands"
+      },
+      "search": {
+        "one": "Searched {{target}}",
+        "many_one": "Ran {{count}} search",
+        "many_other": "Ran {{count}} searches"
+      },
+      "web": {
+        "one": "Fetched {{target}}",
+        "many_one": "Fetched {{count}} page",
+        "many_other": "Fetched {{count}} pages"
+      },
+      "todo": {
+        "one": "Updated its step list",
+        "many_one": "Updated its step list",
+        "many_other": "Updated its step list"
+      },
+      "other": {
+        "one": "Used {{name}}",
+        "many_one": "Used {{count}} tool",
+        "many_other": "Used {{count}} tools"
+      }
+    }
+  },
+  "diff": {
+    "kind": {
+      "added": "new",
+      "modified": "modified",
+      "deleted": "deleted",
+      "renamed": "renamed"
+    },
+    "binary": "Binary file ({{size}})",
+    "binaryShort": "binary",
+    "lockCollapsed": "Dependency lockfile, collapsed.",
+    "bigCollapsed": "Large change, collapsed.",
+    "show": "Show",
+    "onlyWhitespace": "Only whitespace changes."
+  },
+  "review": {
+    "loading": "Preparing the review…",
+    "errorTitle": "Couldn't build the review",
+    "summary": "What changed",
+    "statsNote": "Summary from statistics. With an OpenRouter key you get one in plain language.",
+    "stats": {
+      "files_one": "{{count}} file changed (+{{add}} / −{{del}} lines)",
+      "files_other": "{{count}} files changed (+{{add}} / −{{del}} lines)",
+      "added_one": "{{count}} new file",
+      "added_other": "{{count}} new files",
+      "deleted_one": "{{count}} deleted file",
+      "deleted_other": "{{count}} deleted files",
+      "dirs": "Most changes in: {{dirs}}"
+    },
+    "view": "Diff view",
+    "unified": "Unified",
+    "split": "Side by side",
+    "ignoreWs": "Ignore whitespace",
+    "fileCount_one": "{{count}} file",
+    "fileCount_other": "{{count}} files",
+    "accept": "Accept",
+    "keepWorking": "Keep working",
+    "acceptTitle": "How do you want to accept the changes?",
+    "mergeTitle": "Merge into my current branch",
+    "mergeBody": "Local merge into {{branch}}. The task copy is deleted.",
+    "prTitle": "Open a pull request",
+    "prBody": "Push the branch and open a PR against {{base}} with the summary as description.",
+    "prBlocked": {
+      "no_remote": "The repo has no remote: you can only merge locally.",
+      "not_github": "The remote isn't on GitHub.",
+      "gh_not_logged": "GitHub isn't connected"
+    },
+    "configureGithub": "Set up GitHub",
+    "noGithubBody": "Connect GitHub in Settings > Accounts to open pull requests.",
+    "merged": "Changes merged into your branch",
+    "prCreated": "Pull request created",
+    "branchMismatchTitle": "You're on another branch",
+    "branchMismatchBody": "You're about to merge into {{current}}, but the task started from {{base}}.",
+    "mergeAnyway": "Merge into {{current}}",
+    "dirtyTitle": "You have uncommitted changes that overlap",
+    "dirtyBody": "Commit or discard your changes in these files before merging:",
+    "conflictTitle_one": "There are conflicts in {{count}} file",
+    "conflictTitle_other": "There are conflicts in {{count}} files",
+    "conflictBody": "Your branch is exactly as it was. Choose how to resolve them:",
+    "askAgentResolve": "Ask the agent to resolve it",
+    "openEditor": "Open in my editor",
+    "commitFailedTitle": "The commit failed",
+    "commitFailedBody": "Probably a pre-commit hook in your repo. Here's its output:",
+    "commitNoVerify": "Commit without hooks (careful)",
+    "pushFailedTitle": "Couldn't push the branch",
+    "prFailedTitle": "Couldn't create the pull request",
+    "copyCommand": "Copy command",
+    "noChangesTitle": "This task has no changes",
+    "noChangesBody": "There's nothing to merge. You can keep working or close it."
+  },
+  "result": {
+    "merged": "Merged into your branch · commit {{commit}}",
+    "prOpen": "Pull request open",
+    "discarded": "Discarded"
+  },
+  "setup": {
+    "approvalTitle": "This project comes with setup commands",
+    "approvalBody": "They come from the repo (akari.json). Check them before running: they run in the task copy.",
+    "approve": "Approve and run",
+    "skip": "Start without setup",
+    "failed": "Setup failed at {{command}}",
+    "startAnyway": "Start anyway",
+    "edit": "Edit setup"
+  },
+  "failure": {
+    "generic": "Something failed in the agent",
+    "exit": "The agent closed unexpectedly. These are its last lines:",
+    "spawn": "Couldn't open the agent terminal",
+    "binary_missing": "Can't find the agent in your PATH",
+    "no_openrouter_key": "The OpenRouter key is missing",
+    "no_anthropic_key": "The Anthropic API key is missing",
+    "auth_key": "OpenRouter rejected the key",
+    "no_credits": "Your OpenRouter account has no credits",
+    "agent_error": "The agent finished with an error",
+    "not_logged_in": "Codex isn't logged in",
+    "authentication_failed": "Claude Code isn't logged in",
+    "oauth_org_not_allowed": "Your organization doesn't allow this login",
+    "billing_error": "There's a billing problem with your Claude account",
+    "overloaded": "The service is overloaded",
+    "server_error": "The service returned an error",
+    "invalid_request": "The request to the model was invalid",
+    "model_not_found": "Can't find that model",
+    "max_output_tokens": "The response exceeded the maximum length",
+    "unknown": "The agent failed without details",
+    "project_missing": "Can't find the project folder",
+    "worktree_missing": "The task copy disappeared",
+    "remove_failed": "Couldn't delete the task copy",
+    "worktree_warning": "The copy was created, but a git hook in the repo reported an error.",
+    "recreate": "Recreate from the branch",
+    "login": "Log in",
+    "checkKey": "Check key",
+    "askAgent": "Ask the agent to fix it",
+    "askAgentMessage": "The last step failed. Look at the error, fix it and continue with the goal.",
+    "goBack": "Go back to the previous state"
+  },
+  "errors": {
+    "unexpected": "Something went wrong. Try again.",
+    "invalid_input": "The submitted data isn't valid.",
+    "forbidden": "Action not allowed.",
+    "not_repo": "This folder doesn't have git history yet.",
+    "no_commits": "The repo has no commits yet: an initial commit is needed.",
+    "project_missing": "Can't find the project at {{detail}}.",
+    "folder_missing": "Can't find the folder {{detail}}.",
+    "worktree_failed": "Couldn't create the task copy: {{detail}}",
+    "disk_full": "Not enough disk space for the task copy.",
+    "db_failed": "Couldn't save the task.",
+    "task_not_found": "Can't find that task.",
+    "project_not_found": "Can't find that project.",
+    "binary_missing": "Can't find {{detail}} in your PATH. Install it and re-check in Settings > Accounts.",
+    "no_openrouter_key": "Economy mode needs an OpenRouter key (Settings > Accounts).",
+    "no_anthropic_key": "API mode needs an Anthropic API key (Advanced settings).",
+    "editor_missing": "Can't find the editor {{detail}}. Pick another one in Settings > General.",
+    "editor_failed": "The editor couldn't open the folder.",
+    "invalid_url": "Address not allowed.",
+    "remove_failed": "Couldn't delete the task copy: {{detail}}",
+    "outside_root": "That folder isn't an Akari Dev copy.",
+    "not_implemented": "Not available yet.",
+    "unknown_channel": "Unknown action."
+  },
+  "project": {
+    "init": {
+      "title": "Initialize git",
+      "notRepo": "This folder isn't a git repo yet. To isolate each task, Akari Dev needs history:",
+      "noCommits": "The repo has no commits. An initial commit is needed:",
+      "files_one": "{{count}} file will be committed (git init + initial commit).",
+      "files_other": "{{count}} files will be committed (git init + initial commit).",
+      "gitignore": "A .gitignore with node_modules/ and .env will be created.",
+      "secretsTitle": "Some files look like secrets",
+      "bigTitle": "Some files are larger than 50 MB",
+      "confirm": "Initialize"
+    }
+  },
+  "issues": {
+    "title": "From a GitHub issue",
+    "loading": "Looking for open issues…",
+    "search": "Filter issues",
+    "errorTitle": "Couldn't read the issues",
+    "configure": "Set up GitHub",
+    "emptyTitle": "No open issues",
+    "emptyBody": "This repo has no open issues on GitHub."
+  },
+  "palette": {
+    "label": "Command palette",
+    "placeholder": "Search for an action, task or project…",
+    "empty": "No results",
+    "actions": "Actions",
+    "go": "Go to",
+    "tasks": "Tasks",
+    "projects": "Projects",
+    "newTask": "New task",
+    "toggleTheme": "Toggle light/dark theme",
+    "guide": "Guidance level: {{level}}"
+  },
+  "tools": {
+    "install": "Install it with:",
+    "others": "other installs: {{list}}",
+    "claude": {
+      "name": "Claude Code",
+      "what": "Quality and Economy modes"
+    },
+    "codex": {
+      "name": "Codex",
+      "what": "Second opinion mode"
+    },
+    "git": {
+      "name": "git",
+      "what": "isolated copies and review"
+    },
+    "gh": {
+      "name": "GitHub CLI",
+      "what": "pull requests and issues (optional)"
+    },
+    "editor": {
+      "name": "Editor",
+      "what": "open tasks in your editor"
+    }
+  },
+  "accounts": {
+    "checking": "Checking accounts…",
+    "recheck": "Check again",
+    "connect": "Connect",
+    "connected": "Connected",
+    "notInstalled": "Not installed",
+    "claude": {
+      "name": "Claude",
+      "what": "your subscription, for Quality mode"
+    },
+    "codex": {
+      "name": "Codex",
+      "what": "your ChatGPT account, for Second opinion"
+    },
+    "gh": {
+      "name": "GitHub",
+      "what": "pull requests and issues"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "what": "Economy mode and summaries. Billed per use to your account."
+    },
+    "loginTitle": {
+      "claude": "Log in to Claude Code",
+      "codex": "Log in to Codex",
+      "gh": "Log in to GitHub"
+    },
+    "loginHint": {
+      "claude": "Type /login and follow the steps. The app never sees or stores your session: it stays in Claude Code.",
+      "codex": "Choose \"Sign in with ChatGPT\" and follow the steps in the browser.",
+      "gh": "Follow gh's steps. gh stores the token, not the app."
+    },
+    "loginDone": "Done",
+    "openrouterKey": "OpenRouter key",
+    "keyConfigured": "Key configured",
+    "replaceKey": "Replace",
+    "removeKey": "Remove",
+    "keySaved": "Key saved in the system keyring",
+    "keySession": "Key active for this session only (no system keyring)",
+    "keyInvalid": "OpenRouter rejected that key. Check it and try again.",
+    "getKey": "Get a key at openrouter.ai",
+    "noKeyring": "No system keyring found (GNOME Keyring or KWallet). Without one the key can't be stored safely: it only lasts while the app is open."
+  },
+  "onboarding": {
+    "progress": "First-run steps",
+    "skip": "Skip",
+    "useExisting": "Go to my projects",
+    "agents": {
+      "title": "Your agents",
+      "body": "Akari Dev uses the official tools you already have installed."
+    },
+    "accounts": {
+      "title": "Connect your accounts",
+      "body": "Each agent uses your own account. Akari Dev never reads your credentials."
+    },
+    "economic": {
+      "title": "Economy mode (optional)",
+      "body": "With an OpenRouter key, routine tasks run on cheap models and reviews include a plain-language summary.",
+      "models": "Suggested models can be changed in Settings > Models."
+    },
+    "guide": {
+      "title": "How much guidance do you want?",
+      "body": "Choose how much the app explains.",
+      "note": "Change it anytime in Settings."
+    },
+    "folder": {
+      "title": "Pick a folder",
+      "body": "Choose the project you'll work on. If it isn't a git repo, the app offers to initialize it."
+    }
+  },
+  "settings": {
+    "tabs": {
+      "general": "General",
+      "accounts": "Accounts",
+      "models": "Models",
+      "budget": "Budget and usage",
+      "advanced": "Advanced settings"
+    },
+    "guide": "Guidance level",
+    "guideHint": "Changes how much is explained, never the confirmations.",
+    "language": "Language",
+    "system": "System",
+    "theme": "Theme",
+    "themeAuto": "Automatic",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "notifications": "Notifications",
+    "notificationsHint": "When a task needs approval, is ready, fails or runs out of quota.",
+    "sound": "Sound",
+    "editor": "Editor",
+    "editorCustom": "Other command",
+    "editorFound": "Found in your PATH.",
+    "editorMissing": "Can't find \"{{editor}}\" in your PATH.",
+    "recovered": "Your settings were damaged: I set them aside and went back to defaults.",
+    "about": "No telemetry. Your data stays on this machine."
+  },
+  "models": {
+    "intro": "OpenRouter models for each Claude Code tier in Economy mode. An empty field uses Claude Code's default.",
+    "sonnet": "Main model",
+    "sonnetHint": "Sonnet slot: does most of the work.",
+    "opus": "Model for hard things",
+    "opusHint": "Opus slot.",
+    "haiku": "Fast model",
+    "haikuHint": "Haiku slot: background tasks.",
+    "subagent": "Subagents",
+    "subagentHint": "Optional.",
+    "empty": "empty",
+    "summary": "Summary model",
+    "summaryHint": "Summarizes the diff in the review. A cheap one is best.",
+    "browse": "Browse models on openrouter.ai"
+  },
+  "budget": {
+    "limit": "Monthly cap",
+    "limitHint": "Warning at 80% and confirmation before going over.",
+    "usage": "This month's usage",
+    "month": "Spend this month",
+    "spent": "US$ {{spent}} of US$ {{budget}}",
+    "remaining": "credits left on OpenRouter: US$ {{value}}",
+    "noKey": "Without an OpenRouter key there's no API spend.",
+    "apiError": "Couldn't reach OpenRouter; showing the spend recorded by the app.",
+    "mode": "Mode",
+    "tasks": "Tasks",
+    "time": "Time working",
+    "cost": "Spend",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "subscription": "subscription",
+    "subscriptionNote": "The app can't read your subscriptions' quota: it only shows \"Out of quota\" when the agent reports it."
+  },
+  "advanced": {
+    "shellWarning": "Couldn't read your shell environment: something may be missing from PATH.",
+    "retryShell": "Retry",
+    "merge": "Merge style",
+    "mergeHint": "How a task is merged into your branch.",
+    "mergeNoFf": "Merge (git merge --no-ff)",
+    "mergeSquash": "Squash (single commit)",
+    "inactivity": "Inactivity warning (min)",
+    "inactivityHint": "Warns when an agent shows no activity. It never stops it on its own.",
+    "shellTimeout": "Login shell timeout (s)",
+    "envAllow": "Extra allowed variables",
+    "envAllowHint": "Names passed to the agents' environment, space separated. Never values.",
+    "envAllowInvalid": "Only UPPERCASE names with letters, digits and _.",
+    "profiles": "Profiles",
+    "profilesHint": "Command and config directory of each mode.",
+    "apiMode": "Claude · API mode",
+    "apiModeHint": "Claude Code with your Anthropic API key, billed per use.",
+    "apiKey": "Anthropic API key",
+    "stray": "Copies without a task",
+    "strayHint": "Task folders that are no longer in the database.",
+    "clean": "Clean up",
+    "data": "App data",
+    "openData": "Open data folder",
+    "wipe": "Delete all data",
+    "wipeTitle": "Delete all data?",
+    "wipeBody": "Tasks, history, settings and stored keys are deleted. Your repos aren't touched. This can't be undone.",
+    "wipeType": "Type BORRAR to confirm",
+    "wipeConfirm": "Delete everything"
+  },
+  "recipes": {
+    "builtin": {
+      "plan-build-review": "Plan → Build → Review",
+      "fix-bug": "Fix a bug"
+    }
+  },
+  "notify": {
+    "needs_approval": {
+      "title": "A task needs your approval"
+    },
+    "ready": {
+      "title": "A task is ready to review"
+    },
+    "failed": {
+      "title": "A task failed"
+    },
+    "no_quota": {
+      "title": "A task ran out of quota"
+    }
+  },
+  "quit": {
+    "message_one": "{{count}} task is working. If you close, it stops.",
+    "message_other": "{{count}} tasks are working. If you close, they stop.",
+    "message": "{{count}} task(s) working. If you close, they stop.",
+    "detail": "When you reopen, they show as Interrupted and you can resume them.",
+    "cancel": "Cancel",
+    "confirm": "Close anyway"
+  }
+}

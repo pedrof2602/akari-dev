@@ -1,0 +1,28 @@
+appId: dev.akari.akari-dev
+productName: Akari Dev
+executableName: akari-dev
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/node-pty/**
+  - node_modules/better-sqlite3/**
+extraResources:
+  - from: resources/hook
+    to: hook
+linux:
+  target: [AppImage]
+  category: Development
+  icon: resources/icon.png
+  artifactName: akari-dev-${version}-${arch}.AppImage
+  executableName: akari-dev
+  desktop:
+    entry:
+      Name: Akari Dev
+      StartupWMClass: akari-dev
+      Categories: Development;
+npmRebuild: true
+publish: null

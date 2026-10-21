@@ -10,3 +10,6 @@ release/
 .DS_Store
 .env
 .env.*
+
+test-results/
+playwright-report/

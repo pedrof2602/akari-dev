@@ -1,0 +1,395 @@
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
+import type { z } from 'zod'
+import type { EventChannel, InvokeChannel, invokeSchemas } from '../shared/ipc'
+import type { Settings } from '../shared/settings'
+import { ATTENTION_STATUSES, FINAL_STATUSES, type Task } from '../shared/types'
+import { describeEnv } from './childEnv'
+import { Store } from './db'
+import { run } from './exec'
+import { previewInit, initRepo, isRepo, git, setGitBaseEnv } from './git'
+import { createGh, goalFromIssue } from './github'
+import { HookServer } from './hooks'
+import { resolveLang, t } from './i18n'
+import { createLauncher } from './launcher'
+import { Logger } from './logger'
+import type { AppPaths } from './paths'
+import { recommendMode } from './recommend'
+import { modelSummary } from './review'
+import { SecretStore } from './secrets'
+import { SettingsFile } from './settings'
+import { readLoginShellEnv, type ShellEnvResult } from './shellEnv'
+import { TaskError, TaskManager } from './tasks'
+import { Terminals } from './terminals'
+import { availableEditors, checkTools, whichAll } from './tools'
+
+export type Handlers = { [C in InvokeChannel]: (input: z.infer<(typeof invokeSchemas)[C]>) => Promise<unknown> | unknown }
+
+export interface AppContext {
+  paths: AppPaths
+  settings: SettingsFile
+  secrets: SecretStore
+  log: Logger
+  store: Store
+  tasks: TaskManager
+  hooks: HookServer
+  terminals: Terminals
+  handlers: Handlers
+  send(channel: EventChannel, payload: unknown): void
+  setWindow(w: BrowserWindow | null): void
+  lang(): 'es' | 'en'
+  shutdown(): Promise<void>
+}
+
+export function createApp(paths: AppPaths, hookScript: string): AppContext {
+  let win: BrowserWindow | null = null
+  const send = (channel: EventChannel, payload: unknown) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+  const settings = new SettingsFile(paths.settings)
+  const secrets = new SecretStore(paths.secrets, {
+    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    backend: () => (process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'os'),
+    encrypt: (s) => safeStorage.encryptString(s),
+    decrypt: (b) => safeStorage.decryptString(b)
+  })
+  const log = new Logger(paths.logs, () => secrets.values())
+  const store = new Store(paths.db)
+  const lang = () => resolveLang(settings.get().language, app.getLocale())
+  const theme = (): 'light' | 'dark' => {
+    const s = settings.get().theme
+    if (s !== 'system') return s
+    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  }
+
+  // Entorno del login shell en segundo plano; el primer lanzamiento lo espera (FR-001).
+  let shellEnv: ShellEnvResult | null = null
+  let shellEnvPromise = loadShellEnv()
+  function loadShellEnv(): Promise<ShellEnvResult> {
+    return readLoginShellEnv(process.env, settings.get().shellTimeoutSec * 1000).then((r) => {
+      shellEnv = r
+      setGitBaseEnv(r.env)
+      if (!r.ok) log.warn('No pude leer el entorno del login shell', r.error)
+      send('app:envReady', { ok: r.ok })
+      return r
+    })
+  }
+  const baseEnv = async () => ({ ...(await shellEnvPromise).env })
+
+  const hooks = new HookServer(
+    join(paths.runtime, 'hooks.sock'),
+    (taskId, msg) => tasks.session(taskId)?.onHook?.(msg.event, msg.payload),
+    (e) => log.error('socket de hooks', e)
+  )
+  void hooks.start().catch((e) => log.error('No pude abrir el socket de hooks', e))
+
+  const launcher = createLauncher({ paths, baseEnv, settings: () => settings.get(), secrets, hooks, hookScript, theme })
+  const ghEnv = () => ({ ...(shellEnv?.env ?? (process.env as Record<string, string>)) })
+  const gh = createGh(ghEnv)
+
+  let visibleTask: string | null = null
+  let windowFocused = false
+  const attentionCount = () => store.listTasks().filter((x) => ATTENTION_STATUSES.includes(x.status)).length
+  const updateBadge = () => {
+    const n = attentionCount()
+    try {
+      app.setBadgeCount(n)
+    } catch {
+      /* el escritorio no soporta contador */
+    }
+    if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
+  }
+
+  const tasks: TaskManager = new TaskManager({
+    store,
+    worktreeRoot: paths.worktrees,
+    overridesDir: join(paths.data, 'projects'),
+    launcher,
+    gh,
+    settings: () => settings.get(),
+    summarizer: {
+      async summarize(task, diff) {
+        const key = secrets.get('openrouter')
+        if (!key) return null
+        return modelSummary(task.goal, diff, key, settings.get().summaryModel, lang())
+      }
+    },
+    events: {
+      task: (x) => {
+        send('task:changed', x)
+        updateBadge()
+      },
+      entry: (taskId, entry) => send('task:entry', { taskId, entry }),
+      data: (id, data) => send('term:data', { id, data }),
+      changes: (taskId, files) => send('task:changes', { taskId, files }),
+      stale: (taskId, stale) => send('task:stale', { taskId, stale }),
+      attention: (x) => notify(x)
+    }
+  })
+  tasks.startInactivityWatch()
+
+  // Avisos (estado-del-agente.md FR-011, plataforma-linux.md FR-040..042).
+  function notify(x: Task): void {
+    const s = settings.get()
+    if (windowFocused && visibleTask === x.id) return
+    const key = x.status === 'prep_failed' ? 'failed' : x.status
+    if (s.sound) send('app:sound', { status: x.status })
+    if (!s.notifications || !Notification.isSupported()) return
+    const n = new Notification({ title: t(lang(), `notify.${key}.title`), body: x.title, silent: true })
+    n.on('click', () => {
+      if (win) {
+        if (win.isMinimized()) win.restore()
+        win.show()
+        win.focus()
+      }
+      send('nav:openTask', x.id)
+    })
+    n.show()
+  }
+
+  const terminals = new Terminals(
+    (id, data) => send('term:data', { id, data }),
+    (id, code) => send('term:exit', { id, code })
+  )
+
+  const mustTask = (id: string) => tasks.mustTask(id)
+  const projectOf = (task: Task) => {
+    const p = store.getProject(task.projectId)
+    if (!p) throw new TaskError('project_not_found')
+    return p
+  }
+
+  async function openEditor(path: string): Promise<void> {
+    const env = await baseEnv()
+    const editor = settings.get().editor
+    const bin = whichAll(editor, env.PATH)[0]
+    if (!bin) throw new TaskError('editor_missing', editor)
+    const r = await run(bin, [path], { env, timeoutMs: 15_000 })
+    if (r.code !== 0 && r.code !== 124) throw new TaskError('editor_failed', r.stderr.slice(0, 500))
+  }
+
+  const handlers: Handlers = {
+    'app:bootstrap': async () => ({
+      settings: settings.get(),
+      settingsRecovered: settings.recoveredFromCorrupt,
+      projects: store.listProjects(),
+      tasks: store.listTasks(),
+      secrets: { openrouter: secrets.has('openrouter'), anthropic: secrets.has('anthropic'), canPersist: secrets.canPersist() },
+      version: app.getVersion(),
+      dataDir: paths.data,
+      ...(await reconcileOnce())
+    }),
+    'app:openExternal': ({ url }) => {
+      if (!/^https:\/\//.test(url)) throw new TaskError('invalid_url')
+      return shell.openExternal(url)
+    },
+    'app:openDataDir': () => shell.openPath(paths.data),
+    'app:wipeData': async () => {
+      await shutdown()
+      for (const d of [paths.data, paths.config, paths.cache]) rmSync(d, { recursive: true, force: true })
+      app.relaunch()
+      app.exit(0)
+    },
+    'app:copyText': ({ text }) => clipboard.writeText(text),
+    'app:visibleTask': ({ taskId, focused }) => {
+      visibleTask = taskId
+      windowFocused = focused
+    },
+    'app:retryShellEnv': async () => {
+      shellEnvPromise = loadShellEnv()
+      const r = await shellEnvPromise
+      return { ok: r.ok, error: r.error }
+    },
+    'settings:update': (patch) => {
+      try {
+        return settings.update(patch as Partial<Settings>)
+      } catch {
+        throw new TaskError('invalid_input')
+      }
+    },
+    'secrets:set': async ({ name, value }) => {
+      const where = secrets.set(name, value.trim())
+      if (name === 'openrouter' && process.env.AKARI_E2E !== '1') {
+        // Validación de la key contra OpenRouter (tráfico permitido: consulta de gasto/estado).
+        const ok = await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: `Bearer ${value.trim()}` }, signal: AbortSignal.timeout(15_000) })
+          .then((r) => r.ok)
+          .catch(() => null)
+        return { where, valid: ok }
+      }
+      return { where, valid: null }
+    },
+    'secrets:delete': ({ name }) => secrets.delete(name),
+    'secrets:status': () => ({ openrouter: secrets.has('openrouter'), anthropic: secrets.has('anthropic'), canPersist: secrets.canPersist() }),
+    'tools:check': async () => {
+      await shellEnvPromise
+      return checkTools(
+        { quality: await launcher.envFor('quality'), second: await launcher.envFor('second'), base: await baseEnv() },
+        settings.get().editor
+      )
+    },
+    'tools:editors': async () => availableEditors((await baseEnv()).PATH),
+    'project:pick': async () => {
+      if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_PICK) return process.env.AKARI_E2E_PICK
+      const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    },
+    'project:inspect': async ({ path }) => {
+      if (!existsSync(path)) throw new TaskError('folder_missing', path)
+      const info = await tasks.inspectFolder(path)
+      return { ...info, preview: info.commits ? null : await previewInit(path) }
+    },
+    'project:init': async ({ path }) => {
+      await initRepo(path)
+      return tasks.addProject(path)
+    },
+    'project:add': ({ path }) => tasks.addProject(path),
+    'project:remove': async ({ projectId }) => {
+      for (const x of store.listTasks(projectId)) if (!FINAL_STATUSES.includes(x.status)) await tasks.stop(x.id)
+      store.removeProject(projectId)
+    },
+    'project:relocate': async ({ projectId }) => {
+      const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
+      const path = r.filePaths[0]
+      if (r.canceled || !path) return null
+      if (!(await isRepo(path))) throw new TaskError('not_repo')
+      store.updateProjectPath(projectId, path)
+      await tasks.reconcile()
+      return store.getProject(projectId)
+    },
+    'project:branches': async ({ projectId }) => {
+      const p = store.getProject(projectId)
+      if (!p) throw new TaskError('project_not_found')
+      const r = await git(p.path, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes'])
+      return r.stdout.split('\n').filter((b) => b && !b.endsWith('/HEAD') && !b.startsWith('tarea/'))
+    },
+    'project:commands': ({ projectId }) => tasks.projectCommands(projectId),
+    'task:create': async (input) => {
+      let issue: { number: number; url: string; title: string } | null = null
+      let goal = input.goal
+      if (input.issueNumber) {
+        const p = store.getProject(input.projectId)
+        if (!p) throw new TaskError('project_not_found')
+        const full = await gh.issueBody(p.path, input.issueNumber)
+        issue = { number: input.issueNumber, url: full.url, title: full.title }
+        goal = goalFromIssue({ number: input.issueNumber, ...full })
+      }
+      if (input.mode === 'economic' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, mode: input.mode, baseRef: input.baseRef, issue })
+    },
+    'task:list': () => store.listTasks(),
+    'task:messages': ({ taskId }) => store.listMessages(taskId),
+    'task:send': ({ taskId, text }) => tasks.sendMessage(taskId, text),
+    'task:respond': ({ taskId, requestId, decision }) => tasks.respond(taskId, requestId, decision),
+    'task:stop': ({ taskId }) => tasks.stop(taskId),
+    'task:resume': ({ taskId }) => tasks.resume(taskId),
+    'task:restartWithSummary': ({ taskId }) => tasks.restartWithSummary(taskId),
+    'task:reset': ({ taskId }) => tasks.resetStatus(taskId),
+    'task:switchMode': ({ taskId, mode }) => {
+      if (mode === 'economic' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.switchMode(taskId, mode)
+    },
+    'task:review': ({ taskId, ignoreWs }) => tasks.review(taskId, ignoreWs),
+    'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => tasks.acceptMerge(taskId, { confirmBranch, noVerify }),
+    'task:acceptPr': ({ taskId, noVerify }) => tasks.acceptPr(taskId, { noVerify }),
+    'task:discardInfo': ({ taskId }) => tasks.discardInfo(taskId),
+    'task:discard': ({ taskId }) => tasks.discard(taskId),
+    'task:resolveConflicts': ({ taskId }) => tasks.resolveConflictsWithAgent(taskId),
+    'task:manualMerge': async ({ taskId }) => openEditor(await tasks.startManualMerge(taskId)),
+    'task:approveSetup': ({ taskId }) => tasks.approveSetup(taskId),
+    'task:retrySetup': ({ taskId }) => tasks.retrySetup(taskId),
+    'task:startAnyway': ({ taskId }) => tasks.startAnyway(taskId),
+    'task:changes': ({ taskId }) => tasks.refreshChanges(taskId),
+    'task:transcript': ({ taskId }) => store.getTranscript(taskId),
+    'task:openEditor': ({ taskId }) => {
+      const x = mustTask(taskId)
+      return openEditor(FINAL_STATUSES.includes(x.status) ? projectOf(x).path : x.worktreePath)
+    },
+    'task:openFolder': ({ taskId }) => {
+      const x = mustTask(taskId)
+      return shell.openPath(existsSync(x.worktreePath) ? x.worktreePath : projectOf(x).path)
+    },
+    'task:killOrphans': ({ taskId, pids }) => tasks.killPids(pids, mustTask(taskId).worktreePath),
+    'task:recreate': ({ taskId }) => tasks.recreateWorktree(taskId),
+    'task:diagnostics': async ({ taskId }) => {
+      const x = mustTask(taskId)
+      const env = await launcher.envFor(x.mode)
+      return log.redact(
+        [
+          `Akari Dev ${app.getVersion()} · ${process.platform} ${process.arch}`,
+          `tarea ${x.id} · modo ${x.mode} · estado ${x.status} · agente ${x.agentVersion ?? '?'}`,
+          `rama ${x.branch} · worktree ${x.worktreePath}`,
+          `error ${JSON.stringify(x.error)}`,
+          '--- entorno del agente (valores secretos ocultos)',
+          describeEnv(env, secrets.values())
+        ].join('\n')
+      )
+    },
+    'worktree:removeStray': ({ path }) => tasks.removeStrayWorktree(path),
+    'term:attach': ({ id }) => tasks.session(id)?.buffer() ?? terminals.buffer(id) ?? null,
+    'term:input': ({ id, data }) => {
+      if (!terminals.write(id, data)) tasks.session(id)?.write(data)
+    },
+    'term:resize': ({ id, cols, rows }) => {
+      if (!terminals.resize(id, cols, rows)) tasks.session(id)?.resize(cols, rows)
+    },
+    'login:open': async ({ tool }) => {
+      const id = `login:${tool}`
+      const env = tool === 'claude' ? await launcher.envFor('quality') : tool === 'codex' ? await launcher.envFor('second') : await launcher.envFor('quality')
+      const bin = whichAll(tool, env.PATH)[0]
+      if (!bin) throw new TaskError('binary_missing', tool)
+      const args = tool === 'claude' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
+      const cwd = join(paths.data, 'login')
+      mkdirSync(cwd, { recursive: true })
+      terminals.open(id, bin, args, cwd, env)
+      return id
+    },
+    'login:close': ({ tool }) => terminals.close(`login:${tool}`),
+    recommend: ({ goal }) => recommendMode(goal, secrets.has('openrouter')),
+    'gh:issues': async ({ projectId }) => {
+      const p = store.getProject(projectId)
+      if (!p) throw new TaskError('project_not_found')
+      return gh.issues(p.path)
+    },
+    'usage:get': () => ({ notImplemented: true }),
+    'skills:catalog': () => [],
+    'skills:installed': () => [],
+    'skills:preview': () => {
+      throw new TaskError('not_implemented')
+    },
+    'skills:install': () => {
+      throw new TaskError('not_implemented')
+    },
+    'skills:uninstall': () => undefined,
+    'skills:toggle': () => undefined,
+    'recipes:list': () => [],
+    'recipes:save': () => undefined,
+    'recipes:delete': () => undefined,
+    'recipes:start': () => {
+      throw new TaskError('not_implemented')
+    },
+    'recipes:continue': () => undefined,
+    'recipes:status': () => null
+  }
+
+  let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null
+  function reconcileOnce() {
+    reconciled ??= tasks.reconcile().then((r) => ({ ...r, shellEnvOk: shellEnv ? shellEnv.ok : null }))
+    return reconciled
+  }
+
+  async function shutdown(): Promise<void> {
+    await tasks.shutdown()
+    await terminals.closeAll()
+    await hooks.stop().catch(() => undefined)
+    store.close()
+  }
+
+  return {
+    paths, settings, secrets, log, store, tasks, hooks, terminals, handlers, send, lang, shutdown,
+    setWindow(w) {
+      win = w
+      updateBadge()
+    }
+  }
+}

@@ -1,0 +1,316 @@
+import { copyFileSync, existsSync } from 'node:fs'
+import Database from 'better-sqlite3'
+import type { ChatEntry, ModeId, Project, Recipe, Task, TaskStatus } from '../shared/types'
+
+// Spec: datos-locales.md. Solo el proceso principal escribe (FR-002).
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE projects (
+     id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, default_branch TEXT,
+     setup_hash TEXT, created_at INTEGER NOT NULL);
+   CREATE TABLE tasks (
+     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     title TEXT NOT NULL, goal TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, prev_status TEXT,
+     branch TEXT NOT NULL, worktree_path TEXT NOT NULL, base_ref TEXT NOT NULL, base_commit TEXT NOT NULL,
+     session_id TEXT NOT NULL, agent_session_id TEXT, agent_version TEXT,
+     recipe_id TEXT, recipe_step INTEGER, recipe_run_id TEXT,
+     issue_number INTEGER, issue_url TEXT, summary TEXT, pr_url TEXT, merge_commit TEXT,
+     error_json TEXT, pending_json TEXT, approximate INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+   CREATE INDEX tasks_project ON tasks(project_id, updated_at);
+   CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+     entry_id TEXT NOT NULL, entry_json TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE(task_id, entry_id));
+   CREATE TABLE transcripts (task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, text TEXT NOT NULL);
+   CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+     status TEXT NOT NULL, mode TEXT NOT NULL, ts INTEGER NOT NULL);
+   CREATE TABLE spend (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, mode TEXT NOT NULL, cost_usd REAL NOT NULL,
+     day TEXT NOT NULL, tokens INTEGER);
+   CREATE TABLE recipes (id TEXT PRIMARY KEY, name TEXT NOT NULL, builtin INTEGER NOT NULL, graph_json TEXT NOT NULL);
+   CREATE TABLE recipe_runs (id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, project_id TEXT NOT NULL, goal TEXT NOT NULL,
+     step INTEGER NOT NULL, status TEXT NOT NULL, results_json TEXT NOT NULL, created_at INTEGER NOT NULL);
+   CREATE TABLE skills (name TEXT PRIMARY KEY, origin TEXT NOT NULL, revision TEXT, target TEXT NOT NULL,
+     enabled INTEGER NOT NULL DEFAULT 1, content_hash TEXT NOT NULL, installed_at INTEGER NOT NULL);`
+]
+
+export class FutureDatabaseError extends Error {}
+
+const TRANSCRIPT_MAX = 1024 * 1024
+
+type Row = Record<string, unknown>
+
+function toTask(r: Row): Task {
+  return {
+    id: r.id as string,
+    projectId: r.project_id as string,
+    title: r.title as string,
+    goal: r.goal as string,
+    mode: r.mode as ModeId,
+    status: r.status as TaskStatus,
+    branch: r.branch as string,
+    worktreePath: r.worktree_path as string,
+    baseRef: r.base_ref as string,
+    baseCommit: r.base_commit as string,
+    sessionId: r.session_id as string,
+    agentSessionId: (r.agent_session_id as string) ?? null,
+    agentVersion: (r.agent_version as string) ?? null,
+    recipeId: (r.recipe_id as string) ?? null,
+    recipeStep: (r.recipe_step as number) ?? null,
+    issueNumber: (r.issue_number as number) ?? null,
+    issueUrl: (r.issue_url as string) ?? null,
+    summary: (r.summary as string) ?? null,
+    prUrl: (r.pr_url as string) ?? null,
+    mergeCommit: (r.merge_commit as string) ?? null,
+    error: r.error_json ? JSON.parse(r.error_json as string) : null,
+    pendingApproval: r.pending_json ? JSON.parse(r.pending_json as string) : null,
+    approximate: !!r.approximate,
+    costUsd: (r.cost_usd as number) ?? 0,
+    createdAt: r.created_at as number,
+    updatedAt: r.updated_at as number
+  }
+}
+
+const TASK_COLS: Record<keyof Task, string> = {
+  id: 'id', projectId: 'project_id', title: 'title', goal: 'goal', mode: 'mode', status: 'status', branch: 'branch',
+  worktreePath: 'worktree_path', baseRef: 'base_ref', baseCommit: 'base_commit', sessionId: 'session_id',
+  agentSessionId: 'agent_session_id', agentVersion: 'agent_version', recipeId: 'recipe_id', recipeStep: 'recipe_step',
+  issueNumber: 'issue_number', issueUrl: 'issue_url', summary: 'summary', prUrl: 'pr_url', mergeCommit: 'merge_commit',
+  error: 'error_json', pendingApproval: 'pending_json', approximate: 'approximate', costUsd: 'cost_usd',
+  createdAt: 'created_at', updatedAt: 'updated_at'
+}
+
+function toColumn(key: keyof Task, value: unknown): unknown {
+  if (key === 'error' || key === 'pendingApproval') return value == null ? null : JSON.stringify(value)
+  if (key === 'approximate') return value ? 1 : 0
+  return value ?? null
+}
+
+export class Store {
+  readonly db: Database.Database
+
+  constructor(file: string) {
+    this.db = new Database(file)
+    this.db.pragma('journal_mode = WAL')
+    this.db.pragma('foreign_keys = ON')
+    this.migrate(file)
+  }
+
+  private migrate(file: string): void {
+    const version = this.db.pragma('user_version', { simple: true }) as number
+    if (version > MIGRATIONS.length) throw new FutureDatabaseError(String(version))
+    if (version === MIGRATIONS.length) return
+    if (version > 0 && existsSync(file)) {
+      this.db.pragma('wal_checkpoint(TRUNCATE)')
+      copyFileSync(file, `${file}.v${version}.bak`)
+    }
+    for (let v = version; v < MIGRATIONS.length; v++) {
+      this.db.transaction(() => {
+        this.db.exec(MIGRATIONS[v]!)
+        this.db.pragma(`user_version = ${v + 1}`)
+      })()
+    }
+  }
+
+  close(): void {
+    this.db.close()
+  }
+
+  // Proyectos
+  listProjects(): Project[] {
+    return (this.db.prepare('SELECT * FROM projects ORDER BY created_at').all() as Row[]).map((r) => ({
+      id: r.id as string,
+      path: r.path as string,
+      name: r.name as string,
+      defaultBranch: (r.default_branch as string) ?? null,
+      createdAt: r.created_at as number
+    }))
+  }
+  getProject(id: string): Project | undefined {
+    return this.listProjects().find((p) => p.id === id)
+  }
+  insertProject(p: Project): void {
+    this.db
+      .prepare('INSERT INTO projects (id, path, name, default_branch, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(p.id, p.path, p.name, p.defaultBranch, p.createdAt)
+  }
+  removeProject(id: string): void {
+    this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+  }
+  updateProjectPath(id: string, path: string): void {
+    this.db.prepare('UPDATE projects SET path = ? WHERE id = ?').run(path, id)
+  }
+  getSetupHash(id: string): string | null {
+    const r = this.db.prepare('SELECT setup_hash FROM projects WHERE id = ?').get(id) as Row | undefined
+    return (r?.setup_hash as string) ?? null
+  }
+  setSetupHash(id: string, hash: string): void {
+    this.db.prepare('UPDATE projects SET setup_hash = ? WHERE id = ?').run(hash, id)
+  }
+
+  // Tareas
+  insertTask(t: Task): void {
+    const keys = Object.keys(TASK_COLS) as (keyof Task)[]
+    this.db
+      .prepare(`INSERT INTO tasks (${keys.map((k) => TASK_COLS[k]).join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+      .run(...keys.map((k) => toColumn(k, t[k])))
+  }
+  getTask(id: string): Task | undefined {
+    const r = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined
+    return r ? toTask(r) : undefined
+  }
+  listTasks(projectId?: string): Task[] {
+    const rows = projectId
+      ? this.db.prepare('SELECT * FROM tasks WHERE project_id = ? ORDER BY updated_at DESC').all(projectId)
+      : this.db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC').all()
+    return (rows as Row[]).map(toTask)
+  }
+  updateTask(id: string, patch: Partial<Task>): Task {
+    const keys = (Object.keys(patch) as (keyof Task)[]).filter((k) => k !== 'id')
+    const now = Date.now()
+    if (keys.length) {
+      this.db
+        .prepare(`UPDATE tasks SET ${keys.map((k) => `${TASK_COLS[k]} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
+        .run(...keys.map((k) => toColumn(k, patch[k])), now, id)
+    }
+    if (patch.status) {
+      const t = this.getTask(id)
+      if (t) this.db.prepare('INSERT INTO events (task_id, status, mode, ts) VALUES (?, ?, ?, ?)').run(id, patch.status, t.mode, now)
+    }
+    return this.getTask(id)!
+  }
+  setPrevStatus(id: string, status: TaskStatus | null): void {
+    this.db.prepare('UPDATE tasks SET prev_status = ? WHERE id = ?').run(status, id)
+  }
+  getPrevStatus(id: string): TaskStatus | null {
+    const r = this.db.prepare('SELECT prev_status FROM tasks WHERE id = ?').get(id) as Row | undefined
+    return (r?.prev_status as TaskStatus) ?? null
+  }
+  setRecipeRun(taskId: string, runId: string | null): void {
+    this.db.prepare('UPDATE tasks SET recipe_run_id = ? WHERE id = ?').run(runId, taskId)
+  }
+  getRecipeRun(taskId: string): string | null {
+    const r = this.db.prepare('SELECT recipe_run_id FROM tasks WHERE id = ?').get(taskId) as Row | undefined
+    return (r?.recipe_run_id as string) ?? null
+  }
+
+  // Conversación
+  upsertMessage(taskId: string, e: ChatEntry): void {
+    this.db
+      .prepare(
+        'INSERT INTO messages (task_id, entry_id, entry_json, ts) VALUES (?, ?, ?, ?) ON CONFLICT(task_id, entry_id) DO UPDATE SET entry_json = excluded.entry_json'
+      )
+      .run(taskId, e.id, JSON.stringify(e), e.ts)
+  }
+  listMessages(taskId: string): ChatEntry[] {
+    return (this.db.prepare('SELECT entry_json FROM messages WHERE task_id = ? ORDER BY id').all(taskId) as Row[]).map((r) =>
+      JSON.parse(r.entry_json as string)
+    )
+  }
+  appendTranscript(taskId: string, text: string): void {
+    const cur = (this.db.prepare('SELECT text FROM transcripts WHERE task_id = ?').get(taskId) as Row | undefined)?.text as string | undefined
+    const next = ((cur ?? '') + text).slice(-TRANSCRIPT_MAX)
+    this.db.prepare('INSERT INTO transcripts (task_id, text) VALUES (?, ?) ON CONFLICT(task_id) DO UPDATE SET text = excluded.text').run(taskId, next)
+  }
+  getTranscript(taskId: string): string {
+    return ((this.db.prepare('SELECT text FROM transcripts WHERE task_id = ?').get(taskId) as Row | undefined)?.text as string) ?? ''
+  }
+
+  // Gasto y uso
+  addSpend(taskId: string | null, mode: ModeId, costUsd: number, tokens: number | null): void {
+    const day = new Date().toISOString().slice(0, 10)
+    this.db.prepare('INSERT INTO spend (task_id, mode, cost_usd, day, tokens) VALUES (?, ?, ?, ?, ?)').run(taskId, mode, costUsd, day, tokens)
+  }
+  monthSpend(month: string): number {
+    const r = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ?").get(month) as Row
+    return r.s as number
+  }
+  usageByMode(month: string): { mode: ModeId; tasks: number; minutes: number; costUsd: number }[] {
+    const tasks = this.db
+      .prepare("SELECT mode, COUNT(*) AS n FROM tasks WHERE strftime('%Y-%m', created_at / 1000, 'unixepoch') = ? GROUP BY mode")
+      .all(month) as Row[]
+    const cost = this.db.prepare('SELECT mode, SUM(cost_usd) AS c FROM spend WHERE substr(day, 1, 7) = ? GROUP BY mode').all(month) as Row[]
+    // Minutos "trabajando": suma de intervalos entre un evento working y el siguiente evento de la misma tarea.
+    const ev = this.db
+      .prepare("SELECT task_id, status, mode, ts FROM events WHERE strftime('%Y-%m', ts / 1000, 'unixepoch') = ? ORDER BY task_id, ts")
+      .all(month) as Row[]
+    const minutes = new Map<string, number>()
+    for (let i = 0; i < ev.length - 1; i++) {
+      const a = ev[i]!
+      const b = ev[i + 1]!
+      if (a.status === 'working' && a.task_id === b.task_id) {
+        const m = a.mode as string
+        minutes.set(m, (minutes.get(m) ?? 0) + ((b.ts as number) - (a.ts as number)) / 60000)
+      }
+    }
+    const modes: ModeId[] = ['quality', 'economic', 'second', 'api']
+    return modes.map((mode) => ({
+      mode,
+      tasks: (tasks.find((t) => t.mode === mode)?.n as number) ?? 0,
+      minutes: Math.round(minutes.get(mode) ?? 0),
+      costUsd: (cost.find((c) => c.mode === mode)?.c as number) ?? 0
+    }))
+  }
+
+  // Recetas
+  listRecipes(): Recipe[] {
+    return (this.db.prepare('SELECT * FROM recipes ORDER BY builtin DESC, name').all() as Row[]).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      builtin: !!r.builtin,
+      ...(JSON.parse(r.graph_json as string) as Pick<Recipe, 'nodes' | 'edges'>)
+    }))
+  }
+  saveRecipe(r: Recipe): void {
+    this.db
+      .prepare('INSERT INTO recipes (id, name, builtin, graph_json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, graph_json = excluded.graph_json')
+      .run(r.id, r.name, r.builtin ? 1 : 0, JSON.stringify({ nodes: r.nodes, edges: r.edges }))
+  }
+  deleteRecipe(id: string): void {
+    this.db.prepare('DELETE FROM recipes WHERE id = ? AND builtin = 0').run(id)
+  }
+
+  // Ejecuciones de recetas
+  insertRecipeRun(run: { id: string; recipeId: string; projectId: string; goal: string }): void {
+    this.db
+      .prepare("INSERT INTO recipe_runs (id, recipe_id, project_id, goal, step, status, results_json, created_at) VALUES (?, ?, ?, ?, 0, 'running', '[]', ?)")
+      .run(run.id, run.recipeId, run.projectId, run.goal, Date.now())
+  }
+  getRecipeRunRow(id: string): { id: string; recipeId: string; projectId: string; goal: string; step: number; status: string; results: string[] } | undefined {
+    const r = this.db.prepare('SELECT * FROM recipe_runs WHERE id = ?').get(id) as Row | undefined
+    if (!r) return undefined
+    return {
+      id: r.id as string,
+      recipeId: r.recipe_id as string,
+      projectId: r.project_id as string,
+      goal: r.goal as string,
+      step: r.step as number,
+      status: r.status as string,
+      results: JSON.parse(r.results_json as string)
+    }
+  }
+  updateRecipeRun(id: string, step: number, status: string, results: string[]): void {
+    this.db.prepare('UPDATE recipe_runs SET step = ?, status = ?, results_json = ? WHERE id = ?').run(step, status, JSON.stringify(results), id)
+  }
+
+  // Habilidades
+  listSkills(): { name: string; origin: string; enabled: boolean; contentHash: string }[] {
+    return (this.db.prepare('SELECT * FROM skills ORDER BY name').all() as Row[]).map((r) => ({
+      name: r.name as string,
+      origin: r.origin as string,
+      enabled: !!r.enabled,
+      contentHash: r.content_hash as string
+    }))
+  }
+  upsertSkill(s: { name: string; origin: string; revision: string | null; target: string; contentHash: string }): void {
+    this.db
+      .prepare(
+        'INSERT INTO skills (name, origin, revision, target, enabled, content_hash, installed_at) VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT(name) DO UPDATE SET origin = excluded.origin, revision = excluded.revision, content_hash = excluded.content_hash, enabled = 1'
+      )
+      .run(s.name, s.origin, s.revision, s.target, s.contentHash, Date.now())
+  }
+  setSkillEnabled(name: string, enabled: boolean): void {
+    this.db.prepare('UPDATE skills SET enabled = ? WHERE name = ?').run(enabled ? 1 : 0, name)
+  }
+  deleteSkill(name: string): void {
+    this.db.prepare('DELETE FROM skills WHERE name = ?').run(name)
+  }
+}

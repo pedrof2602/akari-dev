@@ -1,0 +1,431 @@
+import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowLeft, ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, RefreshCcw, RotateCcw, Shuffle, Square, Stethoscope, Code2, MoreHorizontal } from 'lucide-react'
+import { call } from '../api'
+import { attempt, updateSettings } from '../lib'
+import { setState, toast, useStore } from '../store'
+import type { ModeId, Task } from '../../../shared/types'
+import { Button, Confirm, Dialog, Menu, ModeName, RiskBadge, StatusLabel, useGuide } from './ui'
+import { ChatView } from './ChatView'
+import { TerminalView } from './TerminalView'
+import { ChangesPanel, useChanges } from './ChangesPanel'
+import { Review } from './Review'
+import { ModePicker } from './ModePicker'
+import { RecipeProgress } from './RecipeProgress'
+
+export function TaskDetail({ task }: { task: Task }) {
+  const { t } = useTranslation()
+  const guide = useGuide()
+  const mode = useStore((s) => s.detailMode)
+  const panelOpen = useStore((s) => s.settings.changesPanelOpen)
+  const stale = useStore((s) => s.stale[task.id])
+  const files = useChanges(task.id)
+  const [focusTick, setFocusTick] = useState(0)
+  const [draft, setDraft] = useState<string | undefined>(undefined)
+  const [confirmDiscard, setConfirmDiscard] = useState<{ files: number; commits: number } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [switchOpen, setSwitchOpen] = useState(false)
+  const [newMode, setNewMode] = useState<ModeId>(task.mode)
+  const [diag, setDiag] = useState<string | null>(null)
+  const [jumpTo, setJumpTo] = useState<string | null>(null)
+  const terminal = task.mode === 'quality'
+  const final = ['merged', 'pr_open', 'discarded'].includes(task.status)
+
+  const act = useCallback(
+    async (key: string, channel: Parameters<typeof call>[0], payload: unknown = { taskId: task.id }) => {
+      setBusy(key)
+      await attempt(() => call(channel, payload))
+      setBusy(null)
+    },
+    [task.id]
+  )
+
+  const askDiscard = async () => {
+    const info = await attempt(() => call<{ files: number; unpushedCommits: number }>('task:discardInfo', { taskId: task.id }))
+    if (info) setConfirmDiscard({ files: info.files, commits: info.unpushedCommits })
+  }
+  const discard = async () => {
+    setBusy('discard')
+    const r = await attempt(() => call<{ orphans: { pid: number; cmd: string }[] }>('task:discard', { taskId: task.id }))
+    setBusy(null)
+    setConfirmDiscard(null)
+    if (r) {
+      orphanToast(task.id, r.orphans, t)
+      toast({ kind: 'success', text: t('detail.discarded') })
+      setState({ selectedTaskId: null })
+    }
+  }
+  const keepWorking = (comment?: string) => {
+    setState({ detailMode: 'conversation' })
+    setDraft(comment ?? '')
+    setFocusTick((n) => n + 1)
+  }
+
+  const primary = (() => {
+    if (final) return null
+    switch (task.status) {
+      case 'needs_approval':
+        return terminal ? (
+          <Button variant="primary" onClick={() => setFocusTick((n) => n + 1)}>
+            {t('detail.approveInTerminal')}
+          </Button>
+        ) : null
+      case 'ready':
+        return (
+          <Button variant="primary" onClick={() => setState({ detailMode: 'review' })}>
+            {t('detail.reviewChanges')}
+          </Button>
+        )
+      case 'waiting':
+        return files.length ? (
+          <Button variant="primary" onClick={() => setState({ detailMode: 'review' })}>
+            {t('detail.reviewChanges')}
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={() => setConfirmDiscard({ files: 0, commits: 0 })}>
+            {t('detail.closeTask')}
+          </Button>
+        )
+      case 'interrupted':
+        return (
+          <>
+            <Button variant="primary" busy={busy === 'resume'} onClick={() => void act('resume', 'task:resume')}>
+              {t('detail.resume')}
+            </Button>
+            <Button busy={busy === 'restart'} onClick={() => void act('restart', 'task:restartWithSummary')}>
+              {t('detail.restartWithSummary')}
+            </Button>
+          </>
+        )
+      case 'no_quota':
+        return (
+          <>
+            <Button variant="primary" busy={busy === 'eco'} onClick={() => void act('eco', 'task:switchMode', { taskId: task.id, mode: 'economic' })}>
+              {t('detail.continueEconomic')}
+            </Button>
+            <Button onClick={() => toast({ kind: 'info', text: t('detail.waitQuota') })}>{t('detail.wait')}</Button>
+          </>
+        )
+      default:
+        return null
+    }
+  })()
+
+  return (
+    <section className="detail" aria-labelledby={`title-${task.id}`}>
+      <header className="detail-head">
+        <div className="detail-title">
+          <button type="button" className="icon-btn" aria-label={t('common.back')} title={t('common.back')} onClick={() => setState({ selectedTaskId: null })}>
+            <ArrowLeft size={16} />
+          </button>
+          <div className="truncate">
+            <h1 id={`title-${task.id}`} className="truncate">
+              {task.title}
+            </h1>
+            <div className="detail-meta">
+              <ModeName mode={task.mode} />
+              <StatusLabel status={task.status} approximate={task.approximate} />
+              {guide === 'expert' && (
+                <span className="mono small muted truncate" title={task.worktreePath}>
+                  {task.branch} · {task.worktreePath}
+                </span>
+              )}
+              {task.costUsd > 0 && <span className="muted small">US$ {task.costUsd.toFixed(3)}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="detail-actions">
+          {mode === 'review' && (
+            <Button variant="ghost" onClick={() => setState({ detailMode: 'conversation' })}>
+              {t('detail.backToConversation')}
+            </Button>
+          )}
+          <Menu
+            label={t('common.moreOptions')}
+            trigger={<MoreHorizontal size={16} aria-hidden />}
+            items={[
+              { label: t('detail.openEditor'), icon: <Code2 size={15} />, onSelect: () => void act('editor', 'task:openEditor') },
+              { label: t('detail.openFolder'), icon: <FolderOpen size={15} />, onSelect: () => void act('folder', 'task:openFolder') },
+              !final && task.status !== 'closing' ? { label: t('detail.stop'), icon: <Square size={15} />, onSelect: () => void act('stop', 'task:stop'), disabled: !['working', 'needs_approval', 'waiting', 'ready'].includes(task.status) } : null,
+              !final ? { label: t('detail.switchMode'), icon: <Shuffle size={15} />, onSelect: () => setSwitchOpen(true) } : null,
+              !final ? { label: t('detail.resetStatus'), icon: <RotateCcw size={15} />, onSelect: () => void act('reset', 'task:reset') } : null,
+              task.prUrl ? { label: t('detail.openPr'), icon: <ExternalLink size={15} />, onSelect: () => void call('app:openExternal', { url: task.prUrl }) } : null,
+              { label: t('detail.diagnostics'), icon: <Stethoscope size={15} />, onSelect: () => void call<string>('task:diagnostics', { taskId: task.id }).then(setDiag) },
+              !final ? { label: t('detail.discard'), danger: true, onSelect: () => void askDiscard() } : null
+            ]}
+          />
+          <button
+            type="button"
+            className="icon-btn"
+            aria-pressed={panelOpen}
+            aria-label={panelOpen ? t('detail.hideChanges') : t('detail.showChanges')}
+            title={panelOpen ? t('detail.hideChanges') : t('detail.showChanges')}
+            onClick={() => void updateSettings({ changesPanelOpen: !panelOpen })}
+          >
+            {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          </button>
+        </div>
+      </header>
+
+      {task.recipeId && <RecipeProgress task={task} />}
+      <StatusBanner task={task} stale={!!stale} busy={busy} act={act} onShowTerminal={() => setFocusTick((n) => n + 1)} onAskAgent={(msg) => keepWorking(msg)} onDiscard={() => void askDiscard()} />
+
+      <div className={`detail-body ${panelOpen ? 'with-panel' : ''}`}>
+        <div className="detail-main">
+          {mode === 'review' ? (
+            <Review task={task} jumpTo={jumpTo} onKeepWorking={() => keepWorking()} onDiscard={() => void askDiscard()} />
+          ) : terminal ? (
+            <>
+              {task.status === 'needs_approval' && task.pendingApproval && <TerminalApproval task={task} />}
+              <TerminalView id={task.id} focusTick={focusTick} />
+            </>
+          ) : (
+            <ChatView task={task} inputFocusTick={focusTick} draft={draft} />
+          )}
+        </div>
+        {panelOpen && (
+          <ChangesPanel
+            files={files}
+            onOpenFile={(p) => {
+              setJumpTo(p)
+              setState({ detailMode: 'review' })
+            }}
+          />
+        )}
+      </div>
+
+      {primary && mode === 'conversation' && <footer className="detail-foot">{primary}</footer>}
+      {final && <ResultFooter task={task} />}
+
+      {confirmDiscard && (
+        <Confirm
+          title={confirmDiscard.files ? t('detail.discardTitle') : t('detail.closeTitle')}
+          body={
+            confirmDiscard.files ? (
+              <p>{t('detail.discardBody', { count: confirmDiscard.files })}</p>
+            ) : (
+              <p>{t('detail.closeBody')}</p>
+            )
+          }
+          confirmLabel={confirmDiscard.files ? t('detail.discardConfirm') : t('detail.closeTask')}
+          danger={confirmDiscard.files > 0}
+          busy={busy === 'discard'}
+          onConfirm={() => void discard()}
+          onClose={() => setConfirmDiscard(null)}
+        />
+      )}
+      {switchOpen && (
+        <Dialog
+          title={t('detail.switchModeTitle')}
+          onClose={() => setSwitchOpen(false)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setSwitchOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={newMode === task.mode}
+                onClick={() => {
+                  setSwitchOpen(false)
+                  void act('switch', 'task:switchMode', { taskId: task.id, mode: newMode })
+                }}
+              >
+                {t('detail.switchModeConfirm')}
+              </Button>
+            </>
+          }
+        >
+          <p>{t('detail.switchModeBody')}</p>
+          <ModePicker value={newMode} onChange={setNewMode} label={t('composer.modeLabel')} />
+        </Dialog>
+      )}
+      {diag !== null && (
+        <Dialog
+          title={t('detail.diagnostics')}
+          onClose={() => setDiag(null)}
+          wide
+          footer={<Button onClick={() => void call('app:copyText', { text: diag })}>{t('common.copy')}</Button>}
+        >
+          <pre className="code-block">{diag}</pre>
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+export function orphanToast(taskId: string, orphans: { pid: number; cmd: string }[], t: (k: string, o?: Record<string, unknown>) => string): void {
+  if (!orphans.length) return
+  toast({
+    kind: 'info',
+    text: t('detail.orphans', { count: orphans.length }),
+    detail: orphans.map((o) => o.cmd).join('\n'),
+    actions: [
+      { label: t('detail.orphansStop'), run: () => void call('task:killOrphans', { taskId, pids: orphans.map((o) => o.pid) }) },
+      { label: t('detail.orphansKeep'), run: () => undefined }
+    ]
+  })
+}
+
+function StatusBanner({
+  task,
+  stale,
+  busy,
+  act,
+  onShowTerminal,
+  onAskAgent,
+  onDiscard
+}: {
+  task: Task
+  stale: boolean
+  busy: string | null
+  act: (key: string, channel: Parameters<typeof call>[0], payload?: unknown) => Promise<void>
+  onShowTerminal: () => void
+  onAskAgent: (msg: string) => void
+  onDiscard: () => void
+}) {
+  const { t } = useTranslation()
+  const guide = useGuide()
+  const minutes = useStore((s) => s.settings.inactivityMinutes)
+  const e = task.error
+  if (stale && task.status === 'working') {
+    return (
+      <div className="banner banner-warning" role="status">
+        <span>{t('detail.stale', { minutes })}</span>
+        <div className="row">
+          <Button variant="ghost" onClick={onShowTerminal}>
+            {t('detail.showTerminal')}
+          </Button>
+          <Button variant="ghost" onClick={() => void act('stop', 'task:stop')}>
+            {t('detail.stop')}
+          </Button>
+          <Button variant="ghost" onClick={() => setState((s) => ({ stale: { ...s.stale, [task.id]: false } }))}>
+            {t('detail.keepWaiting')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (task.status === 'prep_failed' && e?.code === 'setup_approval') {
+    return (
+      <div className="banner banner-info" role="alert">
+        <div>
+          <strong>{t('setup.approvalTitle')}</strong>
+          <p className="small">{t('setup.approvalBody')}</p>
+          <pre className="code-block">{e.detail}</pre>
+        </div>
+        <div className="row">
+          <Button variant="primary" busy={busy === 'approve'} onClick={() => void act('approve', 'task:approveSetup')}>
+            {t('setup.approve')}
+          </Button>
+          <Button busy={busy === 'anyway'} onClick={() => void act('anyway', 'task:startAnyway')}>
+            {t('setup.skip')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (task.status === 'prep_failed') {
+    const [cmd, ...rest] = (e?.detail ?? '').split('\n\n')
+    return (
+      <div className="banner banner-danger" role="alert">
+        <div>
+          <strong>{t('setup.failed', { command: cmd })}</strong>
+          <pre className="code-block">{rest.join('\n\n')}</pre>
+        </div>
+        <div className="row">
+          <Button variant="primary" busy={busy === 'retry'} onClick={() => void act('retry', 'task:retrySetup')}>
+            {t('common.retry')}
+          </Button>
+          <Button busy={busy === 'anyway'} onClick={() => void act('anyway', 'task:startAnyway')}>
+            {t('setup.startAnyway')}
+          </Button>
+          <Button variant="ghost" onClick={() => void act('folder', 'task:openEditor')}>
+            {t('setup.edit')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (task.status === 'failed' && e) {
+    const loginNeeded = e.code === 'authentication_failed' || e.code === 'not_logged_in'
+    const keyIssue = e.code === 'auth_key' || e.code === 'no_openrouter_key' || e.code === 'no_credits'
+    const missing = e.code === 'worktree_missing'
+    return (
+      <div className="banner banner-danger" role="alert">
+        <div>
+          <strong>{t(`failure.${e.code}`, { defaultValue: t('failure.generic') })}</strong>
+          {e.detail && (guide !== 'guided' || e.code === 'exit') && <pre className="code-block">{e.detail}</pre>}
+        </div>
+        <div className="row">
+          {missing ? (
+            <Button variant="primary" busy={busy === 'recreate'} onClick={() => void act('recreate', 'task:recreate')}>
+              {t('failure.recreate')}
+            </Button>
+          ) : loginNeeded ? (
+            <Button variant="primary" onClick={() => setState({ view: 'settings', settingsTab: 'accounts' })}>
+              {t('failure.login')}
+            </Button>
+          ) : keyIssue ? (
+            <Button variant="primary" onClick={() => setState({ view: 'settings', settingsTab: 'accounts' })}>
+              {t('failure.checkKey')}
+            </Button>
+          ) : (
+            <Button variant="primary" busy={busy === 'resume'} onClick={() => void act('resume', 'task:resume')} icon={<RefreshCcw size={15} aria-hidden />}>
+              {t('common.retry')}
+            </Button>
+          )}
+          {!missing && !loginNeeded && !keyIssue && <Button onClick={() => onAskAgent(t('failure.askAgentMessage'))}>{t('failure.askAgent')}</Button>}
+          <Button variant="ghost" onClick={onDiscard}>
+            {t('failure.goBack')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (e?.code === 'worktree_warning' && guide !== 'guided') {
+    return (
+      <div className="banner banner-warning" role="status">
+        <span>{t('failure.worktree_warning')}</span>
+      </div>
+    )
+  }
+  return null
+}
+
+function ResultFooter({ task }: { task: Task }) {
+  const { t } = useTranslation()
+  return (
+    <footer className="detail-foot result">
+      {task.status === 'merged' && <span>{t('result.merged', { commit: task.mergeCommit?.slice(0, 8) ?? '' })}</span>}
+      {task.status === 'pr_open' && (
+        <>
+          <span>{t('result.prOpen')}</span>
+          {task.prUrl && (
+            <Button variant="secondary" icon={<ExternalLink size={15} aria-hidden />} onClick={() => void call('app:openExternal', { url: task.prUrl })}>
+              {t('detail.openPr')}
+            </Button>
+          )}
+        </>
+      )}
+      {task.status === 'discarded' && <span>{t('result.discarded')}</span>}
+    </footer>
+  )
+}
+
+/** En Calidad se aprueba dentro de la TUI; la app muestra igual el comando exacto y su riesgo. */
+function TerminalApproval({ task }: { task: Task }) {
+  const { t } = useTranslation()
+  const guide = useGuide()
+  const a = task.pendingApproval!
+  const explain = a.explanationKey ? t(`risk.explain.${a.explanationKey}`, { defaultValue: '' }) : ''
+  return (
+    <div className="terminal-approval" role="status">
+      <strong>{t('chat.approvalTitle')}</strong>
+      {a.action && <code className="mono">{a.action}</code>}
+      <RiskBadge risk={a.risk} />
+      {guide !== 'expert' && <span className="muted">{explain || t('risk.explain.neutral')}</span>}
+      <span className="muted">· {t('detail.answerInTerminal')}</span>
+    </div>
+  )
+}

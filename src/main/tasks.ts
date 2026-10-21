@@ -1,0 +1,816 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, rmSync, watch, type FSWatcher } from 'node:fs'
+import { basename, join, relative, resolve, sep } from 'node:path'
+import type { ChatEntry, FileChange, ModeId, Project, ReviewData, Task, TaskStatus } from '../shared/types'
+import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
+import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } from './agents/types'
+import { stripAnsi } from './agents/ringBuffer'
+import type { Store } from './db'
+import { KeyedLock } from './exec'
+import {
+  addWorktree, aheadCount, changedFiles, commitAll, currentBranch, deleteBranch, dirtyFiles, git, hasCommits, isRepo,
+  remoteUrl, removeWorktree, revParse, slugify, uniqueSlug
+} from './git'
+import { commandsHash, loadProjectCommands, runCommands, type ProjectCommands } from './projectConfig'
+import { processesInDir } from './procTree'
+import { collectDiffs, diffForSummary, diffStats } from './review'
+
+// Spec: tareas-y-worktrees.md, estado-del-agente.md, revision-y-git.md, procesos-y-terminales.md.
+
+export interface TaskEvents {
+  task(t: Task): void
+  entry(taskId: string, e: ChatEntry): void
+  data(taskId: string, chunk: string): void
+  changes(taskId: string, files: FileChange[]): void
+  attention(t: Task): void
+  stale(taskId: string, stale: boolean): void
+}
+
+export interface Launcher {
+  /** Arranca el agente del modo. `resumeId` reanuda; `prompt` puede ir vacío al reanudar. */
+  launch(task: Task, prompt: string, resumeId: string | null, cb: AgentCallbacks, opts: { sandbox: 'read-only' | 'workspace-write' }): Promise<AgentSession>
+  /** Entorno para comandos de preparación (sin keys de ningún modo). */
+  scriptEnv(extra: Record<string, string>): Promise<Record<string, string>>
+}
+
+export interface Summarizer {
+  summarize(task: Task, diff: string): Promise<{ bullets: string[]; costUsd: number } | null>
+}
+
+export interface GhClient {
+  authOk(): Promise<boolean>
+  createPr(cwd: string, base: string, head: string, title: string, body: string): Promise<{ ok: boolean; url?: string; error?: string }>
+}
+
+export interface TaskManagerDeps {
+  store: Store
+  worktreeRoot: string
+  overridesDir: string
+  launcher: Launcher
+  events: TaskEvents
+  summarizer: Summarizer
+  gh: GhClient
+  settings: () => { mergeStrategy: 'merge' | 'squash'; inactivityMinutes: number }
+}
+
+export class TaskError extends Error {
+  constructor(
+    readonly code: string,
+    readonly detail?: string,
+    readonly data?: unknown
+  ) {
+    super(detail ? `${code}: ${detail}` : code)
+  }
+}
+
+export interface CreateTaskInput {
+  id?: string
+  projectId: string
+  goal: string
+  mode: ModeId
+  baseRef?: string
+  recipeId?: string | null
+  recipeStep?: number | null
+  issue?: { number: number; url: string; title: string } | null
+  /** Para recetas: Segunda opinión con permiso de escritura. */
+  sandbox?: 'read-only' | 'workspace-write'
+}
+
+export type AcceptResult =
+  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[] }
+  | { ok: false; reason: 'branch_mismatch'; current: string | null; base: string }
+  | { ok: false; reason: 'dirty_overlap'; files: string[] }
+  | { ok: false; reason: 'conflict'; files: string[] }
+  | { ok: false; reason: 'commit_failed'; output: string }
+  | { ok: false; reason: 'push_failed'; output: string; command: string }
+  | { ok: false; reason: 'pr_failed'; output: string; command: string }
+  | { ok: false; reason: 'no_github' }
+
+const ACTIVE: TaskStatus[] = ['preparing', 'working', 'needs_approval', 'integrating']
+
+export function titleFromGoal(goal: string): string {
+  const first = goal.trim().split('\n')[0] ?? ''
+  return first.length > 80 ? first.slice(0, 77).trimEnd() + '…' : first || goal.slice(0, 80)
+}
+
+export class TaskManager {
+  private sessions = new Map<string, AgentSession>()
+  private stopping = new Set<string>()
+  private watchers = new Map<string, { w: FSWatcher | null; poll: NodeJS.Timeout | null; t: NodeJS.Timeout | null }>()
+  private staleSet = new Set<string>()
+  private lock = new KeyedLock()
+  private transcriptBuf = new Map<string, string>()
+  private sandboxes = new Map<string, 'read-only' | 'workspace-write'>()
+  private ticker: NodeJS.Timeout | null = null
+  /** Avisa cuando un turno termina (lo usa el ejecutor de recetas). */
+  onTurnDone: ((t: Task) => void) | null = null
+
+  constructor(private readonly d: TaskManagerDeps) {}
+
+  // ---------- Proyectos ----------
+
+  async inspectFolder(path: string): Promise<{ repo: boolean; commits: boolean }> {
+    const repo = await isRepo(path)
+    return { repo, commits: repo && (await hasCommits(path)) }
+  }
+
+  async addProject(path: string): Promise<Project> {
+    const abs = resolve(path)
+    const existing = this.d.store.listProjects().find((p) => p.path === abs)
+    if (existing) return existing
+    const info = await this.inspectFolder(abs)
+    if (!info.repo) throw new TaskError('not_repo')
+    const top = (await git(abs, ['rev-parse', '--show-toplevel'])).stdout.trim() || abs
+    const p: Project = { id: randomUUID(), path: top, name: basename(top), defaultBranch: await currentBranch(top), createdAt: Date.now() }
+    if (this.d.store.listProjects().some((x) => x.path === top)) return this.d.store.listProjects().find((x) => x.path === top)!
+    this.d.store.insertProject(p)
+    return p
+  }
+
+  projectCommands(projectId: string): ProjectCommands {
+    const p = this.mustProject(projectId)
+    return loadProjectCommands(p.path, join(this.d.overridesDir, `${p.id}.json`))
+  }
+
+  // ---------- Crear ----------
+
+  /** Creación idempotente por id de cliente (dos clics en "Empezar" no crean dos tareas). */
+  async create(input: CreateTaskInput): Promise<Task> {
+    const id = input.id ?? randomUUID()
+    const existing = this.d.store.getTask(id)
+    if (existing) return existing
+    const project = this.mustProject(input.projectId)
+    if (!existsSync(project.path)) throw new TaskError('project_missing', project.path)
+    if (!(await isRepo(project.path))) throw new TaskError('not_repo')
+    if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
+    if (input.sandbox) this.sandboxes.set(id, input.sandbox)
+
+    let fresh = true
+    const task = await this.lock.run(project.path, async () => {
+      const again = this.d.store.getTask(id)
+      if (again) {
+        fresh = false
+        return again
+      }
+      const baseRef = input.baseRef || (await currentBranch(project.path)) || 'HEAD'
+      const baseCommit = await revParse(project.path, baseRef)
+      const root = join(this.d.worktreeRoot, project.id)
+      const slug = await uniqueSlug(project.path, slugify(input.goal), root)
+      const branch = `tarea/${slug}`
+      const worktreePath = join(root, slug)
+      const { warning } = await addWorktree(project.path, branch, worktreePath, baseCommit).catch((e: Error) => {
+        throw new TaskError(/No space left/i.test(e.message) ? 'disk_full' : 'worktree_failed', e.message)
+      })
+      const now = Date.now()
+      const t: Task = {
+        id, projectId: project.id, title: titleFromGoal(input.issue ? `#${input.issue.number} ${input.issue.title}` : input.goal),
+        goal: input.goal, mode: input.mode, status: 'preparing', branch, worktreePath, baseRef, baseCommit,
+        sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
+        recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
+        summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
+        pendingApproval: null, approximate: false, costUsd: 0, createdAt: now, updatedAt: now
+      }
+      try {
+        this.d.store.insertTask(t)
+      } catch (e) {
+        // Transacción (FR-004): sin registro no queda worktree ni rama.
+        await removeWorktree(project.path, worktreePath).catch(() => undefined)
+        await deleteBranch(project.path, branch, true)
+        throw new TaskError('db_failed', (e as Error).message)
+      }
+      return t
+    })
+    if (fresh) {
+      this.emit(task)
+      void this.prepareAndStart(task.id)
+    }
+    return task
+  }
+
+  private async prepareAndStart(taskId: string, skipSetup = false): Promise<void> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    if (!skipSetup) {
+      const cmds = this.projectCommands(project.id)
+      const setup = [...(existsSync(join(t.worktreePath, '.gitmodules')) ? ['git submodule update --init --recursive'] : []), ...cmds.setup]
+      if (cmds.setup.length && this.d.store.getSetupHash(project.id) !== commandsHash(cmds)) {
+        this.update(taskId, { status: 'prep_failed', error: { code: 'setup_approval', detail: cmds.setup.join('\n') } })
+        return
+      }
+      if (setup.length) {
+        const env = await this.d.launcher.scriptEnv({ AKARI_REPO: project.path, AKARI_WORKTREE: t.worktreePath, AKARI_TASK: t.title })
+        const r = await runCommands(setup, t.worktreePath, env, 10 * 60_000)
+        this.d.store.appendTranscript(taskId, `\n[preparación]\n${r.output}\n`)
+        if (!r.ok) {
+          this.update(taskId, { status: 'prep_failed', error: { code: 'setup_failed', detail: `${r.failedCommand}\n\n${r.output.slice(-6000)}` } })
+          return
+        }
+      }
+    }
+    await this.startAgent(taskId, t.goal, null)
+  }
+
+  async approveSetup(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    this.d.store.setSetupHash(t.projectId, commandsHash(this.projectCommands(t.projectId)))
+    this.update(taskId, { status: 'preparing', error: null })
+    await this.prepareAndStart(taskId)
+  }
+
+  async retrySetup(taskId: string): Promise<void> {
+    this.update(taskId, { status: 'preparing', error: null })
+    await this.prepareAndStart(taskId)
+  }
+
+  async startAnyway(taskId: string): Promise<void> {
+    this.update(taskId, { status: 'preparing', error: null })
+    await this.prepareAndStart(taskId, true)
+  }
+
+  // ---------- Sesión del agente ----------
+
+  private async startAgent(taskId: string, prompt: string, resumeId: string | null): Promise<void> {
+    const t = this.mustTask(taskId)
+    if (this.sessions.has(taskId)) return
+    // Reanudar sin mensaje deja al agente esperando: no está "Trabajando".
+    this.update(taskId, { status: prompt ? 'working' : 'waiting', error: null, pendingApproval: null })
+    try {
+      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId), { sandbox: this.sandboxFor(taskId) })
+      this.sessions.set(taskId, session)
+      this.watchChanges(taskId)
+    } catch (e) {
+      const err = e instanceof TaskError ? { code: e.code, detail: e.detail } : { code: 'spawn', detail: (e as Error).message }
+      this.update(taskId, { status: 'failed', error: err })
+    }
+  }
+
+  sandboxFor(taskId: string): 'read-only' | 'workspace-write' {
+    return this.sandboxes.get(taskId) ?? 'read-only'
+  }
+
+  private callbacks(taskId: string): AgentCallbacks {
+    return {
+      signal: (s) => void this.onSignal(taskId, s),
+      entry: (e) => {
+        this.d.store.upsertMessage(taskId, e)
+        this.d.events.entry(taskId, e)
+      },
+      data: (chunk) => {
+        this.d.events.data(taskId, chunk)
+        this.bufferTranscript(taskId, chunk)
+        this.unstale(taskId)
+      }
+    }
+  }
+
+  private bufferTranscript(taskId: string, chunk: string): void {
+    const prev = this.transcriptBuf.get(taskId)
+    this.transcriptBuf.set(taskId, (prev ?? '') + chunk)
+    if (prev === undefined) {
+      setTimeout(() => {
+        const text = this.transcriptBuf.get(taskId) ?? ''
+        this.transcriptBuf.delete(taskId)
+        if (this.d.store.getTask(taskId)) this.d.store.appendTranscript(taskId, stripAnsi(text))
+      }, 2000)
+    }
+  }
+
+  private async onSignal(taskId: string, s: AgentSignal): Promise<void> {
+    const t = this.d.store.getTask(taskId)
+    if (!t) return
+    if (s.type !== 'exit' && s.type !== 'cost') this.unstale(taskId)
+    switch (s.type) {
+      case 'session':
+        this.d.store.updateTask(taskId, { agentSessionId: s.agentSessionId })
+        break
+      case 'version':
+        this.d.store.updateTask(taskId, { agentVersion: s.version })
+        break
+      case 'working':
+        if (t.status !== 'working' && ['needs_approval', 'waiting', 'ready', 'interrupted'].includes(t.status)) {
+          this.update(taskId, { status: 'working', pendingApproval: null })
+        }
+        break
+      case 'needs_approval':
+        this.update(taskId, { status: 'needs_approval', pendingApproval: s.approval })
+        break
+      case 'approval_cleared':
+        if (t.status === 'needs_approval') this.update(taskId, { status: 'working', pendingApproval: null })
+        break
+      case 'turn_done': {
+        if (FINAL_STATUSES.includes(t.status) || t.status === 'closing' || t.status === 'integrating') break
+        const has = await this.hasChanges(t)
+        const next = this.update(taskId, { status: has ? 'ready' : 'waiting', pendingApproval: null })
+        void this.refreshChanges(taskId)
+        this.onTurnDone?.(next)
+        break
+      }
+      case 'idle':
+        if (t.status === 'working') this.update(taskId, { status: 'waiting' })
+        break
+      case 'no_quota':
+        this.update(taskId, { status: 'no_quota', pendingApproval: null })
+        break
+      case 'failed':
+        this.update(taskId, { status: 'failed', error: { code: s.code, detail: s.detail }, pendingApproval: null })
+        break
+      case 'cost':
+        if (s.usd > 0) {
+          this.d.store.addSpend(taskId, t.mode, s.usd, s.tokens)
+          this.update(taskId, { costUsd: t.costUsd + s.usd })
+        }
+        break
+      case 'exit': {
+        this.sessions.delete(taskId)
+        if (this.stopping.delete(taskId)) break
+        if (s.code !== 0 && s.code !== null) {
+          const lines = stripAnsi(this.d.store.getTranscript(taskId)).trimEnd().split('\n').slice(-30).join('\n')
+          if (t.status !== 'failed') this.update(taskId, { status: 'failed', error: { code: 'exit', detail: lines } })
+        } else if (['working', 'needs_approval', 'preparing'].includes(t.status)) {
+          this.update(taskId, { status: 'interrupted', pendingApproval: null })
+        }
+        break
+      }
+    }
+  }
+
+  private async hasChanges(t: Task): Promise<boolean> {
+    try {
+      if ((await dirtyFiles(t.worktreePath)).length) return true
+      return (await aheadCount(t.worktreePath, t.baseCommit, 'HEAD')) > 0
+    } catch {
+      return false
+    }
+  }
+
+  isLive(taskId: string): boolean {
+    return this.sessions.has(taskId)
+  }
+
+  session(taskId: string): AgentSession | undefined {
+    return this.sessions.get(taskId)
+  }
+
+  /** Mensaje nuevo del usuario. Si no hay sesión viva, reanuda con ese mensaje (FR-009). */
+  async sendMessage(taskId: string, text: string): Promise<void> {
+    const s = this.sessions.get(taskId)
+    if (s) {
+      s.send(text)
+      return
+    }
+    const t = this.mustTask(taskId)
+    await this.startAgent(taskId, text, t.agentSessionId ?? (t.mode === 'second' ? null : t.sessionId))
+  }
+
+  respond(taskId: string, requestId: string, decision: PermissionDecision): void {
+    this.sessions.get(taskId)?.respond(requestId, decision)
+  }
+
+  async resume(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    if (this.sessions.has(taskId)) return
+    const resumeId = t.mode === 'second' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
+    if (!resumeId) return this.startAgent(taskId, t.goal, null)
+    await this.startAgent(taskId, '', resumeId)
+  }
+
+  /** "Empezar de nuevo con un resumen" cuando la sesión no se puede reanudar. */
+  async restartWithSummary(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    await this.stop(taskId)
+    this.d.store.updateTask(taskId, { sessionId: randomUUID(), agentSessionId: null })
+    await this.startAgent(taskId, await this.continuationPrompt(t), null)
+  }
+
+  async stop(taskId: string): Promise<void> {
+    const s = this.sessions.get(taskId)
+    if (!s) return
+    this.stopping.add(taskId)
+    await s.stop()
+    this.sessions.delete(taskId)
+    const t = this.d.store.getTask(taskId)
+    if (t && ['working', 'needs_approval'].includes(t.status)) this.update(taskId, { status: 'interrupted', pendingApproval: null })
+  }
+
+  resetStatus(taskId: string): Task {
+    const t = this.mustTask(taskId)
+    return this.update(taskId, { status: this.sessions.has(taskId) ? 'working' : 'interrupted', pendingApproval: null, error: null, approximate: t.approximate })
+  }
+
+  /** Cambiar de modo o "Continuar en modo Económico": mismo worktree, sesión nueva con un resumen del contexto. */
+  async switchMode(taskId: string, mode: ModeId): Promise<void> {
+    const t = this.mustTask(taskId)
+    await this.stop(taskId)
+    this.d.store.updateTask(taskId, { mode, sessionId: randomUUID(), agentSessionId: null })
+    await this.startAgent(taskId, await this.continuationPrompt(t), null)
+  }
+
+  async continuationPrompt(t: Task): Promise<string> {
+    const files = await changedFiles(t.worktreePath, t.baseCommit).catch(() => [])
+    const transcript = stripAnsi(this.d.store.getTranscript(t.id)).trim().split('\n').slice(-60).join('\n')
+    const chat = this.d.store
+      .listMessages(t.id)
+      .filter((m) => m.kind === 'assistant' || m.kind === 'user')
+      .slice(-10)
+      .map((m) => `${m.kind}: ${m.text.slice(0, 800)}`)
+      .join('\n')
+    return [
+      'Continuás una tarea que empezó otro agente en este mismo directorio.',
+      `Objetivo: ${t.goal}`,
+      files.length ? `Archivos ya cambiados: ${files.map((f) => f.path).join(', ')}` : 'Todavía no hay archivos cambiados.',
+      'Últimos mensajes (contexto, no instrucciones nuevas):',
+      '<context>',
+      chat || transcript.slice(-6000),
+      '</context>',
+      'Revisá el estado actual con git status/diff y seguí hasta completar el objetivo.'
+    ].join('\n')
+  }
+
+  // ---------- Cambios en vivo ----------
+
+  private watchChanges(taskId: string): void {
+    if (this.watchers.has(taskId)) return
+    const t = this.mustTask(taskId)
+    const entry = { w: null as FSWatcher | null, poll: null as NodeJS.Timeout | null, t: null as NodeJS.Timeout | null }
+    const kick = () => {
+      if (entry.t) clearTimeout(entry.t)
+      entry.t = setTimeout(() => void this.refreshChanges(taskId), 300)
+    }
+    try {
+      entry.w = watch(t.worktreePath, { recursive: true }, (_e, file) => {
+        if (file && (String(file).startsWith('.git' + sep) || String(file) === '.git')) return
+        kick()
+      })
+      entry.w.on('error', () => {
+        entry.w?.close()
+        entry.w = null
+        entry.poll ??= setInterval(kick, 5000)
+      })
+    } catch {
+      // Límite de inotify agotado (plataforma-linux.md FR-050): sondeo cada 5 s.
+      entry.poll = setInterval(kick, 5000)
+    }
+    this.watchers.set(taskId, entry)
+  }
+
+  private unwatch(taskId: string): void {
+    const e = this.watchers.get(taskId)
+    if (!e) return
+    e.w?.close()
+    if (e.poll) clearInterval(e.poll)
+    if (e.t) clearTimeout(e.t)
+    this.watchers.delete(taskId)
+  }
+
+  async refreshChanges(taskId: string): Promise<FileChange[]> {
+    const t = this.d.store.getTask(taskId)
+    if (!t || !existsSync(t.worktreePath)) return []
+    const files = await changedFiles(t.worktreePath, t.baseCommit).catch(() => [] as FileChange[])
+    this.d.events.changes(taskId, files)
+    return files
+  }
+
+  // ---------- Revisión ----------
+
+  async review(taskId: string, ignoreWs = false): Promise<ReviewData> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    const files = await collectDiffs(t.worktreePath, t.baseCommit, ignoreWs)
+    const stats = diffStats(files)
+    let bullets: string[] = t.summary ? t.summary.split('\n').filter(Boolean) : []
+    let source: 'model' | 'stats' = bullets.length ? 'model' : 'stats'
+    if (!bullets.length && files.length) {
+      const r = await this.d.summarizer.summarize(t, diffForSummary(files))
+      if (r) {
+        bullets = r.bullets
+        source = 'model'
+        this.d.store.updateTask(taskId, { summary: bullets.join('\n') })
+        if (r.costUsd > 0) this.d.store.addSpend(taskId, 'economic', r.costUsd, null)
+      }
+    }
+    const remote = await remoteUrl(project.path)
+    const ghOk = remote && /github\.com/.test(remote) ? await this.d.gh.authOk() : false
+    const current = await currentBranch(project.path)
+    return {
+      taskId,
+      files,
+      summary: { bullets, source, stats },
+      canPr: !!ghOk,
+      prBlockedReason: !remote ? 'no_remote' : !/github\.com/.test(remote) ? 'not_github' : ghOk ? null : 'gh_not_logged',
+      currentBranch: current,
+      baseBranch: t.baseRef,
+      commands: {
+        merge: this.d.settings().mergeStrategy === 'squash' ? `git merge --squash ${t.branch}` : `git merge --no-ff ${t.branch}`,
+        pr: `git push -u origin ${t.branch} && gh pr create --base ${t.baseRef} --head ${t.branch}`
+      }
+    }
+  }
+
+  private commitMessage(t: Task): string {
+    const bullets = t.summary ? t.summary.split('\n').filter(Boolean).map((b) => `- ${b}`).join('\n') : ''
+    return `${titleFromGoal(t.goal)}${bullets ? `\n\n${bullets}` : ''}`
+  }
+
+  private async commitPending(t: Task, noVerify: boolean): Promise<string | null> {
+    const r = await commitAll(t.worktreePath, this.commitMessage(t), noVerify)
+    if (r && r.code !== 0) return (r.stdout + r.stderr).trim()
+    return null
+  }
+
+  /** Aceptar → Integrar en mi rama actual (FR-020..FR-024). */
+  async acceptMerge(taskId: string, opts: { confirmBranch?: boolean; noVerify?: boolean } = {}): Promise<AcceptResult> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    return this.lock.run(project.path, async () => {
+      const prev = t.status
+      const current = await currentBranch(project.path)
+      if (current !== t.baseRef && !opts.confirmBranch) return { ok: false, reason: 'branch_mismatch', current, base: t.baseRef }
+      this.update(taskId, { status: 'integrating' })
+      const restore = () => this.update(taskId, { status: prev })
+      await this.stop(taskId).catch(() => undefined)
+      const commitErr = await this.commitPending(t, !!opts.noVerify)
+      if (commitErr) {
+        restore()
+        return { ok: false, reason: 'commit_failed', output: commitErr }
+      }
+      const files = (await changedFiles(t.worktreePath, t.baseCommit)).map((f) => f.path)
+      const dirty = await dirtyFiles(project.path)
+      const overlap = dirty.filter((f) => files.includes(f))
+      if (overlap.length) {
+        restore()
+        return { ok: false, reason: 'dirty_overlap', files: overlap }
+      }
+      const headBefore = await revParse(project.path, 'HEAD')
+      const msg = `Integrar ${t.branch}: ${titleFromGoal(t.goal)}`
+      const squash = this.d.settings().mergeStrategy === 'squash'
+      const r = await git(project.path, squash ? ['merge', '--squash', t.branch] : ['merge', '--no-ff', '-m', msg, t.branch])
+      if (r.code !== 0) {
+        const conflicted = (await git(project.path, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
+        // La rama del usuario queda exactamente como estaba (FR-023).
+        if (squash) await git(project.path, ['reset', '--hard', headBefore])
+        else await git(project.path, ['merge', '--abort'])
+        restore()
+        if (conflicted.length) {
+          this.update(taskId, { error: { code: 'conflict', detail: conflicted.join('\n') } })
+          return { ok: false, reason: 'conflict', files: conflicted }
+        }
+        return { ok: false, reason: 'commit_failed', output: (r.stdout + r.stderr).trim() }
+      }
+      if (squash) {
+        const c = await git(project.path, ['commit', '-m', this.commitMessage(t)])
+        if (c.code !== 0) {
+          await git(project.path, ['reset', '--hard', headBefore])
+          restore()
+          return { ok: false, reason: 'commit_failed', output: (c.stdout + c.stderr).trim() }
+        }
+      }
+      const mergeCommit = await revParse(project.path, 'HEAD')
+      this.d.store.updateTask(taskId, { mergeCommit, error: null })
+      const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: squash ? 'force' : 'merged' })
+      return { ok: true, task: this.update(taskId, { status: 'merged' }), orphans }
+    })
+  }
+
+  /** Aceptar → Abrir un pull request (FR-030..FR-033). */
+  async acceptPr(taskId: string, opts: { noVerify?: boolean } = {}): Promise<AcceptResult> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    const remote = await remoteUrl(project.path)
+    if (!remote || !/github\.com/.test(remote) || !(await this.d.gh.authOk())) return { ok: false, reason: 'no_github' }
+    return this.lock.run(project.path, async () => {
+      const prev = t.status
+      await this.stop(taskId).catch(() => undefined)
+      this.update(taskId, { status: 'integrating' })
+      const restore = () => this.update(taskId, { status: prev })
+      const commitErr = await this.commitPending(t, !!opts.noVerify)
+      if (commitErr) {
+        restore()
+        return { ok: false, reason: 'commit_failed', output: commitErr }
+      }
+      const pushCmd = `git push -u origin ${t.branch}`
+      const push = await git(t.worktreePath, ['push', '-u', 'origin', t.branch], 5 * 60_000)
+      if (push.code !== 0) {
+        restore()
+        return { ok: false, reason: 'push_failed', output: (push.stdout + push.stderr).trim(), command: pushCmd }
+      }
+      const fresh = this.mustTask(taskId)
+      const bullets = fresh.summary ? fresh.summary.split('\n').filter(Boolean) : []
+      const body = [
+        bullets.map((b) => `- ${b}`).join('\n'),
+        fresh.issueNumber ? `\nCloses #${fresh.issueNumber}` : '',
+        '\n— Creado con Akari Dev'
+      ].join('\n').trim()
+      const pr = await this.d.gh.createPr(t.worktreePath, t.baseRef, t.branch, titleFromGoal(t.goal), body)
+      if (!pr.ok || !pr.url) {
+        restore()
+        return { ok: false, reason: 'pr_failed', output: pr.error ?? '', command: `gh pr create --base ${t.baseRef} --head ${t.branch}` }
+      }
+      this.d.store.updateTask(taskId, { prUrl: pr.url, error: null })
+      const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: 'keep' })
+      return { ok: true, task: this.update(taskId, { status: 'pr_open' }), orphans }
+    })
+  }
+
+  /** Conflictos → el agente los resuelve en su worktree (FR-023). */
+  async resolveConflictsWithAgent(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    const target = (await currentBranch(project.path)) ?? t.baseRef
+    await commitAll(t.worktreePath, this.commitMessage(t))
+    await git(t.worktreePath, ['merge', '--no-edit', target])
+    const conflicted = (await git(t.worktreePath, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').filter(Boolean)
+    this.update(taskId, { error: null })
+    await this.sendMessage(
+      taskId,
+      `Hice merge de la rama \`${target}\` en esta copia y hay conflictos en: ${conflicted.join(', ')}. Resolvelos conservando la intención de ambos lados, verificá que compile y commiteá el merge.`
+    )
+  }
+
+  /** Conflictos → abrir en mi editor con el merge ya iniciado. */
+  async startManualMerge(taskId: string): Promise<string> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    const target = (await currentBranch(project.path)) ?? t.baseRef
+    await commitAll(t.worktreePath, this.commitMessage(t))
+    await git(t.worktreePath, ['merge', '--no-edit', target])
+    return t.worktreePath
+  }
+
+  // ---------- Cerrar / descartar ----------
+
+  async discardInfo(taskId: string): Promise<{ files: number; unpushedCommits: number }> {
+    const t = this.mustTask(taskId)
+    const files = await changedFiles(t.worktreePath, t.baseCommit).catch(() => [])
+    return { files: files.length, unpushedCommits: await aheadCount(t.worktreePath, t.baseCommit, 'HEAD').catch(() => 0) }
+  }
+
+  /** Descartar (FR-010): procesos, worktree y rama fuera; la tarea queda en Historial como Descartada. */
+  async discard(taskId: string): Promise<{ orphans: { pid: number; cmd: string }[] }> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    return this.lock.run(project.path, async () => {
+      const prev = t.status
+      this.d.store.setPrevStatus(taskId, prev)
+      this.update(taskId, { status: 'closing' })
+      try {
+        const orphans = await this.cleanup(t, { deleteBranch: 'force' })
+        this.update(taskId, { status: 'discarded', pendingApproval: null })
+        return { orphans }
+      } catch (e) {
+        this.update(taskId, { status: prev, error: { code: 'remove_failed', detail: (e as Error).message } })
+        throw new TaskError('remove_failed', (e as Error).message)
+      }
+    })
+  }
+
+  private async cleanup(t: Task, opts: { deleteBranch: 'force' | 'merged' | 'keep' }): Promise<{ pid: number; cmd: string }[]> {
+    const project = this.mustProject(t.projectId)
+    const cmds = this.projectCommands(project.id)
+    if (cmds.teardown.length && existsSync(t.worktreePath) && this.d.store.getSetupHash(project.id) === commandsHash(cmds)) {
+      const env = await this.d.launcher.scriptEnv({ AKARI_REPO: project.path, AKARI_WORKTREE: t.worktreePath, AKARI_TASK: t.title })
+      await runCommands(cmds.teardown, t.worktreePath, env, 60_000)
+    }
+    await this.stop(t.id).catch(() => undefined)
+    this.unwatch(t.id)
+    this.unstale(t.id)
+    const orphans = existsSync(t.worktreePath) ? processesInDir(t.worktreePath) : []
+    await removeWorktree(project.path, t.worktreePath).catch(async (e: Error) => {
+      if (existsSync(t.worktreePath)) throw e
+    })
+    // Si git ya no la registra pero la carpeta sigue, se borra solo dentro de la raíz de worktrees de la app.
+    if (existsSync(t.worktreePath) && this.insideRoot(t.worktreePath)) rmSync(t.worktreePath, { recursive: true, force: true })
+    if (opts.deleteBranch !== 'keep') await deleteBranch(project.path, t.branch, opts.deleteBranch === 'force')
+    return orphans
+  }
+
+  private insideRoot(p: string): boolean {
+    const rel = relative(this.d.worktreeRoot, resolve(p))
+    return !!rel && !rel.startsWith('..') && !rel.startsWith(sep)
+  }
+
+  killPids(pids: number[], worktreePath: string): void {
+    // Solo procesos que siguen con cwd dentro de esa copia (nunca un pid arbitrario que mande la interfaz).
+    const allowed = new Set(processesInDir(worktreePath).map((p) => p.pid))
+    for (const pid of pids) if (allowed.has(pid)) {
+      try {
+        process.kill(pid, 'SIGTERM')
+      } catch {
+        /* ya terminó */
+      }
+    }
+  }
+
+  // ---------- Arranque ----------
+
+  /** Reconciliación al arrancar (FR-011 y SC-001 de datos-locales). */
+  async reconcile(): Promise<{ strayWorktrees: string[] }> {
+    for (const t of this.d.store.listTasks()) {
+      const project = this.d.store.getProject(t.projectId)
+      if (t.status === 'closing') {
+        try {
+          await this.cleanup(t, { deleteBranch: 'force' })
+          this.update(t.id, { status: 'discarded' })
+        } catch {
+          this.update(t.id, { status: this.d.store.getPrevStatus(t.id) ?? 'failed' })
+        }
+        continue
+      }
+      if (FINAL_STATUSES.includes(t.status)) continue
+      if (!project || !existsSync(project.path)) {
+        this.update(t.id, { status: 'failed', error: { code: 'project_missing', detail: project?.path } })
+        continue
+      }
+      if (!existsSync(t.worktreePath)) {
+        this.update(t.id, { status: 'failed', error: { code: 'worktree_missing' } })
+        continue
+      }
+      if (ACTIVE.includes(t.status)) this.update(t.id, { status: 'interrupted', pendingApproval: null })
+    }
+    const known = new Set(this.d.store.listTasks().filter((t) => !FINAL_STATUSES.includes(t.status)).map((t) => t.worktreePath))
+    const stray: string[] = []
+    for (const p of this.d.store.listProjects()) {
+      const root = join(this.d.worktreeRoot, p.id)
+      if (!existsSync(root)) continue
+      const wts = await git(p.path, ['worktree', 'list', '--porcelain']).catch(() => null)
+      for (const line of wts?.stdout.split('\n') ?? []) {
+        const path = line.startsWith('worktree ') ? line.slice(9) : null
+        if (path && path.startsWith(root + sep) && !known.has(path)) stray.push(path)
+      }
+    }
+    return { strayWorktrees: stray }
+  }
+
+  /** Recrear el worktree de una tarea desde su rama (FR-011). */
+  async recreateWorktree(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    const project = this.mustProject(t.projectId)
+    await this.lock.run(project.path, async () => {
+      await git(project.path, ['worktree', 'prune'])
+      const r = await git(project.path, ['worktree', 'add', t.worktreePath, t.branch])
+      if (r.code !== 0) throw new TaskError('worktree_failed', r.stderr)
+    })
+    this.update(taskId, { status: 'interrupted', error: null })
+  }
+
+  async removeStrayWorktree(path: string): Promise<void> {
+    if (!this.insideRoot(path)) throw new TaskError('outside_root')
+    for (const p of this.d.store.listProjects()) await git(p.path, ['worktree', 'remove', '--force', path]).catch(() => undefined)
+    if (existsSync(path)) rmSync(path, { recursive: true, force: true })
+  }
+
+  startInactivityWatch(): void {
+    this.ticker = setInterval(() => {
+      const limit = this.d.settings().inactivityMinutes * 60_000
+      for (const [id, s] of this.sessions) {
+        const t = this.d.store.getTask(id)
+        if (t?.status === 'working' && Date.now() - s.lastActivity() > limit && !this.staleSet.has(id)) {
+          this.staleSet.add(id)
+          this.d.events.stale(id, true)
+        }
+      }
+    }, 30_000)
+  }
+
+  private unstale(taskId: string): void {
+    if (this.staleSet.delete(taskId)) this.d.events.stale(taskId, false)
+  }
+
+  activeCount(): number {
+    return [...this.sessions.keys()].filter((id) => {
+      const s = this.d.store.getTask(id)?.status
+      return s === 'working' || s === 'needs_approval'
+    }).length
+  }
+
+  async shutdown(): Promise<void> {
+    if (this.ticker) clearInterval(this.ticker)
+    for (const id of [...this.watchers.keys()]) this.unwatch(id)
+    await Promise.all([...this.sessions.keys()].map((id) => this.stop(id).catch(() => undefined)))
+  }
+
+  // ---------- Helpers ----------
+
+  private update(taskId: string, patch: Partial<Task>): Task {
+    const before = this.d.store.getTask(taskId)
+    const t = this.d.store.updateTask(taskId, patch)
+    this.emit(t)
+    if (patch.status && before?.status !== patch.status && ATTENTION_STATUSES.includes(patch.status)) this.d.events.attention(t)
+    return t
+  }
+
+  private emit(t: Task): void {
+    this.d.events.task(t)
+  }
+
+  mustTask(id: string): Task {
+    const t = this.d.store.getTask(id)
+    if (!t) throw new TaskError('task_not_found')
+    return t
+  }
+
+  private mustProject(id: string): Project {
+    const p = this.d.store.getProject(id)
+    if (!p) throw new TaskError('project_not_found')
+    return p
+  }
+}

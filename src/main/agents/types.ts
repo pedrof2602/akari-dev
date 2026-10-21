@@ -1,0 +1,55 @@
+import type { ChatEntry, ModeId, PendingApproval } from '../../shared/types'
+
+export type AgentSignal =
+  | { type: 'session'; agentSessionId: string }
+  | { type: 'version'; version: string }
+  | { type: 'working' }
+  | { type: 'needs_approval'; approval: PendingApproval }
+  | { type: 'approval_cleared' }
+  | { type: 'turn_done' }
+  | { type: 'idle' }
+  | { type: 'no_quota' }
+  | { type: 'failed'; code: string; detail?: string }
+  | { type: 'cost'; usd: number; tokens: number | null }
+  | { type: 'exit'; code: number | null; signal: string | null }
+
+export interface AgentCallbacks {
+  signal(s: AgentSignal): void
+  entry(e: ChatEntry): void
+  /** Salida cruda del pty (solo sesiones de terminal). */
+  data?(chunk: string): void
+}
+
+export type PermissionDecision = 'allow' | 'allow_always' | 'deny'
+
+export interface AgentSession {
+  readonly kind: 'terminal' | 'chat'
+  readonly pid: number | null
+  send(text: string): void
+  respond(requestId: string, decision: PermissionDecision): void
+  write(data: string): void
+  resize(cols: number, rows: number): void
+  /** Salida reciente para reconstruir la vista. */
+  buffer(): string
+  stop(): Promise<void>
+  /** Último momento con actividad (salida o evento). */
+  lastActivity(): number
+  /** Eventos de hooks de Claude (solo Calidad). */
+  onHook?(event: string, payload: Record<string, unknown>): void
+}
+
+export interface LaunchSpec {
+  taskId: string
+  mode: ModeId
+  cwd: string
+  env: Record<string, string>
+  binary: string
+  sessionId: string
+  /** Id de sesión del agente para reanudar (Codex: thread id). */
+  resumeId: string | null
+  prompt: string
+  settingsFile?: string
+  sandbox?: 'read-only' | 'workspace-write'
+}
+
+export type AgentFactory = (spec: LaunchSpec, cb: AgentCallbacks) => AgentSession

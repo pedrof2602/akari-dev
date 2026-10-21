@@ -1,0 +1,183 @@
+// Tipos compartidos entre el proceso principal y la interfaz.
+
+export type ModeId = 'quality' | 'economic' | 'second' | 'api'
+
+export type TaskStatus =
+  | 'preparing'
+  | 'prep_failed'
+  | 'working'
+  | 'needs_approval'
+  | 'waiting'
+  | 'ready'
+  | 'no_quota'
+  | 'interrupted'
+  | 'failed'
+  | 'integrating'
+  | 'closing'
+  | 'merged'
+  | 'pr_open'
+  | 'discarded'
+
+export const FINAL_STATUSES: readonly TaskStatus[] = ['merged', 'pr_open', 'discarded']
+export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'failed', 'no_quota', 'prep_failed']
+
+export type GuideLevel = 'guided' | 'standard' | 'expert'
+export type Risk = 'safe' | 'review' | 'danger'
+
+export interface Project {
+  id: string
+  path: string
+  name: string
+  defaultBranch: string | null
+  createdAt: number
+}
+
+export interface TaskError {
+  code: string
+  detail?: string
+}
+
+export interface PendingApproval {
+  requestId: string
+  tool: string
+  action: string
+  risk: Risk
+  explanationKey?: string
+}
+
+export interface Task {
+  id: string
+  projectId: string
+  title: string
+  goal: string
+  mode: ModeId
+  status: TaskStatus
+  branch: string
+  worktreePath: string
+  baseRef: string
+  baseCommit: string
+  sessionId: string
+  agentSessionId: string | null
+  agentVersion: string | null
+  recipeId: string | null
+  recipeStep: number | null
+  issueNumber: number | null
+  issueUrl: string | null
+  summary: string | null
+  prUrl: string | null
+  mergeCommit: string | null
+  error: TaskError | null
+  pendingApproval: PendingApproval | null
+  approximate: boolean
+  costUsd: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type ToolAction = 'read' | 'edit' | 'command' | 'search' | 'web' | 'todo' | 'other'
+export type ToolState = 'running' | 'ok' | 'failed' | 'denied' | 'pending'
+
+export interface ChatEntry {
+  id: string
+  kind: 'user' | 'assistant' | 'tool' | 'system' | 'error' | 'thinking'
+  text: string
+  tool?: { action: ToolAction; name: string; target: string; state: ToolState; output?: string }
+  ts: number
+}
+
+export type FileChangeKind = 'added' | 'modified' | 'deleted' | 'renamed'
+
+export interface FileChange {
+  path: string
+  oldPath?: string
+  kind: FileChangeKind
+  additions: number
+  deletions: number
+  binary: boolean
+}
+
+export interface FileDiff extends FileChange {
+  patch: string
+  category: 'source' | 'test' | 'docs' | 'config' | 'lock'
+  collapsedByDefault: boolean
+}
+
+export interface DiffStats {
+  files: number
+  additions: number
+  deletions: number
+  added: number
+  deleted: number
+  topDirs: string[]
+}
+
+export interface ReviewData {
+  taskId: string
+  files: FileDiff[]
+  summary: { bullets: string[]; source: 'model' | 'stats'; stats: DiffStats }
+  canPr: boolean
+  prBlockedReason: string | null
+  currentBranch: string | null
+  baseBranch: string
+  commands: { merge: string; pr: string }
+}
+
+export interface ToolCheck {
+  id: 'claude' | 'codex' | 'git' | 'gh' | 'editor'
+  found: boolean
+  path: string | null
+  version: string | null
+  loggedIn: boolean | null
+  installHint: string
+  others: string[]
+}
+
+export interface Recipe {
+  id: string
+  name: string
+  builtin: boolean
+  nodes: RecipeNode[]
+  edges: { from: string; to: string }[]
+}
+
+export interface RecipeNode {
+  id: string
+  name: string
+  mode: ModeId
+  prompt: string
+  run: 'interactive' | 'solo'
+}
+
+export interface SkillInfo {
+  name: string
+  description: string
+  origin: string
+  installed: boolean
+  enabled: boolean
+}
+
+export interface SkillPreview {
+  id: string
+  name: string
+  description: string
+  skillMd: string
+  scripts: string[]
+  findings: { severity: 'warn' | 'danger'; key: string; line: string }[]
+  origin: string
+}
+
+export interface IssueSummary {
+  number: number
+  title: string
+  url: string
+  labels: string[]
+}
+
+export interface UsageData {
+  monthSpendUsd: number | null
+  limitUsd: number | null
+  remainingUsd: number | null
+  budgetUsd: number
+  byMode: { mode: ModeId; tasks: number; minutes: number; costUsd: number }[]
+  error: string | null
+}
