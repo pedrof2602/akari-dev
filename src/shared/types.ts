@@ -223,6 +223,14 @@ export interface SkillPreview {
   candidates: string[] | null
 }
 
+/** Habilidad o comando que se invoca escribiendo `/nombre` al principio del mensaje. */
+export interface SlashCommand {
+  name: string
+  description: string
+  argumentHint: string | null
+  scope: 'project' | 'user'
+}
+
 /** Vista previa de todas las habilidades de un repo. */
 export interface SkillBundle {
   id: string

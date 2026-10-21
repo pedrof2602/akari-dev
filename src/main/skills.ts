@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
-import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview } from '../shared/types'
+import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview, SlashCommand } from '../shared/types'
 import type { Store } from './db'
 import { git } from './git'
 import { TaskError } from './tasks'
@@ -83,10 +83,14 @@ export function scanSkill(files: { path: string; text: string }[]): SkillFinding
   return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'danger' ? -1 : 1))
 }
 
+function frontmatter(md: string): (k: string) => string | undefined {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md)?.[1] ?? ''
+  return (k) => new RegExp(`^${k}:\\s*["']?(.+?)["']?\\s*$`, 'm').exec(fm)?.[1]?.trim()
+}
+
 /** `name:` del frontmatter o el nombre de la carpeta; null si no sirve como nombre de carpeta. */
 export function skillMeta(skillMd: string, folder: string): { name: string | null; description: string } {
-  const fm = /^---\n([\s\S]*?)\n---/.exec(skillMd)?.[1] ?? ''
-  const field = (k: string) => new RegExp(`^${k}:\\s*["']?(.+?)["']?\\s*$`, 'm').exec(fm)?.[1]?.trim()
+  const field = frontmatter(skillMd)
   const name = field('name') ?? folder
   return { name: NAME.test(name) ? name : null, description: field('description') ?? '' }
 }
@@ -389,5 +393,32 @@ function move(from: string, to: string): void {
 function fail(dir: string, code: string, detail?: string): never {
   rmSync(dir, { recursive: true, force: true })
   throw new TaskError(code, detail)
+}
+
+/**
+ * Lo que se puede invocar con `/nombre`: habilidades (`<raíz>/skills/<x>/SKILL.md`) y comandos viejos
+ * (`<raíz>/commands/<x>.md`). Las raíces van en orden de prioridad (proyecto antes que usuario); se omiten las
+ * marcadas `user-invocable: false`, igual que en el menú de Claude Code.
+ */
+export function listSlashCommands(roots: { dir: string; scope: SlashCommand['scope'] }[]): SlashCommand[] {
+  const out = new Map<string, SlashCommand>()
+  const add = (name: string, md: string, scope: SlashCommand['scope']) => {
+    const f = frontmatter(md)
+    if (out.has(name) || !NAME.test(name) || /^(false|no|off|0)$/i.test(f('user-invocable') ?? '')) return
+    const firstLine = md.replace(/^---[\s\S]*?\n---\r?\n?/, '').split('\n').find((l) => l.trim())?.trim() ?? ''
+    out.set(name, { name, description: (f('description') ?? firstLine).slice(0, 200), argumentHint: f('argument-hint') ?? null, scope })
+  }
+  for (const r of roots) {
+    const skillsDir = join(r.dir, 'skills')
+    if (existsSync(skillsDir))
+      for (const n of readdirSync(skillsDir)) {
+        if (n === 'synced' || n.startsWith('.')) continue
+        const md = safeRead(join(skillsDir, n, 'SKILL.md'))
+        if (md) add(frontmatter(md)('name') ?? n, md, r.scope)
+      }
+    const cmdDir = join(r.dir, 'commands')
+    if (existsSync(cmdDir)) for (const n of readdirSync(cmdDir)) if (n.endsWith('.md')) add(n.slice(0, -3), safeRead(join(cmdDir, n)), r.scope)
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 

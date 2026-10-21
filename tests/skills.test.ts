@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../src/main/db'
 import { setGitBaseEnv } from '../src/main/git'
-import { claudeTarget, createSkills, parseGitHubUrl, scanSkill, skillMeta } from '../src/main/skills'
+import { claudeTarget, createSkills, listSlashCommands, parseGitHubUrl, scanSkill, skillMeta } from '../src/main/skills'
 import { sh, tmp } from './helpers'
 
 describe('habilidades: reglas', () => {
@@ -38,6 +38,29 @@ describe('habilidades: reglas', () => {
     expect(skillMeta('---\nname: "my-skill"\ndescription: Hace X\n---\n', 'carpeta')).toEqual({ name: 'my-skill', description: 'Hace X' })
     expect(skillMeta('sin frontmatter', 'carpeta').name).toBe('carpeta')
     expect(skillMeta('---\nname: ../../.ssh\n---\n', 'c').name).toBeNull()
+  })
+})
+
+describe('menú /', () => {
+  it('junta habilidades y comandos del proyecto y del usuario, el proyecto gana y se omiten las no invocables', () => {
+    const project = tmp()
+    const user = tmp()
+    const skill = (root: string, name: string, md: string) => {
+      mkdirSync(join(root, 'skills', name), { recursive: true })
+      writeFileSync(join(root, 'skills', name, 'SKILL.md'), md)
+    }
+    skill(project, 'tdd', '---\nname: tdd\ndescription: TDD del proyecto\nargument-hint: [archivo]\n---\n')
+    skill(user, 'tdd', '---\ndescription: TDD tuyo\n---\n')
+    skill(user, 'debug', '---\ndescription: Depurar\n---\n')
+    skill(user, 'fondo', '---\ndescription: Solo para Claude\nuser-invocable: false\n---\n')
+    skill(user, 'synced', '---\ndescription: claude.ai\n---\n')
+    mkdirSync(join(user, 'commands'), { recursive: true })
+    writeFileSync(join(user, 'commands', 'deploy.md'), 'Desplegá a producción.\n')
+    expect(listSlashCommands([{ dir: project, scope: 'project' }, { dir: user, scope: 'user' }])).toEqual([
+      { name: 'debug', description: 'Depurar', argumentHint: null, scope: 'user' },
+      { name: 'deploy', description: 'Desplegá a producción.', argumentHint: null, scope: 'user' },
+      { name: 'tdd', description: 'TDD del proyecto', argumentHint: '[archivo]', scope: 'project' }
+    ])
   })
 })
 

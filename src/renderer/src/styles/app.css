@@ -1544,9 +1544,55 @@ textarea:focus {
   border-top: 1px solid var(--border);
 }
 .chat-input textarea {
-  flex: 1;
+  width: 100%;
   resize: none;
   max-height: 200px;
+}
+
+/* Menú "/" de habilidades */
+.slash-anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.slash-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 35;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 300px;
+  overflow-y: auto;
+}
+.slash-below {
+  top: calc(100% + 4px);
+}
+.slash-above {
+  bottom: calc(100% + 4px);
+}
+.slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.slash-item .mono:first-child {
+  flex: none;
+}
+.slash-item .chip {
+  margin-left: auto;
+  flex: none;
+}
+.slash-item.active {
+  background: var(--accent-soft);
 }
 
 /* ---------- Revisión ---------- */

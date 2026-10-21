@@ -8,6 +8,7 @@ import type { ModelChoice, Recipe, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
 import { ModelPicker } from './ModelPicker'
 import { IssuePicker } from './IssuePicker'
+import { useSlashCommands, useSlashMenu } from './SlashMenu'
 
 export function Composer() {
   const { t } = useTranslation()
@@ -25,6 +26,8 @@ export function Composer() {
   const [issueOpen, setIssueOpen] = useState(false)
   const [pendingId, setPendingId] = useState(newId)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const commands = useSlashCommands(projectId, model.provider !== 'codex')
+  const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, placement: 'below' })
 
   useEffect(() => ref.current?.focus(), [focusTick, projectId])
   useEffect(() => {
@@ -68,21 +71,26 @@ export function Composer() {
       <label htmlFor="goal" className="sr-only">
         {t('composer.placeholder')}
       </label>
-      <textarea
-        id="goal"
-        ref={ref}
-        className="composer-input"
-        placeholder={t('composer.placeholder')}
-        value={goal}
-        rows={goal.split('\n').length > 2 ? 5 : 2}
-        onChange={(e) => setGoal(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault()
-            void start()
-          }
-        }}
-      />
+      <div className="slash-anchor">
+        <textarea
+          id="goal"
+          ref={ref}
+          className="composer-input"
+          placeholder={t('composer.placeholder')}
+          value={goal}
+          rows={goal.split('\n').length > 2 ? 5 : 2}
+          {...slash.inputProps}
+          onChange={(e) => setGoal(e.target.value)}
+          onKeyDown={(e) => {
+            if (slash.onKeyDown(e)) return
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              void start()
+            }
+          }}
+        />
+        {slash.menu}
+      </div>
       <div className="composer-row">
         {!recipeId && (
           <div className="composer-mode">
@@ -116,6 +124,12 @@ export function Composer() {
         {guide !== 'guided' && (
           <span className="muted small">
             <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd> {t('composer.toStart')}
+            {commands.length > 0 && (
+              <>
+                {' · '}
+                <Kbd>/</Kbd> {t('slash.hint')}
+              </>
+            )}
           </span>
         )}
         {guide === 'guided' && <span className="muted small">{t('composer.guidedHint')}</span>}

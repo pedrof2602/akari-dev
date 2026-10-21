@@ -17,7 +17,7 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { noticeFor } from './notices'
-import { claudeTarget, createSkills } from './skills'
+import { claudeTarget, createSkills, listSlashCommands } from './skills'
 import { claudeUserDir } from './profiles'
 import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
@@ -383,6 +383,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:catalog': ({ query }) => skills.catalog(query),
     'skills:installed': () => skills.installed(),
     'skills:preview': ({ source, path }) => skills.preview(source, path),
+    'skills:commands': async ({ projectId }) => {
+      const p = projectId ? store.getProject(projectId) : undefined
+      return listSlashCommands([...(p ? [{ dir: join(p.path, '.claude'), scope: 'project' as const }] : []), { dir: claudeUserDir(await baseEnv()), scope: 'user' }])
+    },
     'skills:previewBundle': ({ source }) => skills.previewBundle(source),
     'skills:install': ({ previewId }) => skills.install(previewId),
     'skills:uninstall': ({ name }) => skills.uninstall(name),

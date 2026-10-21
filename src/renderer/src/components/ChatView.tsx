@@ -5,6 +5,7 @@ import { call, on } from '../api'
 import { attempt } from '../lib'
 import type { ChatEntry, Task, ToolAction } from '../../../shared/types'
 import { Button, RiskBadge, Spinner, useGuide } from './ui'
+import { useSlashCommands, useSlashMenu } from './SlashMenu'
 
 const ICONS: Record<ToolAction, typeof FileText> = { read: FileText, edit: FileEdit, command: TermIcon, search: Search, web: Globe, todo: ListTodo, other: Wrench }
 
@@ -137,6 +138,8 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
   }, [entries, task.pendingApproval])
 
   const groups = useMemo(() => group(entries), [entries])
+  const commands = useSlashCommands(task.projectId, task.provider !== 'codex')
+  const slash = useSlashMenu({ text, setText, inputRef, commands, placement: 'above' })
   const working = task.status === 'working' || task.status === 'preparing'
   const blockSend = task.provider === 'codex' && working
   const final = ['merged', 'pr_open', 'discarded', 'closing', 'integrating'].includes(task.status)
@@ -199,20 +202,25 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
           <label htmlFor={`msg-${task.id}`} className="sr-only">
             {t('chat.placeholder')}
           </label>
-          <textarea
-            id={`msg-${task.id}`}
-            ref={inputRef}
-            rows={text.includes('\n') ? 4 : 1}
-            value={text}
-            placeholder={blockSend ? t('chat.waitTurn') : t('chat.placeholder')}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void send()
-              }
-            }}
-          />
+          <div className="slash-anchor grow">
+            <textarea
+              id={`msg-${task.id}`}
+              ref={inputRef}
+              rows={text.includes('\n') ? 4 : 1}
+              value={text}
+              placeholder={blockSend ? t('chat.waitTurn') : commands.length ? t('chat.placeholderSlash') : t('chat.placeholder')}
+              {...slash.inputProps}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (slash.onKeyDown(e)) return
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+            />
+            {slash.menu}
+          </div>
           <Button variant="primary" onClick={() => void send()} busy={sending} disabled={!text.trim() || blockSend}>
             {t('chat.send')}
           </Button>

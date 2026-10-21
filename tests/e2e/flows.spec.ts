@@ -310,5 +310,17 @@ test('Fase 5: habilidades desde el catálogo y desde GitHub, con vista previa, c
   await pack.getByRole('button', { name: 'Instalar todas (2)' }).click()
   await expect(page.getByText('Instalé 2 habilidades en Claude Code')).toBeVisible()
   expect(existsSync(join(claudeDir, 'skills/good/SKILL.md')) && existsSync(join(claudeDir, 'skills/evil/SKILL.md'))).toBe(true)
+
+  // Menú "/": las habilidades instaladas se invocan a mano desde la caja de tarea.
+  await page.getByRole('button', { name: 'Tareas activas' }).click()
+  const goal = page.getByPlaceholder('¿Qué querés construir?')
+  await goal.fill('/go')
+  const menu = page.getByRole('listbox', { name: 'Habilidades' })
+  await expect(menu.getByRole('option', { name: /\/good/ })).toBeVisible()
+  await expect(menu.getByRole('option', { name: /\/evil/ })).toHaveCount(0)
+  await shot(page, '54-slash-menu')
+  await goal.press('Enter')
+  await expect(goal).toHaveValue('/good ')
+  await expect(menu).toHaveCount(0)
   await app.close()
 })
