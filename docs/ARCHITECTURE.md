@@ -40,7 +40,9 @@ Electron + TypeScript strict + React. Un proceso principal (Node) que hace todo 
 | `risk.ts` | Riesgo de comandos | estado-del-agente FR-007 |
 | `models.ts` | Catálogo del selector: alias de Claude, `codex debug models`, OpenRouter `/api/v1/models` por puntaje de programación, con caché | decisión de PARTE B (ver abajo) |
 | `github.ts` / `tools.ts` | `gh` (issues, PR), detección de herramientas y login sin leer tokens | PROMPT §7, onboarding |
-| `skills.ts` / `recipes.ts` / `spend.ts` | Habilidades, recetas, gasto y tope | PROMPT §5, §6, §9 |
+| `skills.ts` (+ `skills-index.json`) | Catálogo (claudeskills.info, índice local de respaldo), vista previa desde GitHub con clon parcial, chequeo por reglas, instalar/activar/desinstalar con un adaptador de destino (`SkillTarget`, v1 Claude Code) | PROMPT §6 |
+| `notices.ts` | Cuándo avisar (sonido, notificación) | estado-del-agente FR-011, plataforma-linux FR-040..042 |
+| `recipes.ts` / `spend.ts` | Recetas, gasto y tope | PROMPT §5, §9 |
 
 ## IPC
 `src/shared/ipc.ts` define cada canal con su esquema zod. El principal valida toda entrada, rechaza remitentes que no sean la ventana propia y devuelve `{ok, data} | {ok:false, code, detail}`; la interfaz traduce `code` con `errors.<code>`. Eventos del principal: `task:changed`, `task:entry`, `task:changes`, `task:stale`, `term:data`, `term:exit`, `nav:openTask`, `app:sound`, `app:envReady`.

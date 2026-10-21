@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -17,6 +18,8 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { noticeFor } from './notices'
+import { claudeTarget, createSkills } from './skills'
+import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
 import { SettingsFile } from './settings'
@@ -86,6 +89,18 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   void hooks.start().catch((e) => log.error('No pude abrir el socket de hooks', e))
 
   const launcher = createLauncher({ paths, baseEnv, settings: () => settings.get(), secrets, hooks, hookScript, theme })
+  // Habilidades de Claude Code: donde las busca el propio Claude (respeta CLAUDE_CONFIG_DIR del usuario).
+  const skills = createSkills({
+    store,
+    target: claudeTarget(async () => (await baseEnv()).CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), paths.data),
+    cacheDir: paths.cache,
+    index: skillIndex,
+    // e2e: catálogo fijo en lugar de claudeskills.info.
+    fetchImpl:
+      process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_SKILLS
+        ? async () => new Response(readFileSync(process.env.AKARI_E2E_SKILLS!, 'utf8'))
+        : undefined
+  })
   const models = createModelCatalog({
     cacheFile: join(paths.cache, 'openrouter-models.json'),
     hasOpenRouterKey: () => secrets.has('openrouter'),
@@ -365,16 +380,12 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return gh.issues(p.path)
     },
     'usage:get': () => ({ notImplemented: true }),
-    'skills:catalog': () => [],
-    'skills:installed': () => [],
-    'skills:preview': () => {
-      throw new TaskError('not_implemented')
-    },
-    'skills:install': () => {
-      throw new TaskError('not_implemented')
-    },
-    'skills:uninstall': () => undefined,
-    'skills:toggle': () => undefined,
+    'skills:catalog': ({ query }) => skills.catalog(query),
+    'skills:installed': () => skills.installed(),
+    'skills:preview': ({ source, path }) => skills.preview(source, path),
+    'skills:install': ({ previewId }) => skills.install(previewId),
+    'skills:uninstall': ({ name }) => skills.uninstall(name),
+    'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
     'recipes:list': () => [],
     'recipes:save': () => undefined,
     'recipes:delete': () => undefined,

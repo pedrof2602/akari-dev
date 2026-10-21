@@ -2039,6 +2039,73 @@ td.diff-add + .ln {
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
+.input-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.input-icon > svg {
+  position: absolute;
+  left: var(--space-3);
+  color: var(--text-3);
+  pointer-events: none;
+}
+.input-icon .input {
+  width: 100%;
+  padding-left: 34px;
+}
+.clamp-2,
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp-2 {
+  -webkit-line-clamp: 2;
+}
+.clamp-3 {
+  -webkit-line-clamp: 3;
+}
+.callout-success {
+  background: var(--success-soft);
+}
+.callout-success svg {
+  color: var(--success);
+  flex: none;
+}
+.finding-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+.skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.skill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.skill-row p {
+  margin: 2px 0;
+}
+.skill-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+}
+.candidate-list {
+  max-height: 320px;
+  overflow: auto;
+}
 
 @media (max-width: 1100px) {
   .detail-body.with-panel {

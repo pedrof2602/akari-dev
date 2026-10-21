@@ -181,9 +181,30 @@ export interface RecipeNode {
 export interface SkillInfo {
   name: string
   description: string
+  /** "dueño/repo" o "local" si la instalaste a mano. */
   origin: string
+  /** URL de GitHub para instalarla (catálogo). */
+  source: string | null
+  category?: string
+  stars?: number
   installed: boolean
   enabled: boolean
+  /** Instalada por la app: solo esas se pueden desactivar o desinstalar desde acá. */
+  managed: boolean
+}
+
+export interface SkillCatalog {
+  items: SkillInfo[]
+  /** true si el catálogo no respondió y se muestra el índice local. */
+  fallback: boolean
+}
+
+export interface SkillFinding {
+  severity: 'warn' | 'danger'
+  key: string
+  file: string
+  line: string
+  lineNo: number
 }
 
 export interface SkillPreview {
@@ -191,9 +212,15 @@ export interface SkillPreview {
   name: string
   description: string
   skillMd: string
-  scripts: string[]
-  findings: { severity: 'warn' | 'danger'; key: string; line: string }[]
+  files: { path: string; size: number; script: boolean }[]
+  findings: SkillFinding[]
   origin: string
+  source: string
+  revision: string | null
+  /** 'managed': se actualiza; 'unmanaged': ya hay una carpeta con ese nombre que la app no instaló. */
+  exists: 'managed' | 'unmanaged' | null
+  /** El repo tiene varias habilidades: elegir una carpeta y pedir otra vista previa. */
+  candidates: string[] | null
 }
 
 export interface IssueSummary {
