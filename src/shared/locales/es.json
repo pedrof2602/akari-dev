@@ -234,7 +234,7 @@
         "many_other": "Usó {{count}} herramientas"
       }
     },
-    "placeholderSlash": "Escribí un mensaje… (/ para usar una habilidad)",
+    "placeholderSlash": "Escribí… (/ para habilidades)",
     "fallback": "Tu suscripción se quedó sin cupo: sigo con {{model}}, en la misma copia y con un resumen de lo hecho."
   },
   "diff": {
@@ -349,7 +349,9 @@
     "checkKey": "Revisar key",
     "askAgent": "Pedirle al agente que lo arregle",
     "askAgentMessage": "Lo último falló. Revisá el error, arreglalo y seguí con el objetivo.",
-    "goBack": "Volver al estado anterior"
+    "goBack": "Volver al estado anterior",
+    "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
+    "budgetBody": "Para seguir este mes, confirmalo. También podés cambiar el tope o seguir con un modelo de tu suscripción."
   },
   "errors": {
     "unexpected": "Algo salió mal. Probá de nuevo.",
@@ -394,7 +396,8 @@
     "skill_unreadable": "No pude leer esta habilidad.",
     "recipe_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en Ajustes > Recetas o Cuentas.",
     "recipe_not_found": "No encontré esa receta.",
-    "recipe_not_waiting": "La receta no está esperando tu aprobación."
+    "recipe_not_waiting": "La receta no está esperando tu aprobación.",
+    "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})"
   },
   "project": {
     "init": {
@@ -615,11 +618,11 @@
   },
   "budget": {
     "limit": "Tope mensual",
-    "limitHint": "Aviso al 80% y confirmación antes de superarlo.",
+    "limitHint": "Gasto por API (OpenRouter y Anthropic). Aviso al 80% y confirmación antes de superarlo. 0 = sin tope.",
     "usage": "Uso del mes",
     "month": "Gasto del mes",
     "spent": "US$ {{spent}} de US$ {{budget}}",
-    "remaining": "créditos restantes en OpenRouter: US$ {{value}}",
+    "remaining": "a la key le quedan US$ {{value}} de su límite",
     "noKey": "Sin key de OpenRouter no hay gasto por API.",
     "apiError": "No pude consultar OpenRouter; muestro el gasto registrado por la app.",
     "tasks": "Tareas",
@@ -628,8 +631,17 @@
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
     "subscription": "suscripción",
-    "subscriptionNote": "La app no puede leer el cupo de tus suscripciones: solo muestra \"Sin cupo\" cuando el agente lo informa.",
-    "provider": "Cuenta"
+    "subscriptionNote": "Claude informa su cupo a través de su barra de estado mientras corre una tarea con la suscripción (por eso se ve con la hora del dato). Codex lo informa cuando se lo pedís.",
+    "provider": "Cuenta",
+    "apiTitle": "Gasto por API este mes",
+    "spentNoLimit": "US$ {{spent}} este mes, sin tope",
+    "overridden": "aceptaste superar el tope este mes",
+    "today": "Hoy: US$ {{value}}",
+    "subsTitle": "Cupo de tus suscripciones",
+    "costNote": "El costo por tarea con OpenRouter es el que calcula Claude Code y puede no coincidir con lo que cobra OpenRouter; el total del mes de arriba sale de OpenRouter.",
+    "allowMonth": "Seguir igual este mes",
+    "change": "Cambiar el tope",
+    "warn80": "Ya usaste US$ {{spent}} de tu tope de US$ {{budget}} este mes."
   },
   "advanced": {
     "shellWarning": "No pude leer el entorno de tu shell: puede faltar algo en PATH.",
@@ -821,5 +833,31 @@
     "label": "Habilidades",
     "hint": "para usar una habilidad",
     "project": "proyecto"
+  },
+  "usage": {
+    "window": "Cupo",
+    "week": "Semana",
+    "days_one": "{{count}} día",
+    "days_other": "{{count}} días",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "used": "{{pct}}% usado",
+    "resetsAt": "· se renueva a las {{time}}",
+    "resetsOn": "· se renueva el {{day}} a las {{time}}",
+    "asOf": "Dato de las {{time}}",
+    "of": {
+      "claude": "Cupo de tu suscripción de Claude",
+      "codex": "Cupo de tu cuenta de ChatGPT",
+      "openrouter": "Gasto de OpenRouter",
+      "anthropic": "Gasto de la API de Anthropic"
+    },
+    "month": "Mes: US$ {{spent}}",
+    "keyLeft": "quedan US$ {{value}} en la key",
+    "localNote": "Gasto registrado por la app (OpenRouter no respondió).",
+    "fromOpenRouter": "Según OpenRouter, este mes (UTC).",
+    "claudeLater": "El cupo de Claude se ve cuando corre una tarea con la suscripción",
+    "codexLogin": "Iniciá sesión en Codex para ver su cupo",
+    "notInstalled": "No instalado",
+    "unavailable": "Cupo no disponible"
   }
 }

@@ -29,7 +29,7 @@ async function launch(repo: string, lang = 'es', extraEnv: Record<string, string
   const fake = resolve('tests/e2e/fakebin')
   const app = await electron.launch({
     args: ['.', `--lang=${lang}`],
-    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, AKARI_E2E_MODELS: resolve('tests/e2e/openrouter-models.json'), PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8', ...extraEnv }
+    env: { ...process.env, AKARI_DATA_DIR: data, AKARI_E2E: '1', AKARI_E2E_PICK: repo, AKARI_E2E_MODELS: resolve('tests/e2e/openrouter-models.json'), AKARI_E2E_OR_KEY: resolve('tests/e2e/openrouter-key.json'), PATH: `${fake}:${process.env.PATH}`, SHELL: '/bin/sh', LANG: lang === 'es' ? 'es_AR.UTF-8' : 'en_US.UTF-8', ...extraEnv }
   })
   const page = await app.firstWindow()
   return { app, page, data }
@@ -397,3 +397,59 @@ test('Fase 6: receta Planificar → Construir → Revisar con modelos elegidos e
   expect(headless[0]).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash']))
   await app.close()
 })
+
+test('Fase 7: cupo de Claude y de Codex según el modelo, gasto de OpenRouter y tope mensual', async () => {
+  const repo = makeRepo()
+  const { app, page } = await launch(repo)
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+
+  // Claude: antes de correr una tarea no hay dato; al correr, la barra de estado trae el cupo.
+  await expect(page.getByText('El cupo de Claude se ve cuando corre una tarea con la suscripción')).toBeVisible()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Ver el cupo')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  const badge = page.locator('.detail-meta .usage-badge')
+  await expect(badge).toContainText('5 h')
+  await expect(badge).toContainText('24%')
+  await expect(badge).toContainText('Semana')
+  await shot(page, '70-claude-quota')
+  await page.getByRole('button', { name: 'Volver' }).click()
+
+  // Codex: el cupo de la cuenta de ChatGPT al elegir uno de sus modelos.
+  await page.getByRole('button', { name: 'Modelo' }).click()
+  await page.getByRole('dialog', { name: 'Modelo' }).getByRole('button', { name: 'GPT-6-Sol' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.composer .usage-badge')).toContainText('42%')
+
+  // OpenRouter: el gasto del mes según OpenRouter.
+  await page.getByRole('button', { name: 'Modelo' }).click()
+  await page.getByRole('dialog', { name: 'Modelo' }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.composer .usage-badge')).toContainText('Mes: US$ 3.20 / 20 · quedan US$ 6.80 en la key')
+
+  // Tope de US$ 2: la tarea por API no arranca hasta confirmar que seguís este mes.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Presupuesto y uso' }).click()
+  await expect(page.locator('.sub-usage').first()).toContainText('Semana')
+  await expect(page.getByText('42% usado')).toBeVisible()
+  const cap = page.getByLabel('Tope mensual')
+  await cap.fill('2')
+  await cap.blur()
+  await expect(page.getByText('US$ 3.20 de US$ 2')).toBeVisible()
+  await shot(page, '71-budget-tab')
+  await page.getByRole('button', { name: 'Tareas activas' }).click()
+  await page.getByRole('button', { name: 'Modelo' }).click()
+  await page.getByRole('dialog', { name: 'Modelo' }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
+  await page.keyboard.press('Escape')
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Gastar de más')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page.getByText('Llegaste a tu tope mensual de gasto por API (US$ 3.20 / US$ 2)')).toBeVisible({ timeout: 15_000 })
+  await shot(page, '72-budget-exceeded')
+  await page.getByRole('button', { name: 'Seguir igual este mes' }).click()
+  await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
+  await app.close()
+})
+

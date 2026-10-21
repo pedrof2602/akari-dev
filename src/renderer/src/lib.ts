@@ -38,7 +38,12 @@ export async function attempt<T>(fn: () => Promise<T>, opts: { retry?: boolean }
       kind: 'error',
       text: err.text,
       detail: getState().settings.guide === 'expert' ? err.detail : undefined,
-      actions: [fixAction(err.code) ?? (opts.retry === false ? undefined : { label: i18n.t('common.retry'), run: () => void attempt(fn, opts) })].filter(
+      actions: [
+        // Tope mensual: confirmar para este mes y reintentar lo mismo.
+        err.code === 'budget_exceeded'
+          ? { label: i18n.t('budget.allowMonth'), run: () => void call('budget:allowThisMonth').then(() => attempt(fn, opts)) }
+          : (fixAction(err.code) ?? (opts.retry === false ? undefined : { label: i18n.t('common.retry'), run: () => void attempt(fn, opts) }))
+      ].filter(
         (a): a is ToastAction => !!a
       )
     })

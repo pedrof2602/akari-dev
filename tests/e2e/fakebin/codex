@@ -13,6 +13,17 @@ if (args[0] === 'debug') {
   ] }))
   process.exit(0)
 }
+if (args[0] === 'app-server') {
+  // Protocolo JSON-RPC por stdio: handshake y cupo de la cuenta (como `codex app-server`).
+  require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+    const m = JSON.parse(line)
+    const reply = (result) => process.stdout.write(JSON.stringify({ id: m.id, result }) + '\n')
+    if (m.method === 'initialize') reply({ userAgent: 'codex-simulado' })
+    if (m.method === 'account/rateLimits/read')
+      reply({ rateLimits: { primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: 1900500000 }, planType: 'plus' } })
+  })
+  return
+}
 if (process.env.AKARI_FAKE_LOG) fs.appendFileSync(process.env.AKARI_FAKE_LOG, JSON.stringify({ bin: 'codex', args }) + '\n')
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
 out({ type: 'thread.started', thread_id: 'th-1' })

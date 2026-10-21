@@ -12,6 +12,7 @@ import { ChangesPanel, useChanges } from './ChangesPanel'
 import { Review } from './Review'
 import { ModelPicker } from './ModelPicker'
 import { RecipeProgress } from './RecipeProgress'
+import { UsageBadge } from './UsageBadge'
 
 export function TaskDetail({ task }: { task: Task }) {
   const { t } = useTranslation()
@@ -127,6 +128,7 @@ export function TaskDetail({ task }: { task: Task }) {
             </h1>
             <div className="detail-meta">
               <ModelName model={current} />
+              {!final && <UsageBadge provider={task.provider} />}
               <StatusLabel status={task.status} approximate={task.approximate} />
               {guide === 'expert' && (
                 <span className="mono small muted truncate" title={task.worktreePath}>
@@ -345,6 +347,32 @@ function StatusBanner({
           </Button>
           <Button variant="ghost" onClick={() => void act('folder', 'task:openEditor')}>
             {t('setup.edit')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  if (task.status === 'failed' && e?.code === 'budget_exceeded') {
+    return (
+      <div className="banner banner-warning" role="alert">
+        <div>
+          <strong>{t('failure.budget_exceeded', { detail: e.detail })}</strong>
+          <p className="small">{t('failure.budgetBody')}</p>
+        </div>
+        <div className="row">
+          <Button
+            variant="primary"
+            busy={busy === 'budget'}
+            onClick={async () => {
+              await attempt(() => call('budget:allowThisMonth'))
+              await act('budget', 'task:resume')
+            }}
+          >
+            {t('budget.allowMonth')}
+          </Button>
+          <Button onClick={() => setState({ view: 'settings', settingsTab: 'budget' })}>{t('budget.change')}</Button>
+          <Button variant="ghost" onClick={onDiscard}>
+            {t('failure.goBack')}
           </Button>
         </div>
       </div>

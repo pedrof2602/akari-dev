@@ -7,6 +7,7 @@ import { getState, openTask, setState, toast, upsertTask, useStore } from '../st
 import type { ModelChoice, Recipe, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
 import { ModelPicker } from './ModelPicker'
+import { UsageBadge } from './UsageBadge'
 import { IssuePicker } from './IssuePicker'
 import { useSlashCommands, useSlashMenu } from './SlashMenu'
 
@@ -105,6 +106,7 @@ export function Composer() {
         {!recipeId && (
           <div className="composer-mode">
             <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
+            <UsageBadge provider={model.provider} />
             <Help term="model" />
           </div>
         )}

@@ -835,6 +835,7 @@ textarea:focus {
 }
 .banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
@@ -2271,3 +2272,71 @@ td.diff-add + .ln {
     padding: var(--space-8);
   }
 }
+
+/* El texto del aviso ocupa el ancho disponible; los botones bajan si no entran. */
+.banner > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* ---------- Uso y cupo ---------- */
+.usage-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+button.usage-badge:hover {
+  background: var(--surface-2);
+}
+.usage-win {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.usage-bar {
+  display: inline-block;
+  width: 36px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.usage-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+}
+.usage-bar.tone-warn > span {
+  background: var(--warning);
+}
+.usage-bar.tone-danger > span {
+  background: var(--danger);
+}
+.tone-text-warn {
+  color: var(--warning);
+}
+.tone-text-danger {
+  color: var(--danger);
+}
+.sub-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.sub-window {
+  display: grid;
+  grid-template-columns: 90px minmax(120px, 1fr) 90px minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+

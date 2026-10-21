@@ -52,6 +52,8 @@ export interface TaskManagerDeps {
   summarizer: Summarizer
   gh: GhClient
   settings: () => Pick<Settings, 'mergeStrategy' | 'inactivityMinutes' | 'onNoQuota' | 'fallbackModel'>
+  /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
+  budget?: { check(t: Task): Promise<void> }
 }
 
 export class TaskError extends Error {
@@ -102,6 +104,8 @@ export class TaskManager {
   private firstPrompts = new Map<string, string>()
   /** Generación de la sesión de cada tarea: lo que llegue de una sesión anterior (por ejemplo su "exit" tardío) se ignora. */
   private gens = new Map<string, number>()
+  /** Sesiones que están arrancando: todavía no están en `sessions`, pero no son huérfanas ni se arrancan dos veces. */
+  private starting = new Set<string>()
   private stopping = new Set<string>()
   private watchers = new Map<string, NodeJS.Timeout>()
   private staleSet = new Set<string>()
@@ -216,9 +220,7 @@ export class TaskManager {
         }
       }
     }
-    const prompt = this.firstPrompts.get(taskId) ?? t.goal
-    this.firstPrompts.delete(taskId)
-    await this.startAgent(taskId, prompt, null)
+    await this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null)
   }
 
   /**
@@ -231,6 +233,7 @@ export class TaskManager {
     const same = t.provider === m.provider && t.model === m.model && t.effort === m.effort
     const s = this.sessions.get(taskId)
     if (same && s) {
+      await this.checkBudget(t)
       this.update(taskId, { status: 'working', pendingApproval: null, error: null })
       s.send(prompt)
       return
@@ -261,19 +264,25 @@ export class TaskManager {
 
   private async startAgent(taskId: string, prompt: string, resumeId: string | null): Promise<void> {
     const t = this.mustTask(taskId)
-    if (this.sessions.has(taskId)) return
+    if (this.sessions.has(taskId) || this.starting.has(taskId)) return
+    this.starting.add(taskId)
     // Reanudar sin mensaje deja al agente esperando: no está "Trabajando".
     this.update(taskId, { status: prompt ? 'working' : 'waiting', error: null, pendingApproval: null })
     const gen = (this.gens.get(taskId) ?? 0) + 1
     this.gens.set(taskId, gen)
     this.stopping.delete(taskId)
     try {
+      await this.checkBudget(t)
       const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId) })
       this.sessions.set(taskId, session)
+      // El primer mensaje se guarda hasta que el agente arranca de verdad (por ejemplo, si lo frenó el tope).
+      this.firstPrompts.delete(taskId)
       this.watchChanges(taskId)
     } catch (e) {
       const err = e instanceof TaskError ? { code: e.code, detail: e.detail } : { code: 'spawn', detail: (e as Error).message }
       this.update(taskId, { status: 'failed', error: err })
+    } finally {
+      this.starting.delete(taskId)
     }
   }
 
@@ -393,6 +402,7 @@ export class TaskManager {
   async sendMessage(taskId: string, text: string): Promise<void> {
     const s = this.sessions.get(taskId)
     if (s) {
+      await this.checkBudget(this.mustTask(taskId))
       s.send(text)
       return
     }
@@ -407,6 +417,9 @@ export class TaskManager {
   async resume(taskId: string): Promise<void> {
     const t = this.mustTask(taskId)
     if (this.sessions.has(taskId)) return
+    // Nunca llegó a correr (falló al arrancar): empieza con su primer mensaje en lugar de reanudar una sesión vacía.
+    if (!t.agentSessionId && !this.d.store.listMessages(taskId).length && !this.d.store.getTranscript(taskId))
+      return this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null)
     const resumeId = t.provider === 'codex' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
     if (!resumeId) return this.startAgent(taskId, t.goal, null)
     await this.startAgent(taskId, '', resumeId)
@@ -446,6 +459,11 @@ export class TaskManager {
     }
     this.d.store.updateTask(taskId, { ...choice, sessionId: randomUUID(), agentSessionId: null })
     await this.startAgent(taskId, await this.continuationPrompt(t), null)
+  }
+
+  /** Solo los proveedores que se facturan por uso cuentan para el tope. */
+  private async checkBudget(t: Task): Promise<void> {
+    if (t.provider === 'openrouter' || t.provider === 'anthropic') await this.d.budget?.check(t)
   }
 
   /** Suscripción sin cupo: si elegiste seguir sola, cambia al modelo de respaldo en la misma copia; si no, espera. */
@@ -750,7 +768,7 @@ export class TaskManager {
   async reconcile(): Promise<{ strayWorktrees: string[] }> {
     for (const t of this.d.store.listTasks()) {
       // Se puede llamar con la app andando (reubicar un proyecto): nunca pisar tareas vivas.
-      if (this.sessions.has(t.id)) continue
+      if (this.sessions.has(t.id) || this.starting.has(t.id)) continue
       const project = this.d.store.getProject(t.projectId)
       if (t.status === 'closing') {
         try {

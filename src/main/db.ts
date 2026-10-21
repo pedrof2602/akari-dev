@@ -230,8 +230,12 @@ export class Store {
     const day = new Date().toISOString().slice(0, 10)
     this.db.prepare('INSERT INTO spend (task_id, provider, cost_usd, day, tokens) VALUES (?, ?, ?, ?, ?)').run(taskId, provider, costUsd, day, tokens)
   }
-  monthSpend(month: string): number {
-    const r = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ?").get(month) as Row
+  monthSpend(month: string, provider?: Provider): number {
+    const r = (
+      provider
+        ? this.db.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ? AND provider = ?').get(month, provider)
+        : this.db.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ?').get(month)
+    ) as Row
     return r.s as number
   }
   usageByProvider(month: string): { provider: Provider; tasks: number; minutes: number; costUsd: number }[] {

@@ -99,7 +99,9 @@ export function writeSessionSettings(dir: string, sessionId: string, hookCommand
   const hooks: Record<string, unknown[]> = {}
   for (const ev of EVENTS) hooks[ev] = [{ hooks: [{ type: 'command', command: `${hookCommand} ${ev}`, timeout: 5 }] }]
   const file = join(dir, `${sessionId}.json`)
-  writeFileSync(file, JSON.stringify({ hooks }, null, 2), { mode: 0o600 })
+  // La barra de estado es la vía oficial por la que Claude Code informa el cupo de la suscripción (`rate_limits`).
+  const statusLine = { type: 'command', command: `${hookCommand} StatusLine`, padding: 0 }
+  writeFileSync(file, JSON.stringify({ hooks, statusLine }, null, 2), { mode: 0o600 })
   return file
 }
 

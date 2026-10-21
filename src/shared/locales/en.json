@@ -234,7 +234,7 @@
         "many_other": "Used {{count}} tools"
       }
     },
-    "placeholderSlash": "Write a message… (/ to use a skill)",
+    "placeholderSlash": "Write… (/ for skills)",
     "fallback": "Your subscription ran out of quota: continuing with {{model}}, in the same copy and with a summary of what's been done."
   },
   "diff": {
@@ -349,7 +349,9 @@
     "checkKey": "Check key",
     "askAgent": "Ask the agent to fix it",
     "askAgentMessage": "The last step failed. Look at the error, fix it and continue with the goal.",
-    "goBack": "Go back to the previous state"
+    "goBack": "Go back to the previous state",
+    "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
+    "budgetBody": "To keep going this month, confirm it. You can also change the cap or continue with a model from your subscription."
   },
   "errors": {
     "unexpected": "Something went wrong. Try again.",
@@ -394,7 +396,8 @@
     "skill_unreadable": "Couldn't read this skill.",
     "recipe_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check Settings > Recipes or Accounts.",
     "recipe_not_found": "Recipe not found.",
-    "recipe_not_waiting": "The recipe isn't waiting for your approval."
+    "recipe_not_waiting": "The recipe isn't waiting for your approval.",
+    "budget_exceeded": "You reached your monthly API spend cap ({{detail}})"
   },
   "project": {
     "init": {
@@ -615,11 +618,11 @@
   },
   "budget": {
     "limit": "Monthly cap",
-    "limitHint": "Warning at 80% and confirmation before going over.",
+    "limitHint": "API spend (OpenRouter and Anthropic). Warning at 80% and confirmation before going over. 0 = no cap.",
     "usage": "This month's usage",
     "month": "Spend this month",
     "spent": "US$ {{spent}} of US$ {{budget}}",
-    "remaining": "credits left on OpenRouter: US$ {{value}}",
+    "remaining": "the key has US$ {{value}} left of its limit",
     "noKey": "Without an OpenRouter key there's no API spend.",
     "apiError": "Couldn't reach OpenRouter; showing the spend recorded by the app.",
     "tasks": "Tasks",
@@ -628,8 +631,17 @@
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
     "subscription": "subscription",
-    "subscriptionNote": "The app can't read your subscriptions' quota: it only shows \"Out of quota\" when the agent reports it.",
-    "provider": "Account"
+    "subscriptionNote": "Claude reports its quota through its status line while a task runs on your subscription (that's why it shows the time of the data). Codex reports it when asked.",
+    "provider": "Account",
+    "apiTitle": "API spend this month",
+    "spentNoLimit": "US$ {{spent}} this month, no cap",
+    "overridden": "you agreed to go over the cap this month",
+    "today": "Today: US$ {{value}}",
+    "subsTitle": "Your subscriptions' quota",
+    "costNote": "Per-task cost on OpenRouter is Claude Code's estimate and may differ from what OpenRouter charges; the month total above comes from OpenRouter.",
+    "allowMonth": "Keep going this month",
+    "change": "Change the cap",
+    "warn80": "You've used US$ {{spent}} of your US$ {{budget}} cap this month."
   },
   "advanced": {
     "shellWarning": "Couldn't read your shell environment: something may be missing from PATH.",
@@ -821,5 +833,31 @@
     "label": "Skills",
     "hint": "to use a skill",
     "project": "project"
+  },
+  "usage": {
+    "window": "Quota",
+    "week": "Week",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "used": "{{pct}}% used",
+    "resetsAt": "· resets at {{time}}",
+    "resetsOn": "· resets {{day}} at {{time}}",
+    "asOf": "As of {{time}}",
+    "of": {
+      "claude": "Your Claude subscription quota",
+      "codex": "Your ChatGPT account quota",
+      "openrouter": "OpenRouter spend",
+      "anthropic": "Anthropic API spend"
+    },
+    "month": "Month: US$ {{spent}}",
+    "keyLeft": "US$ {{value}} left on the key",
+    "localNote": "Spend recorded by the app (OpenRouter didn't respond).",
+    "fromOpenRouter": "According to OpenRouter, this month (UTC).",
+    "claudeLater": "Claude's quota shows up once a task runs on your subscription",
+    "codexLogin": "Sign in to Codex to see its quota",
+    "notInstalled": "Not installed",
+    "unavailable": "Quota unavailable"
   }
 }

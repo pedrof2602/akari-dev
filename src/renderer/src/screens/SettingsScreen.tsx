@@ -5,7 +5,8 @@ import { call } from '../api'
 import { attempt, updateSettings } from '../lib'
 import { setState, toast, useStore, type AppState } from '../store'
 import type { Settings } from '../../../shared/settings'
-import type { UsageData } from '../../../shared/types'
+import type { BudgetStatus, Provider } from '../../../shared/types'
+import { resetText, useProviderUsage, windowName } from '../components/UsageBadge'
 import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
 import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
 import { ModelPicker, useModels } from '../components/ModelPicker'
@@ -252,12 +253,15 @@ function Models() {
   )
 }
 
+type BudgetInfo = BudgetStatus & { byProvider: { provider: Provider; tasks: number; minutes: number; costUsd: number }[] }
+
 function Budget() {
   const { t } = useTranslation()
   const budget = useStore((s) => s.settings.monthlyBudgetUsd)
-  const [usage, setUsage] = useState<UsageData | null>(null)
-  useEffect(() => void call<UsageData>('usage:get').then(setUsage).catch(() => setUsage(null)), [])
-  const pct = usage?.monthSpendUsd != null && budget > 0 ? Math.min(100, (usage.monthSpendUsd / budget) * 100) : 0
+  const [info, setInfo] = useState<BudgetInfo | null>(null)
+  const load = () => void call<BudgetInfo>('usage:budget').then(setInfo).catch(() => setInfo(null))
+  useEffect(load, [budget])
+  const pct = info && budget > 0 ? Math.min(100, (info.monthUsd / budget) * 100) : 0
   return (
     <>
       <Field label={t('budget.limit')} hint={t('budget.limitHint')}>
@@ -266,19 +270,30 @@ function Budget() {
           <input className="input narrow" type="number" min={0} step={1} defaultValue={budget} onBlur={(e) => void updateSettings({ monthlyBudgetUsd: Math.max(0, Number(e.target.value) || 0) })} aria-label={t('budget.limit')} />
         </div>
       </Field>
-      <h2 className="section-title">{t('budget.usage')}</h2>
-      {!usage ? (
+      <h2 className="section-title">{t('budget.apiTitle')}</h2>
+      {!info ? (
         <Spinner />
       ) : (
         <>
-          <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={usage.monthSpendUsd ?? 0} aria-label={t('budget.month')}>
-            <div className={`meter-fill ${pct >= 80 ? 'warn' : ''}`} style={{ width: `${pct}%` }} />
-          </div>
+          {budget > 0 && (
+            <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={info.monthUsd} aria-label={t('budget.month')}>
+              <div className={`meter-fill ${pct >= 80 ? 'warn' : ''}`} style={{ width: `${pct}%` }} />
+            </div>
+          )}
           <p>
-            {usage.monthSpendUsd != null ? t('budget.spent', { spent: usage.monthSpendUsd.toFixed(2), budget: budget.toFixed(0) }) : t('budget.noKey')}
-            {usage.remainingUsd != null && <span className="muted"> · {t('budget.remaining', { value: usage.remainingUsd.toFixed(2) })}</span>}
+            {budget > 0 ? t('budget.spent', { spent: info.monthUsd.toFixed(2), budget: budget.toFixed(0) }) : t('budget.spentNoLimit', { spent: info.monthUsd.toFixed(2) })}
+            {info.overridden && <span className="muted"> · {t('budget.overridden')}</span>}
           </p>
-          {usage.error && <p className="muted small">{t('budget.apiError')}</p>}
+          <ApiUsage provider="openrouter" />
+        </>
+      )}
+      <h2 className="section-title">{t('budget.subsTitle')}</h2>
+      <SubscriptionUsageRow provider="claude" />
+      <SubscriptionUsageRow provider="codex" />
+      <p className="muted small">{t('budget.subscriptionNote')}</p>
+      {info && (
+        <>
+          <h2 className="section-title">{t('budget.usage')}</h2>
           <table className="usage-table">
             <thead>
               <tr>
@@ -289,7 +304,7 @@ function Budget() {
               </tr>
             </thead>
             <tbody>
-              {usage.byProvider.map((m) => (
+              {info.byProvider.map((m) => (
                 <tr key={m.provider}>
                   <td>
                     <ProviderDot provider={m.provider} /> {t(`models.section.${m.provider}`)}
@@ -301,10 +316,57 @@ function Budget() {
               ))}
             </tbody>
           </table>
-          <p className="muted small">{t('budget.subscriptionNote')}</p>
+          <p className="muted small">{t('budget.costNote')}</p>
         </>
       )}
     </>
+  )
+}
+
+function ApiUsage({ provider }: { provider: 'openrouter' }) {
+  const { t } = useTranslation()
+  const u = useProviderUsage(provider)
+  if (!u) return null
+  if (u.error === 'no_key') return <p className="muted small">{t('budget.noKey')}</p>
+  const s = u.spend
+  return (
+    <p className="muted small">
+      {s && s.dayUsd != null && t('budget.today', { value: s.dayUsd.toFixed(2) })}
+      {s?.keyRemainingUsd != null && ` · ${t('budget.remaining', { value: s.keyRemainingUsd.toFixed(2) })}`}
+      {u.error && ` ${t('budget.apiError')}`}
+    </p>
+  )
+}
+
+function SubscriptionUsageRow({ provider }: { provider: 'claude' | 'codex' }) {
+  const { t, i18n } = useTranslation()
+  const u = useProviderUsage(provider)
+  return (
+    <div className="sub-usage">
+      <div className="row">
+        <ProviderDot provider={provider} /> <strong>{t(`models.section.${provider}`)}</strong>
+        {u?.subscription?.plan && <span className="chip">{u.subscription.plan}</span>}
+      </div>
+      {!u ? (
+        <Spinner />
+      ) : u.subscription ? (
+        <>
+          {u.subscription.windows.map((w, i) => (
+            <div key={i} className="sub-window">
+              <span className="sub-name">{windowName(t, w)}</span>
+              <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.usedPercent} aria-label={windowName(t, w)}>
+                <div className={`meter-fill ${w.usedPercent >= 80 ? 'warn' : ''}`} style={{ width: `${Math.min(100, w.usedPercent)}%` }} />
+              </div>
+              <span className="small">{t('usage.used', { pct: Math.round(w.usedPercent) })}</span>
+              <span className="muted small">{resetText(t, w.resetsAt, i18n.language)}</span>
+            </div>
+          ))}
+          <p className="muted small">{t('usage.asOf', { time: new Date(u.subscription.at).toLocaleString(i18n.language, { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) })}</p>
+        </>
+      ) : (
+        <p className="muted small">{u.error === 'no_session' ? t('usage.claudeLater') : u.error === 'not_logged_in' ? t('usage.codexLogin') : u.error === 'not_installed' ? t('usage.notInstalled') : t('usage.unavailable')}</p>
+      )}
+    </div>
   )
 }
 

@@ -17,6 +17,7 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createRecipes } from './recipes'
+import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
 import { claudeUserDir } from './profiles'
@@ -82,9 +83,47 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   }
   const baseEnv = async () => ({ ...(await shellEnvPromise).env })
 
+  const usage = createUsage({
+    cacheFile: join(paths.cache, 'usage.json'),
+    openrouterKey: () => secrets.get('openrouter'),
+    codex: async () => {
+      const env = await launcher.envFor('codex')
+      const bin = whichAll('codex', env.PATH)[0]
+      return bin ? { bin, env } : null
+    },
+    localMonthSpend: (provider) => store.monthSpend(monthOf(), provider),
+    // e2e: respuesta fija de /api/v1/key en lugar de la red.
+    fetchImpl:
+      process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_OR_KEY
+        ? async () => new Response(readFileSync(process.env.AKARI_E2E_OR_KEY!, 'utf8'))
+        : undefined
+  })
+  let budgetWarned = ''
+  const budget = {
+    async check() {
+      const s = settings.get()
+      if (!s.monthlyBudgetUsd) return
+      const spent = await usage.monthSpend()
+      const month = monthOf()
+      if (spent >= s.monthlyBudgetUsd && s.budgetOverrideMonth !== month) throw new TaskError('budget_exceeded', `US$ ${spent.toFixed(2)} / US$ ${s.monthlyBudgetUsd}`)
+      if (spent >= 0.8 * s.monthlyBudgetUsd && budgetWarned !== month) {
+        budgetWarned = month
+        send('app:budget', { spentUsd: spent, budgetUsd: s.monthlyBudgetUsd })
+      }
+    }
+  }
+
   const hooks = new HookServer(
     join(paths.runtime, 'hooks.sock'),
-    (taskId, msg) => tasks.session(taskId)?.onHook?.(msg.event, msg.payload),
+    (taskId, msg) => {
+      // La barra de estado trae el cupo de tu suscripción: se guarda y se avisa a la interfaz.
+      if (msg.event === 'StatusLine') {
+        usage.recordClaude((msg.payload as { rate_limits?: unknown }).rate_limits)
+        send('usage:changed', { provider: 'claude' })
+        return
+      }
+      tasks.session(taskId)?.onHook?.(msg.event, msg.payload)
+    },
     (e) => log.error('socket de hooks', e)
   )
   void hooks.start().catch((e) => log.error('No pude abrir el socket de hooks', e))
@@ -136,6 +175,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     launcher,
     gh,
     settings: () => settings.get(),
+    budget,
     summarizer: {
       async summarize(task, diff) {
         const key = secrets.get('openrouter')
@@ -388,7 +428,17 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       if (!p) throw new TaskError('project_not_found')
       return gh.issues(p.path)
     },
-    'usage:get': () => ({ notImplemented: true }),
+    'usage:get': ({ provider, refresh }) => usage.get(provider, refresh),
+    'usage:budget': async () => {
+      const s = settings.get()
+      return {
+        monthUsd: await usage.monthSpend(),
+        budgetUsd: s.monthlyBudgetUsd,
+        overridden: s.budgetOverrideMonth === monthOf(),
+        byProvider: store.usageByProvider(monthOf())
+      }
+    },
+    'budget:allowThisMonth': () => settings.update({ budgetOverrideMonth: monthOf() }),
     'skills:catalog': ({ query }) => skills.catalog(query),
     'skills:installed': () => skills.installed(),
     'skills:preview': ({ source, path }) => skills.preview(source, path),

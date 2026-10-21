@@ -27,6 +27,12 @@ if (!args.includes('-p')) {
   process.stdout.write('\x1b[1mClaude simulado\x1b[0m\r\n> ' + prompt + '\r\n')
   hook('SessionStart')
   hook('UserPromptSubmit')
+  // Barra de estado: Claude Code le pasa el cupo de la suscripción (rate_limits) y muestra lo que imprime.
+  const status = settingsFile && JSON.parse(fs.readFileSync(settingsFile, 'utf8')).statusLine
+  if (status) {
+    const line = execSync(status.command, { input: JSON.stringify({ model: { display_name: 'Opus' }, rate_limits: { five_hour: { used_percentage: 23.5, resets_at: Math.floor(Date.now() / 1000) + 3600 }, seven_day: { used_percentage: 41.2, resets_at: Math.floor(Date.now() / 1000) + 86400 * 3 } } }), shell: '/bin/sh' }).toString().trim()
+    process.stdout.write(line + '\r\n')
+  }
   setTimeout(() => {
     hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm install' } })
     process.stdout.write('¿Permitir npm install? (y/n) ')

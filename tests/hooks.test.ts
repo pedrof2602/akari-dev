@@ -52,7 +52,7 @@ describe('registro de hooks por sesión', () => {
     expect(file.startsWith(dir)).toBe(true)
     expect(statSync(file).mode & 0o777).toBe(0o600)
     const json = JSON.parse(readFileSync(file, 'utf8'))
-    expect(Object.keys(json)).toEqual(['hooks'])
+    expect(Object.keys(json)).toEqual(['hooks', 'statusLine'])
     expect(json.hooks.Stop[0].hooks[0].command).toContain('Stop')
     expect(snapshot()).toEqual(before)
   })
@@ -76,3 +76,14 @@ describe('señales de Calidad a partir de hooks', () => {
     void s.stop()
   })
 })
+
+describe('barra de estado', () => {
+  it('escribe una línea con el cupo y reenvía solo rate_limits', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const script = join(process.cwd(), 'resources/hook/akari-hook.cjs')
+    const input = JSON.stringify({ cwd: '/secreto', rate_limits: { five_hour: { used_percentage: 23.5 }, seven_day: { used_percentage: 41.2 } } })
+    const out = execFileSync(process.execPath, [script, 'StatusLine'], { input, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', AKARI_HOOK_SOCKET: join(tmp(), 'no.sock'), AKARI_HOOK_TOKEN: 't' } })
+    expect(out.toString()).toBe('Akari · cupo 5 h 24% · 7 d 41%\n')
+  })
+})
+

@@ -262,11 +262,41 @@ export interface IssueSummary {
   labels: string[]
 }
 
-export interface UsageData {
-  monthSpendUsd: number | null
-  limitUsd: number | null
-  remainingUsd: number | null
+/** Una ventana de cupo de una suscripción (por ejemplo, 5 horas o 7 días). */
+export interface LimitWindow {
+  usedPercent: number
+  windowMinutes: number | null
+  /** ms desde epoch. */
+  resetsAt: number | null
+}
+
+export interface SubscriptionUsage {
+  windows: LimitWindow[]
+  plan: string | null
+  /** Cuándo se leyó (ms). */
+  at: number
+}
+
+export interface ApiSpend {
+  monthUsd: number
+  dayUsd: number | null
+  keyLimitUsd: number | null
+  keyRemainingUsd: number | null
+  /** 'openrouter': lo informa OpenRouter; 'local': lo registró la app. */
+  source: 'openrouter' | 'local'
+}
+
+/** Cupo o gasto del proveedor con el que trabajás. Suscripciones: ventanas de cupo; por API: gasto. */
+export interface ProviderUsage {
+  provider: Provider
+  subscription?: SubscriptionUsage | null
+  spend?: ApiSpend | null
+  error?: string
+}
+
+export interface BudgetStatus {
+  monthUsd: number
   budgetUsd: number
-  byProvider: { provider: Provider; tasks: number; minutes: number; costUsd: number }[]
-  error: string | null
+  /** El tope se superó este mes y aceptaste seguir. */
+  overridden: boolean
 }

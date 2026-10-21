@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { call, on } from './api'
 import i18n, { systemLang } from './i18n'
-import { getState, openTask, setState, upsertTask, useStore } from './store'
+import { getState, openTask, setState, toast, upsertTask, useStore } from './store'
 import type { Settings } from '../../shared/settings'
 import type { Project, Task, TaskStatus } from '../../shared/types'
 import { chime } from './sound'
@@ -53,6 +53,9 @@ export function App() {
     const offs = [
       on<Task>('task:changed', upsertTask),
       on<string>('nav:openTask', (id) => openTask(id)),
+      on<{ spentUsd: number; budgetUsd: number }>('app:budget', ({ spentUsd, budgetUsd }) =>
+        toast({ kind: 'info', text: i18n.t('budget.warn80', { spent: spentUsd.toFixed(2), budget: budgetUsd }), actions: [{ label: i18n.t('budget.change'), run: () => setState({ view: 'settings', settingsTab: 'budget' }) }] })
+      ),
       on<{ ok: boolean }>('app:envReady', ({ ok }) => setState({ shellEnvOk: ok })),
       on<{ taskId: string; stale: boolean }>('task:stale', ({ taskId, stale }) => setState((s) => ({ stale: { ...s.stale, [taskId]: stale } }))),
       on<{ status: TaskStatus }>('app:sound', ({ status }) => chime(status === 'ready' ? 'done' : status === 'failed' || status === 'no_quota' || status === 'prep_failed' ? 'error' : 'attention'))
