@@ -8,7 +8,7 @@ import type { Settings } from '../../../shared/settings'
 import type { UsageData } from '../../../shared/types'
 import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
 import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
-import { useModels } from '../components/ModelPicker'
+import { ModelPicker, useModels } from '../components/ModelPicker'
 
 export function GuidePicker() {
   const { t } = useTranslation()
@@ -119,10 +119,50 @@ function Accounts() {
 function Models() {
   const { t } = useTranslation()
   const summary = useStore((s) => s.settings.summaryModel)
+  const s = useStore((x) => x.settings)
   const { catalog } = useModels()
+  const fallback = s.fallbackModel ?? { provider: 'openrouter' as const, model: null, effort: null }
   return (
     <>
       <p className="muted">{t('models.intro')}</p>
+      <Field label={t('models.newTask')} hint={t('models.newTaskHint')}>
+        <div className="stack">
+          <Select
+            k="newTaskModel"
+            label={t('models.newTask')}
+            options={[
+              { value: 'last', label: t('models.newTaskLast') },
+              { value: 'fixed', label: t('models.newTaskFixed') }
+            ]}
+          />
+          {s.newTaskModel === 'fixed' && <ModelPicker value={s.defaultModel} onChange={(m) => void updateSettings({ defaultModel: m })} label={t('models.newTaskFixed')} />}
+        </div>
+      </Field>
+      <Field label={t('models.noQuota')} hint={t('models.noQuotaHint')}>
+        <div className="stack">
+          <Select
+            k="onNoQuota"
+            label={t('models.noQuota')}
+            options={[
+              { value: 'ask', label: t('models.noQuotaAsk') },
+              { value: 'switch', label: t('models.noQuotaSwitch') }
+            ]}
+          />
+          {s.onNoQuota === 'switch' && (
+            <>
+              <ModelPicker value={fallback} onChange={(m) => void updateSettings({ fallbackModel: m })} label={t('models.noQuotaSwitch')} />
+              {(!s.fallbackModel || (s.fallbackModel.provider === 'openrouter' && !s.fallbackModel.model)) && (
+                <p className="callout callout-warning" role="alert">
+                  <TriangleAlert size={16} aria-hidden /> {t('models.noQuotaPick')}
+                </p>
+              )}
+              {s.fallbackModel && (s.fallbackModel.provider === 'claude' || s.fallbackModel.provider === 'codex') && (
+                <p className="muted small">{t('models.noQuotaSubscription')}</p>
+              )}
+            </>
+          )}
+        </div>
+      </Field>
       <Field label={t('models.summary')} hint={t('models.summaryHint')}>
         <input
           className="input mono"

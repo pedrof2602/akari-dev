@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, rmSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { ChatEntry, FileChange, ModelChoice, Project, ReviewData, Task, TaskStatus } from '../shared/types'
+import type { Settings } from '../shared/settings'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
 import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } from './agents/types'
 import { stripAnsi } from './agents/ringBuffer'
@@ -50,7 +51,7 @@ export interface TaskManagerDeps {
   events: TaskEvents
   summarizer: Summarizer
   gh: GhClient
-  settings: () => { mergeStrategy: 'merge' | 'squash'; inactivityMinutes: number }
+  settings: () => Pick<Settings, 'mergeStrategy' | 'inactivityMinutes' | 'onNoQuota' | 'fallbackModel'>
 }
 
 export class TaskError extends Error {
@@ -309,7 +310,7 @@ export class TaskManager {
         if (t.status === 'working') this.update(taskId, { status: 'waiting' })
         break
       case 'no_quota':
-        this.update(taskId, { status: 'no_quota', pendingApproval: null })
+        await this.onNoQuota(t)
         break
       case 'failed':
         this.update(taskId, { status: 'failed', error: { code: s.code, detail: s.detail }, pendingApproval: null })
@@ -408,6 +409,26 @@ export class TaskManager {
     }
     this.d.store.updateTask(taskId, { ...choice, sessionId: randomUUID(), agentSessionId: null })
     await this.startAgent(taskId, await this.continuationPrompt(t), null)
+  }
+
+  /** Suscripción sin cupo: si elegiste seguir sola, cambia al modelo de respaldo en la misma copia; si no, espera. */
+  private async onNoQuota(t: Task): Promise<void> {
+    const s = this.d.settings()
+    const fb = s.fallbackModel
+    const subscription = t.provider === 'claude' || t.provider === 'codex'
+    if (s.onNoQuota !== 'switch' || !fb || !subscription || fb.provider === t.provider) {
+      this.update(t.id, { status: 'no_quota', pendingApproval: null })
+      return
+    }
+    const entry: ChatEntry = { id: `fallback-${Date.now()}`, kind: 'system', text: `fallback:${fb.provider}:${fb.model ?? ''}`, ts: Date.now() }
+    this.d.store.upsertMessage(t.id, entry)
+    this.d.events.entry(t.id, entry)
+    try {
+      await this.switchModel(t.id, fb)
+    } catch (e) {
+      const err = e instanceof TaskError ? e : new TaskError('agent_error', (e as Error).message)
+      this.update(t.id, { status: 'no_quota', pendingApproval: null, error: { code: err.code, detail: err.detail } })
+    }
   }
 
   async continuationPrompt(t: Task): Promise<string> {

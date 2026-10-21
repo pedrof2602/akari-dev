@@ -234,7 +234,8 @@
         "many_other": "Usó {{count}} herramientas"
       }
     },
-    "placeholderSlash": "Escribí un mensaje… (/ para usar una habilidad)"
+    "placeholderSlash": "Escribí un mensaje… (/ para usar una habilidad)",
+    "fallback": "Tu suscripción se quedó sin cupo: sigo con {{model}}, en la misma copia y con un resumen de lo hecho."
   },
   "diff": {
     "kind": {
@@ -546,7 +547,7 @@
     "about": "Sin telemetría. Tus datos quedan en esta máquina."
   },
   "models": {
-    "intro": "El modelo y el esfuerzo se eligen en cada tarea, desde la caja de \"¿Qué querés construir?\". La próxima tarea arranca con el último que usaste.",
+    "intro": "El modelo y el esfuerzo se eligen en cada tarea, desde la caja de \"¿Qué querés construir?\". Acá configurás con cuál arranca y qué pasa cuando tu suscripción se queda sin cupo.",
     "summary": "Modelo para resúmenes",
     "summaryHint": "Modelo de OpenRouter que resume el diff en la revisión. Conviene uno barato.",
     "browse": "Ver modelos en openrouter.ai",
@@ -595,7 +596,17 @@
     "apiTitle": "Tareas con OpenRouter o API key",
     "apiSkills": "Corren con una configuración de Claude Code aparte, que no ve tu sesión de la suscripción. Igual usan tus habilidades de ~/.claude/skills (menos las de tu cuenta de claude.ai).",
     "shareMcp": "Usar mis MCP también",
-    "shareMcpHint": "Les pasa tus servidores MCP de Claude Code (por ejemplo Context7). Lo que devuelvan se manda al modelo de OpenRouter o de la API: activalo solo si estás de acuerdo con eso."
+    "shareMcpHint": "Les pasa tus servidores MCP de Claude Code (por ejemplo Context7). Lo que devuelvan se manda al modelo de OpenRouter o de la API: activalo solo si estás de acuerdo con eso.",
+    "newTask": "Modelo para tareas nuevas",
+    "newTaskHint": "Con qué modelo arranca la caja de tarea. Siempre lo podés cambiar antes de empezar.",
+    "newTaskLast": "Recordar el último que usé",
+    "newTaskFixed": "Siempre este:",
+    "noQuota": "Si tu suscripción se queda sin cupo",
+    "noQuotaHint": "Vale para Claude y ChatGPT, en tareas y en cada paso de una receta. La tarea sigue en la misma copia, con un resumen de lo hecho.",
+    "noQuotaAsk": "Esperar y preguntarme",
+    "noQuotaSwitch": "Seguir sola con:",
+    "noQuotaPick": "Elegí el modelo con el que seguir; sin modelo, la tarea espera como con \"Preguntarme\".",
+    "noQuotaSubscription": "Es otra suscripción: si también se queda sin cupo, la tarea espera."
   },
   "budget": {
     "limit": "Tope mensual",

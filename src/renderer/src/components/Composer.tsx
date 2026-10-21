@@ -16,7 +16,10 @@ export function Composer() {
   const projectId = useStore((s) => s.projectId)
   const focusTick = useStore((s) => s.composerFocus)
   const [goal, setGoal] = useState('')
-  const [model, setModel] = useState<ModelChoice>(() => getState().settings.lastModel)
+  const [model, setModel] = useState<ModelChoice>(() => {
+    const s = getState().settings
+    return s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel
+  })
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [recipeId, setRecipeId] = useState('')
   const [baseRef, setBaseRef] = useState('')

@@ -118,7 +118,7 @@ describe('flujo de tarea de punta a punta (agente simulado)', () => {
     writeFileSync(join(repo, 'README.md'), '# notas sin commitear\n')
     const squash = new (tm.constructor as typeof import('../src/main/tasks').TaskManager)({
       ...(tm as unknown as { d: import('../src/main/tasks').TaskManagerDeps }).d,
-      settings: () => ({ mergeStrategy: 'squash', inactivityMinutes: 10 })
+      settings: () => ({ mergeStrategy: 'squash', inactivityMinutes: 10, onNoQuota: 'ask', fallbackModel: null })
     })
     expect(await squash.acceptMerge(t.id)).toMatchObject({ ok: false, reason: 'conflict' })
     expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# notas sin commitear\n')
@@ -195,5 +195,36 @@ describe('inicializar git', () => {
     expect(sh(dir, 'rev-list', '--count', 'HEAD')).toBe('1')
     expect(sh(dir, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(dir, '.gitignore'))).toBe(true)
+  })
+})
+
+describe('sin cupo en la suscripción', () => {
+  // Claude se queda sin cupo; el modelo de OpenRouter termina el trabajo.
+  const script = (task: { provider: string; worktreePath: string }, cb: { signal: (s: unknown) => void }, prompt: string) => {
+    cb.signal({ type: 'working' })
+    if (task.provider === 'claude') return setTimeout(() => cb.signal({ type: 'no_quota' }), 10)
+    writeFileSync(join(task.worktreePath, 'hecho.txt'), prompt.includes('Continuás una tarea') ? 'continuado\n' : 'nuevo\n')
+    setTimeout(() => cb.signal({ type: 'turn_done' }), 10)
+  }
+  const CLAUDE = { provider: 'claude', model: 'opus', effort: null } as const
+
+  it('con "seguir sola" pasa al modelo de respaldo en la misma copia, con un resumen y un aviso', async () => {
+    const repo = makeRepo()
+    const { tm, store } = setup(script as never, { onNoQuota: 'switch', fallbackModel: OR })
+    const p = await tm.addProject(repo)
+    const t = await tm.create({ projectId: p.id, goal: 'Algo largo', model: CLAUDE })
+    await waitFor(() => store.getTask(t.id)?.status === 'ready')
+    expect(store.getTask(t.id)).toMatchObject({ provider: 'openrouter', model: OR.model, worktreePath: t.worktreePath })
+    expect(readFileSync(join(t.worktreePath, 'hecho.txt'), 'utf8')).toBe('continuado\n')
+    expect(store.listMessages(t.id).some((m) => m.kind === 'system' && m.text === `fallback:openrouter:${OR.model}`)).toBe(true)
+  })
+
+  it('con "preguntarme" queda en Sin cupo con el mismo modelo', async () => {
+    const repo = makeRepo()
+    const { tm, store } = setup(script as never)
+    const p = await tm.addProject(repo)
+    const t = await tm.create({ projectId: p.id, goal: 'Algo largo', model: CLAUDE })
+    await waitFor(() => store.getTask(t.id)?.status === 'no_quota')
+    expect(store.getTask(t.id)?.provider).toBe('claude')
   })
 })

@@ -234,7 +234,8 @@
         "many_other": "Used {{count}} tools"
       }
     },
-    "placeholderSlash": "Write a message… (/ to use a skill)"
+    "placeholderSlash": "Write a message… (/ to use a skill)",
+    "fallback": "Your subscription ran out of quota: continuing with {{model}}, in the same copy and with a summary of what's been done."
   },
   "diff": {
     "kind": {
@@ -546,7 +547,7 @@
     "about": "No telemetry. Your data stays on this machine."
   },
   "models": {
-    "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. The next task starts with the last one you used.",
+    "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. Here you set which one it starts with and what happens when your subscription runs out of quota.",
     "summary": "Summary model",
     "summaryHint": "OpenRouter model that summarizes the diff in the review. A cheap one is best.",
     "browse": "Browse models on openrouter.ai",
@@ -595,7 +596,17 @@
     "apiTitle": "Tasks with OpenRouter or an API key",
     "apiSkills": "They run with a separate Claude Code configuration that can't see your subscription session. They still use your skills from ~/.claude/skills (except the ones from your claude.ai account).",
     "shareMcp": "Use my MCP servers too",
-    "shareMcpHint": "Passes your Claude Code MCP servers (for example Context7) to them. Whatever they return is sent to the OpenRouter or API model: turn it on only if you're fine with that."
+    "shareMcpHint": "Passes your Claude Code MCP servers (for example Context7) to them. Whatever they return is sent to the OpenRouter or API model: turn it on only if you're fine with that.",
+    "newTask": "Model for new tasks",
+    "newTaskHint": "The model the task box starts with. You can always change it before starting.",
+    "newTaskLast": "Remember the last one I used",
+    "newTaskFixed": "Always this one:",
+    "noQuota": "If your subscription runs out of quota",
+    "noQuotaHint": "Applies to Claude and ChatGPT, in tasks and in each recipe step. The task continues in the same copy, with a summary of what's been done.",
+    "noQuotaAsk": "Wait and ask me",
+    "noQuotaSwitch": "Continue on its own with:",
+    "noQuotaPick": "Pick the model to continue with; without one, the task waits as with \"Ask me\".",
+    "noQuotaSubscription": "It's another subscription: if it also runs out, the task waits."
   },
   "budget": {
     "limit": "Monthly cap",

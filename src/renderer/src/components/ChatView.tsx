@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Brain, Check, ChevronRight, FileEdit, FileText, Globe, ListTodo, Search, Terminal as TermIcon, Wrench, X } from 'lucide-react'
 import { call, on } from '../api'
 import { attempt } from '../lib'
-import type { ChatEntry, Task, ToolAction } from '../../../shared/types'
+import type { ChatEntry, Provider, Task, ToolAction } from '../../../shared/types'
 import { Button, RiskBadge, Spinner, useGuide } from './ui'
 import { useSlashCommands, useSlashMenu } from './SlashMenu'
+import { modelLabel } from './ModelPicker'
 
 const ICONS: Record<ToolAction, typeof FileText> = { read: FileText, edit: FileEdit, command: TermIcon, search: Search, web: Globe, todo: ListTodo, other: Wrench }
 
@@ -186,7 +187,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
             </details>
           ) : (
             <div key={g.entry.id} className={`msg msg-${g.entry.kind}`}>
-              {g.entry.text}
+              {systemText(g.entry.text, t)}
             </div>
           )
         )}
@@ -229,3 +230,11 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
     </div>
   )
 }
+
+/** Avisos del sistema con formato propio (`fallback:<proveedor>:<modelo>`); el resto se muestra tal cual. */
+function systemText(text: string, t: (k: string, o?: Record<string, string>) => string): string {
+  const m = /^fallback:(\w+):(.*)$/.exec(text)
+  if (!m) return text
+  return t('chat.fallback', { model: modelLabel(t, { provider: m[1] as Provider, model: m[2] || null }) })
+}
+

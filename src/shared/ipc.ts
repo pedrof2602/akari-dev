@@ -1,14 +1,10 @@
 import { z } from 'zod'
+import { modelChoiceSchema } from './settings'
 
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
 
 const id = z.string().min(1).max(200)
-// El modelo y el esfuerzo terminan como argumentos del CLI: nunca pueden empezar con "-" (no inyectan flags).
-const model = z.object({
-  provider: z.enum(['claude', 'codex', 'openrouter', 'anthropic']),
-  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/).max(200).nullable(),
-  effort: z.string().regex(/^[a-z]+$/).max(20).nullable()
-})
+const model = modelChoiceSchema
 const nodeSchema = z.object({
   id,
   name: z.string().min(1).max(120),

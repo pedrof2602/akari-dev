@@ -134,6 +134,20 @@ test('OpenRouter: elegir un modelo barato, chat nativo, permiso con botones, des
   await expect(page.getByText('Tarea descartada')).toBeVisible()
   expect(git(repo, 'branch', '--list', 'tarea/*')).toBe('')
   expect(callsOf(log, 'claude').find((a) => a.includes('-p'))).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash', '--effort', 'high']))
+
+  // Ajustes: tareas nuevas con un modelo fijo y, sin cupo, seguir sola con uno de OpenRouter.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Modelos' }).click()
+  await page.getByLabel('Si tu suscripción se queda sin cupo').selectOption('switch')
+  await expect(page.getByText('Elegí el modelo con el que seguir')).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir sola con:' }).click()
+  await page.getByRole('dialog', { name: 'Seguir sola con:' }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Elegí el modelo con el que seguir')).toHaveCount(0)
+  await shot(page, '22-settings-fallback')
+  await expect
+    .poll(() => JSON.parse(readFileSync(join(data, 'config', 'settings.json'), 'utf8')).fallbackModel)
+    .toEqual({ provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null })
   // Ninguna key en archivos de texto plano ni logs (SC-002).
   await app.close()
   expect(leaks(data, 'sk-or-v1-clave-de-prueba-e2e')).toBe('')

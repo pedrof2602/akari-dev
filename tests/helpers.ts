@@ -6,6 +6,7 @@ import { Store } from '../src/main/db'
 import { TaskManager, type Launcher, type TaskEvents } from '../src/main/tasks'
 import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
 import type { Task } from '../src/shared/types'
+import type { Settings } from '../src/shared/settings'
 
 export const tmp = (p = 'akari-test-') => mkdtempSync(join(tmpdir(), p))
 /** Modelo de OpenRouter para tests (corren con un lanzador simulado). */
@@ -63,7 +64,7 @@ export function mockLauncher(script: MockScript): Launcher & { launched: string[
   }
 }
 
-export function setup(script: MockScript) {
+export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> = {}) {
   const data = tmp('akari-data-')
   const store = new Store(join(data, 'db.sqlite'))
   const seen: Task[] = []
@@ -84,7 +85,7 @@ export function setup(script: MockScript) {
     events,
     summarizer: { summarize: async () => null },
     gh: { authOk: async () => false, createPr: async () => ({ ok: false }) },
-    settings: () => ({ mergeStrategy: 'merge', inactivityMinutes: 10 })
+    settings: () => ({ mergeStrategy: 'merge', inactivityMinutes: 10, onNoQuota: 'ask', fallbackModel: null, ...opts })
   })
   const tm = make()
   /** Otra instancia sobre la misma base: simula reabrir la app. */
