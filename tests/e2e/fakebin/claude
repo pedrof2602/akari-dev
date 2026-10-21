@@ -30,7 +30,7 @@ if (!args.includes('-p')) {
   setTimeout(() => {
     hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm install' } })
     process.stdout.write('¿Permitir npm install? (y/n) ')
-  }, 400)
+  }, Number(process.env.AKARI_FAKE_DELAY || 400))
   process.stdin.setRawMode?.(true)
   process.stdin.on('data', (d) => {
     const k = d.toString()

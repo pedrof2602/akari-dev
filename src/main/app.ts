@@ -16,6 +16,7 @@ import { createLauncher } from './launcher'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
+import { noticeFor } from './notices'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
 import { SettingsFile } from './settings'
@@ -140,15 +141,19 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   })
   tasks.startInactivityWatch()
 
-  // Avisos (estado-del-agente.md FR-011, plataforma-linux.md FR-040..042).
+  // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
+  const notices = new Set<Notification>()
+  if (process.env.AKARI_E2E === '1') (globalThis as { __akariNotices?: Set<Notification> }).__akariNotices = notices
   function notify(x: Task): void {
     const s = settings.get()
-    if (windowFocused && visibleTask === x.id) return
-    const key = x.status === 'prep_failed' ? 'failed' : x.status
-    if (s.sound) send('app:sound', { status: x.status })
-    if (!s.notifications || !Notification.isSupported()) return
-    const n = new Notification({ title: t(lang(), `notify.${key}.title`), body: x.title, silent: true })
+    const d = noticeFor(x, { focused: windowFocused, visibleTask, sound: s.sound, notifications: s.notifications })
+    if (d.sound) send('app:sound', { status: x.status })
+    if (!d.notification || !Notification.isSupported()) return
+    const n = new Notification({ title: t(lang(), `notify.${d.key}.title`), body: x.title, silent: true })
+    notices.add(n)
+    n.on('close', () => notices.delete(n))
     n.on('click', () => {
+      notices.delete(n)
       if (win) {
         if (win.isMinimized()) win.restore()
         win.show()

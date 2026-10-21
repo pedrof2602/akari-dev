@@ -21,9 +21,10 @@ function makeRepo(): string {
 async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
   const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
   // Los agentes reciben solo la lista blanca de variables: el registro de los binarios simulados se habilita como lo haría el usuario.
-  if (extraEnv.AKARI_FAKE_LOG) {
+  const fakeVars = Object.keys(extraEnv).filter((k) => k.startsWith('AKARI_FAKE_'))
+  if (fakeVars.length) {
     mkdirSync(join(data, 'config'), { recursive: true })
-    writeFileSync(join(data, 'config', 'settings.json'), JSON.stringify({ extraEnvAllow: ['AKARI_FAKE_LOG'] }))
+    writeFileSync(join(data, 'config', 'settings.json'), JSON.stringify({ extraEnvAllow: fakeVars }))
   }
   const fake = resolve('tests/e2e/fakebin')
   const app = await electron.launch({
@@ -203,3 +204,25 @@ test('Fase 3: tarea desde un issue de GitHub, abrir en el editor y estado de Git
   await expect(page.getByText('Interrumpida').first()).toBeVisible()
   await app.close()
 })
+
+test('Fase 4: aviso al pedir aprobación, contador en el título y clic que abre la tarea', async () => {
+  const repo = makeRepo()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_DELAY: '2500' })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Saludo con aviso')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  // Salir de la tarea antes de que pida permiso: ya no la estás mirando, así que corresponde avisar.
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await expect(page.getByText('Necesita tu aprobación').first()).toBeVisible({ timeout: 15_000 })
+  type G = { __akariNotices: Set<{ body: string; emit(e: string): void }> }
+  await expect.poll(() => app.evaluate(() => [...(globalThis as unknown as G).__akariNotices].map((n) => n.body))).toEqual(['Saludo con aviso'])
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle())).toBe('(1) Akari Dev')
+  await app.evaluate(() => [...(globalThis as unknown as G).__akariNotices][0]!.emit('click'))
+  await expect(page.getByRole('heading', { name: 'Saludo con aviso' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Aprobar en la terminal' })).toBeVisible()
+  // El clic consume la notificación: no queda retenida.
+  expect(await app.evaluate(() => (globalThis as unknown as G).__akariNotices.size)).toBe(0)
+  await app.close()
+})
+

@@ -4,6 +4,8 @@ let ctx: AudioContext | null = null
 export function chime(kind: 'attention' | 'done' | 'error'): void {
   try {
     ctx ??= new AudioContext()
+    // Chromium puede dejar el contexto suspendido si se creó sin interacción reciente.
+    if (ctx.state === 'suspended') void ctx.resume()
     const notes = kind === 'error' ? [523.25, 392] : kind === 'done' ? [659.25, 880] : [784, 659.25]
     const now = ctx.currentTime
     notes.forEach((freq, i) => {

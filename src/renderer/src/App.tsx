@@ -76,7 +76,11 @@ export function App() {
 
   // El principal necesita saber qué tarea se ve para no notificar lo que ya estás mirando (FR-011).
   useEffect(() => {
-    const report = () => void call('app:visibleTask', { taskId: getState().selectedTaskId, focused: document.hasFocus() })
+    const report = () => {
+      const s = getState()
+      const onTasks = s.view === 'active' || s.view === 'review' || s.view === 'history'
+      void call('app:visibleTask', { taskId: onTasks ? s.selectedTaskId : null, focused: document.hasFocus() })
+    }
     report()
     window.addEventListener('focus', report)
     window.addEventListener('blur', report)
@@ -84,7 +88,7 @@ export function App() {
       window.removeEventListener('focus', report)
       window.removeEventListener('blur', report)
     }
-  }, [selected])
+  }, [selected, view])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
