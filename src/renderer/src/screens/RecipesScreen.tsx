@@ -6,21 +6,21 @@ import '@xyflow/react/dist/style.css'
 import { call } from '../api'
 import { attempt, newId } from '../lib'
 import { setState, toast, useStore } from '../store'
-import type { Recipe, RecipeNode } from '../../../shared/types'
+import type { ModelChoice, Recipe, RecipeNode } from '../../../shared/types'
 import { Button, Confirm, EmptyState, Help, ProviderDot, Spinner } from '../components/ui'
 import { Toolbar } from '../components/chrome'
-import { RoutinesSection, useRoutines } from '../components/RoutinesSection'
 import { RunField, StepModelField, StepModelLabel, recipeName, stepName, useRecipes, useStepModel } from '../components/recipeParts'
 
 const VARS = ['{{objetivo}}', '{{resultado_anterior}}', '{{diff}}'] as const
 
 export function RecipesScreen() {
   const { t } = useTranslation()
-  const { recipes, reload } = useRecipes()
-  const { routines, reload: reloadRoutines } = useRoutines()
+  const { recipes: all, reload } = useRecipes()
+  // Las recetas de un bot se ven y se editan en el bot.
+  const recipes = all?.filter((r) => !r.botId) ?? null
   const [editing, setEditing] = useState<Recipe | null>(null)
 
-  if (editing) return <Editor recipe={editing} onClose={() => setEditing(null)} onSaved={reload} />
+  if (editing) return <RecipeEditor recipe={editing} onClose={() => setEditing(null)} onSaved={reload} />
 
   const blank = (): Recipe => ({
     id: newId(),
@@ -57,7 +57,6 @@ export function RecipesScreen() {
                   </li>
                 ))}
               </ol>
-              <RoutinesSection recipe={r} recipes={recipes} routines={routines} reload={reloadRoutines} />
               <div className="card-foot">
                 <Button variant="ghost" onClick={() => setEditing(structuredClone(r))}>
                   {t('recipes.customize')}
@@ -86,18 +85,18 @@ function StepDot({ model }: { model: RecipeNode['model'] }) {
   return <ProviderDot provider={resolved.provider} />
 }
 
-type StepData = { node: RecipeNode; recipeId: string; index: number }
+type StepData = { node: RecipeNode; recipeId: string; index: number; botMode: ModelChoice | null }
 
 function StepNode({ data, selected }: NodeProps<Node<StepData>>) {
   const { t } = useTranslation()
-  const resolved = useStepModel(data.node.model)
+  const resolved = useStepModel(data.node.model, data.botMode)
   return (
     <div className={`flow-node provider-edge-${resolved.provider} ${selected ? 'selected' : ''}`}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <div className="muted small">{t('recipes.stepN', { n: data.index + 1 })}</div>
       <strong>{stepName(t, data.recipeId, data.node)}</strong>
       <div className="small">
-        <StepModelLabel model={data.node.model} />
+        <StepModelLabel model={data.node.model} botMode={data.botMode} />
       </div>
       <div className="muted small">{data.node.run === 'interactive' ? t('recipes.runInteractive') : t('recipes.runSolo')}</div>
       <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -107,7 +106,8 @@ function StepNode({ data, selected }: NodeProps<Node<StepData>>) {
 
 const nodeTypes = { step: StepNode }
 
-function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => void; onSaved: () => Promise<void> }) {
+/** Editor de una receta (también las de un bot: `botMode` es el modo que usan sus pasos sin modelo propio). */
+export function RecipeEditor({ recipe, onClose, onSaved, botMode = null }: { recipe: Recipe; onClose: () => void; onSaved: () => Promise<void>; botMode?: ModelChoice | null }) {
   const { t } = useTranslation()
   const theme = useStore((s) => s.settings.theme)
   const [r, setR] = useState(recipe)
@@ -122,10 +122,10 @@ function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => v
   const setNode = (patch: Partial<RecipeNode>) => setNodes(r.nodes.map((n, i) => (i === sel ? { ...n, ...patch } : n)))
 
   const flow = useMemo(() => {
-    const nodes: Node<StepData>[] = r.nodes.map((n, i) => ({ id: n.id, type: 'step', position: { x: i * 280, y: 0 }, data: { node: n, recipeId: r.id, index: i }, selected: i === sel, draggable: false }))
+    const nodes: Node<StepData>[] = r.nodes.map((n, i) => ({ id: n.id, type: 'step', position: { x: i * 280, y: 0 }, data: { node: n, recipeId: r.id, index: i, botMode }, selected: i === sel, draggable: false }))
     const edges: Edge[] = r.nodes.slice(1).map((n, i) => ({ id: `${r.nodes[i]!.id}-${n.id}`, source: r.nodes[i]!.id, target: n.id, animated: false }))
     return { nodes, edges }
-  }, [r, sel])
+  }, [r, sel, botMode])
 
   const move = (d: -1 | 1) => {
     const j = sel + d
@@ -150,7 +150,7 @@ function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => v
 
   const save = async () => {
     setBusy(true)
-    const ok = await attempt(() => call('recipes:save', { id: r.id, name: r.name.trim() || t('recipes.newName'), ...linear(r.nodes) }), { retry: false })
+    const ok = await attempt(() => call('recipes:save', { id: r.id, name: r.name.trim() || t('recipes.newName'), botId: r.botId ?? undefined, ...linear(r.nodes) }), { retry: false })
     setBusy(false)
     if (ok !== undefined) {
       toast({ kind: 'success', text: t('recipes.saved') })
@@ -234,7 +234,7 @@ function Editor({ recipe, onClose, onSaved }: { recipe: Recipe; onClose: () => v
         </label>
         <div className="field-inline">
           <span>{t('recipes.model')}</span>
-          <StepModelField value={node.model} onChange={(model) => setNode({ model })} label={t('recipes.model')} />
+          <StepModelField value={node.model} onChange={(model) => setNode({ model })} label={t('recipes.model')} botMode={botMode} />
         </div>
         <div className="field-inline">
           <span>{t('recipes.when')}</span>

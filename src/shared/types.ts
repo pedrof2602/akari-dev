@@ -1,3 +1,5 @@
+import type { BotSnapshot } from './bots'
+
 // Tipos compartidos entre el proceso principal y la interfaz.
 
 /** Quién corre la tarea. Claude, Codex y Google (Antigravity) usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
@@ -41,6 +43,8 @@ export type TaskStatus =
   | 'needs_approval'
   | 'waiting'
   | 'ready'
+  /** Un disparador la dejó lista pero no lanzó nada (Claude/Google nunca corren solos): la abrís vos. */
+  | 'prepared'
   | 'no_quota'
   | 'interrupted'
   | 'failed'
@@ -51,7 +55,7 @@ export type TaskStatus =
   | 'discarded'
 
 export const FINAL_STATUSES: readonly TaskStatus[] = ['merged', 'pr_open', 'discarded']
-export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'failed', 'no_quota', 'prep_failed']
+export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'prepared', 'failed', 'no_quota', 'prep_failed']
 
 export type GuideLevel = 'guided' | 'standard' | 'expert'
 export type Risk = 'safe' | 'review' | 'danger'
@@ -61,6 +65,8 @@ export interface Project {
   path: string
   name: string
   defaultBranch: string | null
+  /** 'folder' = carpeta sin git: solo bots, trabajan sobre una copia. */
+  kind: 'git' | 'folder'
   createdAt: number
 }
 
@@ -104,6 +110,13 @@ export interface Task {
   pendingApproval: PendingApproval | null
   approximate: boolean
   costUsd: number
+  /** Bot al que se asignó la tarea, y lo que recibió al crearse. */
+  botId: string | null
+  botSnapshot: BotSnapshot | null
+  /** 'trigger' = la arrancó un disparador (cuenta como desatendida). */
+  origin: 'manual' | 'trigger'
+  /** 'copy' = copia de una carpeta sin git (se aplica a la carpeta real al aceptar). */
+  workdirKind: 'worktree' | 'copy'
   createdAt: number
   updatedAt: number
 }
@@ -149,6 +162,10 @@ export interface ReviewData {
   taskId: string
   files: FileDiff[]
   summary: { bullets: string[]; source: 'model' | 'stats'; stats: DiffStats }
+  /** 'copy': carpeta sin git, "Aplicar" en lugar de integrar. */
+  kind: 'worktree' | 'copy'
+  /** Última respuesta del bot (su informe); null si la tarea no es de un bot. */
+  report: string | null
   canPr: boolean
   prBlockedReason: string | null
   currentBranch: string | null
@@ -170,6 +187,8 @@ export interface Recipe {
   id: string
   name: string
   builtin: boolean
+  /** Bot dueño de la receta; null = receta de la persona. */
+  botId?: string | null
   nodes: RecipeNode[]
   edges: { from: string; to: string }[]
 }
@@ -200,10 +219,14 @@ export type RoutineTrigger =
   | { kind: 'at'; days: number[]; at: string }
   | { kind: 'every'; hours: number }
   | { kind: 'after'; recipeId: string }
+  /** Sondeo con `gh`: issue con etiqueta, PR abierto o PR actualizado. */
+  | { kind: 'github'; event: 'issue_label' | 'pr_opened' | 'pr_updated'; label?: string }
 
 /** Una receta programada: corre sola, en un proyecto, con la app abierta. */
 export interface Routine {
   id: string
+  /** Bot del que es disparador; null = rutina sin migrar. */
+  botId: string | null
   recipeId: string
   projectId: string
   goal: string

@@ -29,15 +29,15 @@ export const recipeName = (t: TFunction, r: Pick<Recipe, 'id' | 'name' | 'builti
 /** Nombre de un paso: el que tiene guardado (se edita en el editor; las incluidas vienen en español). */
 export const stepName = (_t: TFunction, _recipeId: string, n: Pick<RecipeNode, 'name'>) => n.name
 
-/** El modelo con el que corre un paso: el suyo o el de tareas nuevas. */
-export function useStepModel(m: ModelChoice | null): ModelChoice {
+/** El modelo con el que corre un paso: el suyo, el modo del bot dueño de la receta o el de tareas nuevas. */
+export function useStepModel(m: ModelChoice | null, botMode: ModelChoice | null = null): ModelChoice {
   const s = useStore((x) => x.settings)
-  return m ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
+  return m ?? botMode ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
 }
 
-export function StepModelLabel({ model }: { model: ModelChoice | null }) {
+export function StepModelLabel({ model, botMode = null }: { model: ModelChoice | null; botMode?: ModelChoice | null }) {
   const { t } = useTranslation()
-  const resolved = useStepModel(model)
+  const resolved = useStepModel(model, botMode)
   return (
     <span className="model-name" title={model ? undefined : t('recipes.usesDefault')}>
       <ProviderDot provider={resolved.provider} />
@@ -48,9 +48,9 @@ export function StepModelLabel({ model }: { model: ModelChoice | null }) {
 }
 
 /** Modelo de un paso: "el de tareas nuevas" o uno propio con el selector de siempre. */
-export function StepModelField({ value, onChange, label }: { value: ModelChoice | null; onChange: (m: ModelChoice | null) => void; label: string }) {
+export function StepModelField({ value, onChange, label, botMode = null }: { value: ModelChoice | null; onChange: (m: ModelChoice | null) => void; label: string; botMode?: ModelChoice | null }) {
   const { t } = useTranslation()
-  const resolved = useStepModel(value)
+  const resolved = useStepModel(value, botMode)
   return (
     <div className="step-model">
       <PopUp
@@ -58,7 +58,7 @@ export function StepModelField({ value, onChange, label }: { value: ModelChoice 
         value={value ? 'custom' : 'default'}
         onChange={(v) => onChange(v === 'default' ? null : resolved)}
         options={[
-          { value: 'default', label: t('recipes.modelDefault', { model: modelLabel(t, resolved) }) },
+          { value: 'default', label: t(botMode ? 'recipes.modelBotDefault' : 'recipes.modelDefault', { model: modelLabel(t, resolved) }) },
           { value: 'custom', label: t('recipes.modelCustom') }
         ]}
       />

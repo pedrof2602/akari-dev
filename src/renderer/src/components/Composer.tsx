@@ -4,6 +4,7 @@ import { CircleAlert, CircleDot } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText, fixAction, newId } from '../lib'
 import { getState, openTask, setState, toast, upsertTask, useStore } from '../store'
+import { botsFor, findMention } from '../../../shared/bots'
 import type { ModelChoice, Recipe, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
 import { ModelPicker } from './ModelPicker'
@@ -12,6 +13,10 @@ import { IssuePicker } from './IssuePicker'
 import { useSlashCommands, useSlashMenu } from './SlashMenu'
 import { PopUp } from './PopUp'
 import { AttachButton, AttachmentStrip, useAttachments } from './Attachments'
+import { BotIcon, DegradeList, degradations, useBots } from './botParts'
+
+// Errores que reintentar no arregla: hay que cambiar algo antes.
+const NO_RETRY = new Set(['no_commits', 'not_repo', 'not_git_bot_only', 'multiple_bots', 'bot_paused', 'bot_cap_reached', 'bot_not_found', 'folder_too_big'])
 
 export function Composer() {
   const { t } = useTranslation()
@@ -25,6 +30,7 @@ export function Composer() {
   })
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [recipeId, setRecipeId] = useState('')
+  const [pickedBot, setPickedBot] = useState('')
   const [baseRef, setBaseRef] = useState('')
   const [branches, setBranches] = useState<string[]>([])
   const [more, setMore] = useState(false)
@@ -33,10 +39,23 @@ export function Composer() {
   const [pendingId, setPendingId] = useState(newId)
   const ref = useRef<HTMLTextAreaElement>(null)
   const commands = useSlashCommands(projectId, model.provider === 'claude' || model.provider === 'openrouter' || model.provider === 'anthropic')
-  const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, placement: 'below' })
+  const visibleBots = botsFor(useBots().bots ?? [], projectId)
+  const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, bots: visibleBots, placement: 'below' })
+  // Un bot por tarea: el del selector o el que se nombra con @ en el texto.
+  const mention = findMention(goal, visibleBots)
+  const bot = mention.kind === 'one' ? mention.bot : visibleBots.find((b) => b.id === pickedBot)
+  const tooMany = mention.kind === 'many' || (mention.kind === 'one' && !!pickedBot && pickedBot !== mention.bot.id)
   const att = useAttachments()
 
   useEffect(() => ref.current?.focus(), [focusTick, projectId])
+  // El bot sugiere un modo; se puede cambiar antes de empezar.
+  const botKey = bot?.id ?? ''
+  const suggestedKey = JSON.stringify(bot?.suggested ?? null)
+  useEffect(() => {
+    const suggested = JSON.parse(suggestedKey) as ModelChoice | null
+    if (suggested) setModel(suggested)
+  }, [botKey, suggestedKey])
+  useEffect(() => setRecipeId(''), [botKey])
   // "Usar receta" desde la pantalla Recetas.
   const chosenRecipe = useStore((s) => s.composerRecipe)
   useEffect(() => {
@@ -58,16 +77,16 @@ export function Composer() {
     openTask(task.id)
   }
   const start = async () => {
-    if (!goal.trim() || !projectId || busy) return
+    if (!goal.trim() || !projectId || busy || tooMany) return
     setBusy(true)
     try {
       if (recipeId) {
-        const task = await call<Task>('recipes:start', { recipeId, projectId, goal, images: att.items.map((a) => a.path) })
+        const task = await call<Task>('recipes:start', { recipeId, projectId, goal: mention.kind === 'one' ? mention.text : goal, images: att.items.map((a) => a.path) })
         att.clear()
         upsertTask(task)
         openTask(task.id)
       } else {
-        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, baseRef: baseRef || undefined, images: att.items.map((a) => a.path) }))
+        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, botId: bot?.id, baseRef: baseRef || undefined, images: att.items.map((a) => a.path) }))
         att.clear()
       }
       setGoal('')
@@ -75,7 +94,7 @@ export function Composer() {
       setPendingId(newId())
     } catch (e) {
       const err = errorText(e)
-      const action = fixAction(err.code) ?? (err.code === 'no_commits' || err.code === 'not_repo' ? undefined : { label: t('common.retry'), run: () => void start() })
+      const action = fixAction(err.code) ?? (NO_RETRY.has(err.code) ? undefined : { label: t('common.retry'), run: () => void start() })
       toast({ kind: 'error', text: err.text, detail: guide === 'expert' ? err.detail : undefined, actions: action ? [action] : undefined })
     } finally {
       setBusy(false)
@@ -118,23 +137,45 @@ export function Composer() {
           </div>
         )}
         <div className="composer-actions">
-          {recipes.length > 0 && (
+          {visibleBots.length > 0 && <span className="muted small">{t('bots.assignTo')}</span>}
+          {visibleBots.length > 0 && (
+            <PopUp
+              label={t('bots.assignTo')}
+              value={mention.kind === 'one' ? mention.bot.id : pickedBot}
+              onChange={setPickedBot}
+              options={[{ value: '', label: t('bots.noBot') }, ...visibleBots.map((b) => ({ value: b.id, label: b.paused ? `${b.name} (${t('bots.pausedTag')})` : b.name }))]}
+            />
+          )}
+          {recipes.filter((r) => (r.botId ?? '') === (bot?.id ?? '')).length > 0 && (
             <PopUp
               label={t('composer.recipe')}
               value={recipeId}
               onChange={setRecipeId}
-              options={[{ value: '', label: t('composer.noRecipe') }, ...recipes.map((r) => ({ value: r.id, label: r.builtin ? t(`recipes.builtin.${r.id}`, { defaultValue: r.name }) : r.name }))]}
+              options={[{ value: '', label: t('composer.noRecipe') }, ...recipes.filter((r) => (r.botId ?? '') === (bot?.id ?? '')).map((r) => ({ value: r.id, label: r.builtin ? t(`recipes.builtin.${r.id}`, { defaultValue: r.name }) : r.name }))]}
             />
           )}
           <AttachButton onFiles={(f) => void att.add(f)} />
           <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
             {t('composer.fromIssue')}
           </Button>
-          <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId}>
+          <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId || tooMany}>
             {t('composer.start')}
           </Button>
         </div>
       </div>
+      {bot && !tooMany && (
+        <div className="composer-bot" role="note">
+          <BotIcon name={bot.icon} />
+          <span>{t('bots.assignedTo', { name: bot.name })}</span>
+          <span className="muted small">· {t(`bots.autonomy.${bot.autonomy}`)}</span>
+          <DegradeList keys={degradations(bot, model.provider)} />
+        </div>
+      )}
+      {tooMany && (
+        <p className="callout callout-warning" role="alert">
+          {t('bots.oneBotPerTask')}
+        </p>
+      )}
       <div className="composer-foot">
         {guide !== 'guided' && (
           <span className="muted small">

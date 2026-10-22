@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOT_ICONS } from './bots'
 import { modelChoiceSchema } from './settings'
 
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
@@ -24,8 +25,25 @@ const triggerSchema = z.discriminatedUnion('kind', [
     at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   }),
   z.object({ kind: z.literal('every'), hours: z.number().int().min(1).max(168) }),
-  z.object({ kind: z.literal('after'), recipeId: id })
+  z.object({ kind: z.literal('after'), recipeId: id }),
+  z.object({ kind: z.literal('github'), event: z.enum(['issue_label', 'pr_opened', 'pr_updated']), label: z.string().trim().min(1).max(100).optional() })
 ])
+
+const botSchema = z.object({
+  id: id.optional(),
+  projectId: id.nullable(),
+  name: z.string().trim().min(1).max(60),
+  icon: z.enum(BOT_ICONS),
+  description: z.string().max(400),
+  basePrompt: z.string().trim().min(1).max(20_000),
+  suggested: model.nullable(),
+  autonomy: z.enum(['read', 'ask', 'auto']),
+  expert: z.object({ web: z.boolean() }),
+  skills: z.array(z.string().min(1).max(200)).max(50),
+  connectors: z.array(z.string().min(1).max(200)).max(50),
+  monthlyCapUsd: z.number().min(0).max(100_000).nullable(),
+  codexRunsCap: z.number().int().min(0).max(1000).nullable()
+})
 
 export const invokeSchemas = {
   'app:bootstrap': z.undefined(),
@@ -33,6 +51,7 @@ export const invokeSchemas = {
   'app:openDataDir': z.undefined(),
   'app:wipeData': z.object({ confirm: z.literal('BORRAR') }),
   'app:copyText': z.object({ text: z.string().max(200_000) }),
+  'app:trayStatus': z.undefined(),
   'app:visibleTask': z.object({ taskId: id.nullable(), focused: z.boolean() }),
   'app:retryShellEnv': z.undefined(),
   'window:control': z.object({ action: z.enum(['close', 'minimize', 'toggleMaximize']) }),
@@ -48,6 +67,7 @@ export const invokeSchemas = {
   'project:inspect': z.object({ path: z.string().min(1).max(4096) }),
   'project:init': z.object({ path: z.string().min(1).max(4096) }),
   'project:add': z.object({ path: z.string().min(1).max(4096) }),
+  'project:addFolder': z.object({ path: z.string().min(1).max(4096) }),
   'project:relocate': z.object({ projectId: id }),
   'project:branches': z.object({ projectId: id }),
   'project:commands': z.object({ projectId: id }),
@@ -56,6 +76,7 @@ export const invokeSchemas = {
     projectId: id,
     goal: z.string().trim().min(1).max(100_000),
     model,
+    botId: id.optional(),
     baseRef: z.string().max(250).optional(),
     issueNumber: z.number().int().positive().optional(),
     images: images.optional()
@@ -69,6 +90,7 @@ export const invokeSchemas = {
   'task:respond': z.object({ taskId: id, requestId: z.string().max(200), decision: z.enum(['allow', 'allow_always', 'deny']) }),
   'task:stop': z.object({ taskId: id }),
   'task:resume': z.object({ taskId: id }),
+  'task:startPrepared': z.object({ taskId: id }),
   'task:restartWithSummary': z.object({ taskId: id }),
   'task:reset': z.object({ taskId: id }),
   'task:switchModel': z.object({ taskId: id, model }),
@@ -116,6 +138,7 @@ export const invokeSchemas = {
   'recipes:save': z.object({
     id,
     name: z.string().min(1).max(120),
+    botId: id.nullable().optional(),
     nodes: z.array(nodeSchema).min(1).max(20),
     edges: z.array(z.object({ from: id, to: id })).max(40)
   }),
@@ -124,6 +147,31 @@ export const invokeSchemas = {
   'recipes:continue': z.object({ taskId: id }),
   'recipes:stop': z.object({ taskId: id }),
   'recipes:status': z.object({ taskId: id }),
+  'bots:list': z.undefined(),
+  'bots:save': botSchema,
+  'bots:delete': z.object({ id }),
+  'bots:setPaused': z.object({ id, paused: z.boolean() }),
+  'bots:pauseAll': z.object({ paused: z.boolean() }),
+  'bots:test': z.object({ id, projectId: id }),
+  'bots:setTrigger': z.object({
+    botId: id,
+    trigger: z.object({ projectId: id, recipeId: id, goal: z.string().trim().min(1).max(100_000), trigger: triggerSchema, enabled: z.boolean() }).nullable()
+  }),
+  'routines:missed': z.undefined(),
+  'routines:resolveMissed': z.object({ routineId: id, action: z.enum(['run', 'skip']) }),
+  'learnings:list': z.object({ botId: id.optional(), taskId: id.optional() }),
+  'learnings:accept': z.object({ id: z.number().int().positive(), newText: z.string().max(4000).optional() }),
+  'learnings:dismiss': z.object({ id: z.number().int().positive() }),
+  'learnings:undo': z.object({ id: z.number().int().positive() }),
+  'bots:templates': z.undefined(),
+  'bots:fromTemplate': z.object({ templateId: z.string().min(1).max(60), projectId: id.nullable() }),
+  'bots:draft': z.object({ description: z.string().trim().min(3).max(2000) }),
+  'bots:export': z.object({ id }),
+  'bots:importPick': z.undefined(),
+  'bots:importInstall': z.object({ previewId: id, projectId: id.nullable() }),
+  'bots:approve': z.object({ id, autonomy: z.enum(['read', 'ask', 'auto']), connectors: z.array(z.string().min(1).max(200)).max(50), installSkills: z.boolean() }),
+  'bots:audit': z.object({ id: id.optional() }),
+  'connectors:list': z.undefined(),
   'routines:list': z.undefined(),
   'routines:save': z.object({
     id: id.optional(),

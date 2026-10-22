@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -14,16 +14,22 @@ import { createGh, goalFromIssue } from './github'
 import { HookServer } from './hooks'
 import { resolveLang, t } from './i18n'
 import { createLauncher } from './launcher'
+import { hasTrayHost } from './tray'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
+import { createBots } from './bots'
+import { createLearnings } from './botLearning'
+import { createBotFiles } from './botFile'
+import { draftFromTemplate, draftWithModel } from './botDraft'
+import { TEMPLATES } from './botTemplates'
 import { createRecipes } from './recipes'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
-import { claudeUserDir } from './profiles'
+import { claudeUserConfigFile, claudeUserDir } from './profiles'
 import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
@@ -48,6 +54,10 @@ export interface AppContext {
   send(channel: EventChannel, payload: unknown): void
   setWindow(w: BrowserWindow | null): void
   lang(): 'es' | 'en'
+  /** Se avisa cada vez que cambian los ajustes (la bandeja del sistema depende de uno). */
+  onSettings(cb: () => void): void
+  /** Pausar o reanudar todos los bots (menú de la bandeja). */
+  pauseAllBots(paused: boolean): void
   shutdown(): Promise<void>
 }
 
@@ -147,6 +157,35 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
         ? async () => new Response(readFileSync(process.env.AKARI_E2E_SKILLS!, 'utf8'))
         : undefined
   })
+  const botFiles = createBotFiles({
+    store,
+    secretValues: () => secrets.values(),
+    ownSkill: async (name) => {
+      const mine = (await skills.installed()).some((x) => x.name === name && x.mine)
+      return mine ? skills.own(name) : null
+    },
+    // Una habilidad de un archivo de terceros nunca pisa una que ya tenés.
+    installSkill: async (s) => {
+      try {
+        await skills.create({ name: s.name, description: s.description, body: s.body })
+        return 'installed'
+      } catch (e) {
+        if (e instanceof TaskError && e.code === 'skill_exists') return 'exists'
+        throw e
+      }
+    },
+    skillSource: (name) => store.listSkills().find((x) => x.name === name)?.source ?? null,
+    findSkill: async (name) => (await skills.catalog(name)).items.find((x) => x.name === name)?.source ?? null,
+    installedSkills: async () => (await skills.installed()).map((x) => x.name),
+    connectorNames: async () => {
+      try {
+        const cfg = JSON.parse(readFileSync(claudeUserConfigFile(await baseEnv()), 'utf8')) as { mcpServers?: Record<string, unknown> }
+        return Object.keys(cfg.mcpServers ?? {}).sort()
+      } catch {
+        return []
+      }
+    }
+  })
   const models = createModelCatalog({
     cacheFile: join(paths.cache, 'openrouter-models.json'),
     hasOpenRouterKey: () => secrets.has('openrouter'),
@@ -163,6 +202,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   const ghEnv = () => ({ ...(shellEnv?.env ?? (process.env as Record<string, string>)) })
   const gh = createGh(ghEnv)
 
+  const settingsListeners: (() => void)[] = []
   let visibleTask: string | null = null
   let windowFocused = false
   const attentionCount = () => store.listTasks().filter((x) => ATTENTION_STATUSES.includes(x.status)).length
@@ -176,8 +216,22 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
   }
 
+  const learnings = createLearnings({ store, guide: () => settings.get().guide, changed: () => send('learnings:changed', null) })
+  const bots = createBots({
+    store,
+    learn: (t) => {
+      const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
+      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+    },
+    paused: (b) => {
+      send('bots:changed', null)
+      send('bots:paused', { id: b.id, name: b.name })
+      if (Notification.isSupported()) new Notification({ title: t(lang(), 'notify.botPaused.title'), body: b.name }).show()
+    }
+  })
   const tasks: TaskManager = new TaskManager({
     store,
+    bots,
     worktreeRoot: paths.worktrees,
     overridesDir: join(paths.data, 'projects'),
     launcher,
@@ -213,9 +267,13 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     changed: (taskId, run) => send('recipe:changed', { taskId, run }),
     onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
   })
+  // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
+  if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_LAST_TICK) store.setKv('lastTickAt', process.env.AKARI_E2E_LAST_TICK)
   const routines = createRoutines({
     store,
     recipes,
+    gh,
+    missedChanged: (list) => send('routines:missed', list),
     ran: (r, error) => {
       if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
       send('routines:changed', null)
@@ -292,6 +350,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       app.exit(0)
     },
     'app:copyText': ({ text }) => clipboard.writeText(text),
+    'app:trayStatus': async () => ({ host: await hasTrayHost() }),
     'app:visibleTask': ({ taskId, focused }) => {
       visibleTask = taskId
       windowFocused = focused
@@ -312,7 +371,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'settings:update': (patch) => {
       try {
-        return settings.update(patch as Partial<Settings>)
+        const next = settings.update(patch as Partial<Settings>)
+        for (const cb of settingsListeners) cb()
+        return next
       } catch {
         throw new TaskError('invalid_input')
       }
@@ -353,6 +414,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.addProject(path)
     },
     'project:add': ({ path }) => tasks.addProject(path),
+    'project:addFolder': ({ path }) => tasks.addFolder(path),
     'project:relocate': async ({ projectId }) => {
       const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
       const path = r.filePaths[0]
@@ -371,7 +433,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'project:commands': ({ projectId }) => tasks.projectCommands(projectId),
     'task:create': async (input) => {
       let issue: { number: number; url: string; title: string } | null = null
-      let goal = input.goal
+      // El bot sale del selector o de un `@nombre` que escribió la persona: nunca del cuerpo de un issue.
+      const assigned = bots.resolve(input.goal, input.projectId, input.botId)
+      let goal = assigned.goal
       if (input.issueNumber) {
         const p = store.getProject(input.projectId)
         if (!p) throw new TaskError('project_not_found')
@@ -382,7 +446,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       if (input.model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
       settings.update({ lastModel: input.model })
       const adopted = input.images?.length ? attachments.adopt(input.id, input.images) : []
-      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted })
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted, botId: assigned.botId })
     },
     'task:list': () => store.listTasks(),
     'task:messages': ({ taskId }) => store.listMessages(taskId),
@@ -396,6 +460,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'task:respond': ({ taskId, requestId, decision }) => tasks.respond(taskId, requestId, decision),
     'task:stop': ({ taskId }) => tasks.stop(taskId),
     'task:resume': ({ taskId }) => tasks.resume(taskId),
+    'task:startPrepared': ({ taskId }) => tasks.startPrepared(taskId),
     'task:restartWithSummary': ({ taskId }) => tasks.restartWithSummary(taskId),
     'task:reset': ({ taskId }) => tasks.resetStatus(taskId),
     'task:switchModel': ({ taskId, model }) => {
@@ -505,6 +570,102 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'recipes:continue': ({ taskId }) => recipes.continue(taskId),
     'recipes:stop': ({ taskId }) => recipes.stop(taskId),
     'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'bots:list': () => bots.list(),
+    'bots:save': (b) => {
+      const saved = bots.save(b)
+      send('bots:changed', null)
+      return saved
+    },
+    'bots:setPaused': ({ id, paused }) => {
+      const b = bots.setPaused(id, paused)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:templates': () => TEMPLATES.map((t) => ({ id: t.id, icon: t.icon, autonomy: t.autonomy, name: t[lang()].name, description: t[lang()].description })),
+    'bots:fromTemplate': ({ templateId, projectId }) => {
+      const b = bots.fromTemplate(templateId, lang(), projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:draft': async ({ description }) => {
+      const key = secrets.get('openrouter')
+      if (key) {
+        // e2e: respuesta fija en lugar de la red.
+        const fetchImpl = process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_DRAFT ? async () => new Response(readFileSync(process.env.AKARI_E2E_DRAFT!, 'utf8')) : undefined
+        const r = await draftWithModel(description, key, settings.get().summaryModel, lang(), fetchImpl as typeof fetch | undefined)
+        if (r) {
+          if (r.costUsd > 0) store.addSpend(null, 'openrouter', r.costUsd, null)
+          return r.draft
+        }
+      }
+      return draftFromTemplate(description, lang())
+    },
+    'bots:export': async ({ id }) => {
+      const out = await botFiles.export(id)
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_EXPORT
+          ? process.env.AKARI_E2E_EXPORT
+          : (await dialog.showSaveDialog(win!, { defaultPath: out.filename, filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePath
+      if (!path) return null
+      writeFileSync(path, out.markdown)
+      return { path, redactions: out.redactions }
+    },
+    'bots:importPick': async () => {
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_IMPORT
+          ? process.env.AKARI_E2E_IMPORT
+          : (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePaths[0]
+      if (!path) return null
+      return botFiles.preview(readFileSync(path, 'utf8'), path)
+    },
+    'bots:importInstall': ({ previewId, projectId }) => {
+      const b = botFiles.install(previewId, projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:approve': async ({ id, ...grant }) => {
+      const b = await botFiles.approve(id, grant)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:audit': ({ id }) => botFiles.audit(id),
+    'connectors:list': () => botFiles.connectorNames(),
+    // "Probar ahora": una tarea de prueba en solo lectura; no cambia nada y deja un informe en la Revisión.
+    'bots:test': ({ id, projectId }) => {
+      const b = bots.list().find((x) => x.id === id)
+      if (!b) throw new TaskError('bot_not_found')
+      const s = settings.get()
+      const model = b.suggested ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.create({ projectId, goal: t(lang(), 'bots.testGoal'), model, botId: id, readOnly: true })
+    },
+    'bots:pauseAll': ({ paused }) => {
+      bots.pauseAll(paused)
+      send('bots:changed', null)
+    },
+    'bots:setTrigger': ({ botId, trigger }) => {
+      const r = routines.setBotTrigger(botId, trigger)
+      send('bots:changed', null)
+      return r
+    },
+    'routines:missed': () => routines.missed(),
+    'routines:resolveMissed': ({ routineId, action }) => routines.resolveMissed(routineId, action),
+    'learnings:list': (f) => learnings.list(f),
+    'learnings:accept': ({ id, newText }) => {
+      const l = learnings.accept(id, newText)
+      send('bots:changed', null)
+      return l
+    },
+    'learnings:dismiss': ({ id }) => learnings.dismiss(id),
+    'learnings:undo': ({ id }) => {
+      const l = learnings.undo(id)
+      send('bots:changed', null)
+      return l
+    },
+    'bots:delete': ({ id }) => {
+      bots.remove(id)
+      send('bots:changed', null)
+    },
     'routines:list': () => routines.list(),
     'routines:save': (r) => routines.save(r),
     'routines:delete': ({ id }) => routines.remove(id)
@@ -526,6 +687,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
 
   return {
     paths, settings, secrets, log, store, tasks, hooks, terminals, handlers, send, lang, shutdown,
+    onSettings: (cb) => void settingsListeners.push(cb),
+    pauseAllBots: (paused) => handlers['bots:pauseAll']({ paused }),
     setWindow(w) {
       win = w
       updateBadge()

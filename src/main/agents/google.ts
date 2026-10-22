@@ -15,6 +15,7 @@ export function googleArgs(spec: LaunchSpec): string[] {
   const args = [
     ...(spec.model ? ['--model', spec.model] : []),
     ...(spec.effort ? ['--effort', spec.effort] : []),
+    ...(spec.policy?.args ?? []),
     ...(spec.addDirs ?? []).flatMap((d) => ['--add-dir', d])
   ]
   // `--continue` retoma la última conversación de esta carpeta; cada tarea tiene su worktree, así que es la suya.

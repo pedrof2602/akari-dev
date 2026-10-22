@@ -25,7 +25,8 @@
     "skills": "Skills",
     "settings": "Settings",
     "tasks": "Tasks",
-    "library": "Library"
+    "library": "Library",
+    "bots": "Bots"
   },
   "main": {
     "noProjectTitle": "Pick a folder to start",
@@ -64,7 +65,8 @@
     "merged": "Merged",
     "pr_open": "PR open",
     "discarded": "Discarded",
-    "approximate": "approximate status"
+    "approximate": "approximate status",
+    "prepared": "Prepared"
   },
   "risk": {
     "safe": "safe",
@@ -189,7 +191,10 @@
     "switchModelTitle": "Switch model",
     "switchModelBody": "The task stays in the same copy; the new agent starts with a summary of what's been done.",
     "switchModelSame": "The task continues in the same conversation, with the new model.",
-    "switchModelConfirm": "Switch"
+    "switchModelConfirm": "Switch",
+    "startPrepared": "Start",
+    "preparedTitle": "This task is prepared",
+    "preparedBody": "A trigger left it ready, but nothing started: with your subscription things do not run on their own. When you want, start it and {{name}} works with your approval."
   },
   "chat": {
     "placeholder": "Message the agent…",
@@ -286,7 +291,8 @@
     "prBlocked": {
       "no_remote": "The repo has no remote: you can only merge locally.",
       "not_github": "The remote isn't on GitHub.",
-      "gh_not_logged": "GitHub isn't connected"
+      "gh_not_logged": "GitHub isn't connected",
+      "not_git": "This folder doesn't use git."
     },
     "configureGithub": "Set up GitHub",
     "noGithubBody": "Connect GitHub in Settings > Accounts to open pull requests.",
@@ -309,7 +315,16 @@
     "prFailedTitle": "Couldn't create the pull request",
     "copyCommand": "Copy command",
     "noChangesTitle": "This task has no changes",
-    "noChangesBody": "There's nothing to merge. You can keep working or close it."
+    "noChangesBody": "There's nothing to merge. You can keep working or close it.",
+    "applyAccept": "Apply to my folder",
+    "applyTitle": "Apply the changes",
+    "applyChoice": "Apply to your folder",
+    "applyBody": "Copies {{count}} files from the working copy to your folder. If any of them changed in your folder since the copy was made, nothing is touched.",
+    "applied": "Changes applied to your folder",
+    "applySkipped": "Not applied (they are symbolic links): {{files}}",
+    "copyConflictTitle": "{{count}} files changed in your folder",
+    "copyConflictBody": "These files are no longer as they were when the copy was made, so nothing was applied. Review them and ask the bot again, or discard the task.",
+    "report": "Report from {{name}}"
   },
   "result": {
     "merged": "Merged into your branch · commit {{commit}}",
@@ -407,7 +422,25 @@
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
     "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
-    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step."
+    "bot_not_found": "I can't find that bot.",
+    "bot_paused": "The bot {{detail}} is paused. Resume it from Bots to use it.",
+    "bot_not_in_project": "That bot belongs to another project.",
+    "bot_name_taken": "There is already a bot with that name: pick another.",
+    "bot_name_invalid": "The bot name needs letters or numbers.",
+    "multiple_bots": "A task has one bot only. Keep a single mention or create another task.",
+    "bot_cap_reached": "The bot {{detail}} reached its monthly limit and is paused. Raise the limit or resume it from Bots.",
+    "not_git_bot_only": "This folder has no git: only a bot can work in it. Assign the task to a bot.",
+    "folder_too_big": "The folder is too big to copy (maximum {{detail}}).",
+    "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}",
+    "bot_file_invalid": "That file is not a valid Akari Dev bot.",
+    "preview_expired": "The preview expired: pick the file again.",
+    "bot_not_pending": "This bot has nothing pending approval.",
+    "template_not_found": "I cannot find that template.",
+    "not_prepared": "That task is no longer prepared.",
+    "learning_not_found": "I can't find that learning.",
+    "learning_stale": "That change can no longer be applied: the base prompt changed.",
+    "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
+    "skipped": "A missed run was skipped."
   },
   "project": {
     "init": {
@@ -419,7 +452,9 @@
       "gitignore": "A .gitignore with node_modules/ and .env will be created.",
       "secretsTitle": "Some files look like secrets",
       "bigTitle": "Some files are larger than 50 MB",
-      "confirm": "Initialize"
+      "confirm": "Initialize",
+      "noGit": "Use without git (bots only)",
+      "noGitNote": "Without git only a bot can work here: it works on a copy and you decide which changes to apply to your folder."
     }
   },
   "issues": {
@@ -587,7 +622,10 @@
       "yellow": "Yellow",
       "green": "Green",
       "graphite": "Graphite"
-    }
+    },
+    "tray": "Keep running in the system tray",
+    "trayHint": "When you close the window Akari stays in the tray and bots with routines keep running. Off by default. If you open Akari again from the launcher, the window comes back.",
+    "trayNoHost": "I do not see a system tray on this desktop: for now closing the window closes Akari. On GNOME turn on the AppIndicator extension; on KDE it is built in."
   },
   "models": {
     "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. Here you set which one it starts with and what happens when your subscription runs out of quota.",
@@ -763,7 +801,8 @@
     "stopHere": "Stop here",
     "approveContinue": "Approve and continue",
     "done": "Recipe finished: review the changes.",
-    "stopped": "Recipe stopped: the task is left for review."
+    "stopped": "Recipe stopped: the task is left for review.",
+    "modelBotDefault": "The bot's mode ({{model}})"
   },
   "notify": {
     "needs_approval": {
@@ -777,6 +816,12 @@
     },
     "no_quota": {
       "title": "A task ran out of quota"
+    },
+    "botPaused": {
+      "title": "A bot was paused: it reached its limit"
+    },
+    "prepared": {
+      "title": "A prepared task is waiting for you"
     }
   },
   "quit": {
@@ -941,29 +986,286 @@
     "max": "Up to {{count}} images per message."
   },
   "routines": {
-    "heading": "Automate",
-    "add": "Add routine",
-    "empty": "No routines: this recipe only runs when you use it.",
-    "title": "Routine for {{name}}",
     "project": "Project",
     "goal": "Goal of each run",
     "when": "When",
     "kindAt": "Days and time",
     "kindEvery": "Every N hours",
-    "kindAfter": "After another recipe",
     "days": "Days of the week",
     "at": "Time",
     "hours": "Every (hours)",
-    "afterRecipe": "After",
     "everyDay": "Every day",
     "everyN": "Every {{n}} h",
     "afterName": "After {{name}}",
-    "next": "next: {{when}}",
     "lastError": "Could not start: {{error}}",
     "enabledNamed": "Routine {{name}} enabled",
-    "delete": "Delete routine",
-    "claudeFirst": "This recipe's first step uses your Claude subscription. A routine starts by itself, and the app never uses your subscription without you seeing it: pick another model for that step in Settings > Recipes.",
-    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review.",
-    "afterNote": "Starts when the other recipe finishes in the same project, and its first step gets the result in the resultado_anterior variable. Chains stop after 5 links."
+    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review."
+  },
+  "bots": {
+    "assignTo": "Assign to",
+    "noBot": "No bot",
+    "pausedTag": "paused",
+    "assignedTo": "Will be assigned to {{name}}",
+    "recipeOf": "{{name}} recipes",
+    "oneBotPerTask": "A task has one bot only. To chain bots, create another task.",
+    "mentionLabel": "Bots",
+    "receivedButton": "What it received",
+    "degradeLabel": "Limits of this agent",
+    "autonomy": {
+      "read": "Read only",
+      "readHint": "Looks around and leaves a report; changes nothing.",
+      "ask": "Proposes and asks",
+      "askHint": "Asks your permission before each change or command.",
+      "auto": "Autonomous inside its folder",
+      "autoHint": "Edits files in its folder on its own; asks about anything outside it."
+    },
+    "degrade": {
+      "codex_ask": "Codex can't ask live: this bot runs read-only.",
+      "codex_blocks": "Codex doesn't ask: anything outside its folder is blocked instead of asking you.",
+      "skills_all_loaded": "On your Claude subscription all your skills load, not only the bot's.",
+      "skills_unsupported": "This agent doesn't use skills: the bot's skills don't apply.",
+      "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply."
+    },
+    "received": {
+      "title": "What {{name}} received",
+      "prompt": "Base prompt",
+      "permissions": "Permissions",
+      "alwaysAsk": "Commands on your computer, other folders and external connectors ask for your approval every time. It never merges, pushes or opens a pull request.",
+      "skills": "Skills",
+      "connectors": "Connectors",
+      "memory": "Memory",
+      "none": "None"
+    },
+    "pausedToast": "The bot {{name}} reached its limit and is paused.",
+    "pausedOpen": "See bots",
+    "errorTitle": "I couldn't load the bots",
+    "errorBody": "Try again. Your bots are still saved.",
+    "emptyTitle": "You don't have any bots yet",
+    "emptyBody": "A bot is a specialist (Tester, Reviewer, Infra…) you assign specific tasks to.",
+    "status": {
+      "paused": "Paused",
+      "pausedBudget": "Paused: reached its limit",
+      "unapproved": "Not approved"
+    },
+    "scopeGlobal": "All projects",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The bot, its trigger and its recipes are deleted. The tasks it already did stay.",
+    "new": "New bot",
+    "edit": "Edit",
+    "export": "Export",
+    "emptyAction": "Create my first bot",
+    "scopeProject": "Only in {{name}}",
+    "exported": "Bot exported to {{path}}",
+    "exportedRedacted": "{{count}} things that looked like keys or tokens were redacted.",
+    "created": "Bot {{name}} created. You can use it now.",
+    "create": {
+      "title": "New bot",
+      "scopeHint": "Choose whether it is for all your projects or just one.",
+      "fromTemplate": "Start from a template",
+      "templateHint": "One click and it is ready to use; you can edit it afterwards.",
+      "describe": "Or describe it in your own words",
+      "describePlaceholder": "E.g. a bot that reviews my pull requests and tells me what to fix first",
+      "propose": "Suggest a bot",
+      "blank": "Start blank",
+      "draftModel": "Suggested by a model: review and adjust before saving.",
+      "draftTemplate": "Without an OpenRouter key I suggest the closest template: {{name}}. Adjust it before saving."
+    },
+    "editor": {
+      "newTitle": "New bot",
+      "saved": "Bot saved",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "nameHint": "It is what you type after @ to call it.",
+      "icon": "Icon",
+      "description": "Description",
+      "scope": "Where it is used",
+      "prompt": "Base prompt",
+      "promptRequired": "Tell the bot what it does and how.",
+      "promptHint": "Who the bot is, how it works and what it must never do. It goes at the start of every task.",
+      "mode": "Suggested mode",
+      "modeNone": "The model for new tasks",
+      "modeCustom": "Choose a model",
+      "modeHintSubscription": "With your Claude or Google subscription nothing runs on its own: if the bot has a trigger it leaves a prepared task and you open it.",
+      "modeHintCodex": "Codex can run on its own with your ChatGPT account, with a low monthly cap of runs. Check the OpenAI terms for unattended use.",
+      "modeHintApi": "With your key it can run on its own and respects the spending limits.",
+      "autonomy": "Autonomy",
+      "skills": "Skills",
+      "skillsNone": "You have no skills installed yet.",
+      "connectors": "Connectors (MCP)",
+      "connectorsNone": "You have no MCP connectors configured.",
+      "connectorsHint": "Every use of a connector asks for your approval.",
+      "cap": "Monthly spending limit (US$)",
+      "capHint": "When reached, the bot pauses and tells you. Empty = no limit of its own (the general one still applies).",
+      "codexCap": "Unattended Codex runs per month (empty = 10)",
+      "web": "Allow web tools (they still ask for approval)",
+      "recipes": "Recipes",
+      "recipesHint": "They inherit the bot base prompt, skills, permissions and memory. Each step can use another mode.",
+      "addRecipe": "Add recipe",
+      "saveFirst": "Save the bot to add recipes.",
+      "stepsCount_one": "{{count}} step",
+      "stepsCount_other": "{{count}} steps"
+    },
+    "pending": {
+      "title": "Imported: not approved yet",
+      "body": "It runs read-only, without connectors or skills, until you approve it.",
+      "review": "Review and approve"
+    },
+    "import": {
+      "button": "Import",
+      "title": "Import a bot",
+      "intro": "This file comes from a third party. Review everything it contains before installing.",
+      "source": "Source: {{source}}",
+      "warnTitle": "This bot contains commands or scripts",
+      "warnBody": "They are not run on install, but the bot could try to use them. Read them carefully.",
+      "severity": {
+        "warn": "Check",
+        "danger": "Danger"
+      },
+      "finding": {
+        "pipeShell": "downloads and runs a script",
+        "script": "command block",
+        "destructive": "destructive command",
+        "override": "tries to bypass your rules",
+        "secrets": "asks for keys or credentials",
+        "exfil": "could send data out",
+        "network": "uses the network",
+        "hidden": "hidden text",
+        "obfuscated": "obfuscated code"
+      },
+      "installNote": "It installs read-only, without connectors or skills, until you approve it. You can install the skills you're missing here or when approving it.",
+      "install": "Install (read-only)",
+      "installed": "Bot {{name}} installed read-only",
+      "requested": "What it asks for",
+      "requestedLevel": "Level it asks for: {{level}}",
+      "ownSkill": "Own skill: {{name}}"
+    },
+    "approve": {
+      "title": "Approve {{name}}",
+      "intro": "Choose what you give it. You can change it later.",
+      "connectors": "Connectors it asked for",
+      "connectorMissing": "you have not set it up",
+      "installSkills": "Install its own skills in your Claude ({{names}})",
+      "approve": "Approve",
+      "done": "{{name}} approved"
+    },
+    "audit": {
+      "title": "Log",
+      "import": "imported",
+      "approve": "approved",
+      "export": "exported",
+      "create_template": "created from template"
+    },
+    "pauseAll": "Pause all",
+    "resumeAll": "Resume all",
+    "trigger": {
+      "title": "Routine (optional)",
+      "intro": "Makes the bot run on its own, with one of its recipes. It runs while Akari is open (or in the tray, if you turned that on); with the app closed nothing runs.",
+      "needRecipe": "To give it a routine, add a recipe first.",
+      "prepareNote": "With your Claude or Google subscription nothing runs on its own: this trigger leaves a prepared task and notifies you. You open it.",
+      "enabled": "Routine on",
+      "recipe": "Recipe",
+      "kindGithub": "On GitHub (with gh)",
+      "event": "When",
+      "event_issue_label": "A new issue gets the label",
+      "event_pr_opened": "A pull request is opened",
+      "event_pr_updated": "A pull request is updated",
+      "label": "Label",
+      "githubNote": "GitHub is checked every 5 minutes with your gh session. It only acts on what arrives from now on, one at a time; issue and PR text is given to the bot as data, never as instructions.",
+      "next": "Next runs",
+      "save": "Save routine",
+      "saved": "Routine saved",
+      "remove": "Remove routine",
+      "github": {
+        "issue_label": "Issue with the label \"{{label}}\"",
+        "pr_opened": "PR opened",
+        "pr_updated": "PR updated"
+      }
+    },
+    "missed": {
+      "title": "Missed runs",
+      "body": "These bots had a scheduled run while Akari was closed. Nothing is caught up without your say.",
+      "was": "Was due {{when}}",
+      "run": "Run now",
+      "skip": "Skip",
+      "skipAll": "Skip all"
+    },
+    "learnings": {
+      "title": "Learnings",
+      "intro": "{{name}} suggests adjusting its base prompt. Nothing is applied unless you accept it.",
+      "introExpert": "In Expert mode changes are applied, logged, and can be undone.",
+      "old": "Before",
+      "new": "After",
+      "append": "(added at the end)",
+      "accept": "Accept",
+      "edit": "Edit",
+      "dismiss": "Dismiss",
+      "saveAccept": "Save and accept",
+      "undo": "Undo",
+      "status": {
+        "accepted": "Accepted",
+        "applied": "Applied",
+        "dismissed": "Dismissed",
+        "undone": "Undone"
+      }
+    },
+    "testGoal": "Read-only test: introduce yourself in a few lines, explain how you would work on this project with your base instructions and what you would need from me. Change nothing.",
+    "history": {
+      "title": "History",
+      "month_one": "This month: US$ {{cost}} · {{count}} task",
+      "month_other": "This month: US$ {{cost}} · {{count}} tasks",
+      "empty": "It hasn't done any task yet. Assign one with “Assign to” or with @",
+      "noCost": "no cost",
+      "open": "Open",
+      "learned": "What it learned",
+      "noLearnings": "It hasn't suggested any change to its base prompt yet.",
+      "pending": "Pending"
+    },
+    "testNow": "Test now (read-only)",
+    "testNoProject": "Pick a project to test the bot.",
+    "card": {
+      "routine": "Routine: {{when}}",
+      "routineOff": "Routine off: {{when}}",
+      "stats_one": "{{count}} task · US$ {{cost}} this month · last {{last}}",
+      "stats_other": "{{count}} tasks · US$ {{cost}} this month · last {{last}}",
+      "noTasks": "No tasks yet"
+    },
+    "legacy": {
+      "title": "Routines not migrated",
+      "body": "These routines from the previous version did not become bots (for example, the ones that chain recipes, which are out of scope in this version). They keep working as before: you can turn them off or delete them.",
+      "reasonAfter": "Chaining recipes is not part of bots yet",
+      "reasonOther": "Could not migrate: its recipe is used in a chain or no longer exists",
+      "delete": "Delete routine"
+    },
+    "icons": {
+      "bot": "Robot",
+      "code": "Code",
+      "test-tube": "Tests",
+      "git-pull-request": "Pull request",
+      "inbox": "Inbox",
+      "server": "Server",
+      "file-text": "Document",
+      "search": "Search",
+      "shield": "Security"
+    },
+    "skills": {
+      "title": "Skills it used",
+      "recommend_one": "You're missing a skill this bot used. We recommend installing it: you'll see what it contains before installing.",
+      "recommend_other": "You're missing {{count}} skills this bot used. We recommend installing them: you'll see what each one contains before installing.",
+      "have": "you have it",
+      "from": "missing · from {{origin}}",
+      "guessed": "missing · the file doesn't say where it comes from; the catalog has one with that name in {{origin}} (it may not be the same)",
+      "notFound": "missing · no place to install it was found",
+      "installOne": "Install {{name}}",
+      "approveNote": "When you approve, the ones you have installed are assigned to the bot. Missing ones can be added later from Edit."
+    }
+  },
+  "tray": {
+    "open": "Open Akari Dev",
+    "pauseAll": "Pause all bots",
+    "resumeAll": "Resume bots",
+    "quit": "Quit"
   }
 }

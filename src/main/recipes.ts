@@ -87,8 +87,8 @@ export function renderPrompt(tpl: string, vars: { objetivo: string; resultado_an
 }
 
 /** `null` en un paso = el modelo con el que arrancan las tareas nuevas. */
-export function resolveModel(m: ModelChoice | null, s: Pick<Settings, 'newTaskModel' | 'defaultModel' | 'lastModel'>): ModelChoice {
-  return m ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
+export function resolveModel(m: ModelChoice | null, s: Pick<Settings, 'newTaskModel' | 'defaultModel' | 'lastModel'>, botMode: ModelChoice | null = null): ModelChoice {
+  return m ?? botMode ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
 }
 
 /**
@@ -117,6 +117,12 @@ export function createRecipes(d: RecipesDeps) {
     return [...builtins, ...saved.filter((r) => !r.builtin)]
   }
 
+  /** Modo sugerido del bot dueño de una receta: lo que usan sus pasos sin modelo propio. */
+  function botMode(recipeId: string): ModelChoice | null {
+    const botId = list().find((r) => r.id === recipeId)?.botId
+    return (botId && d.store.getBot(botId)?.suggested) || null
+  }
+
   function mustRecipe(id: string): Recipe {
     const r = list().find((x) => x.id === id)
     if (!r) throw new TaskError('recipe_not_found')
@@ -124,11 +130,11 @@ export function createRecipes(d: RecipesDeps) {
   }
 
   /** Lo que falta para poder correr cada paso, antes de empezar (no arrancar algo que falla en el medio). */
-  function missing(nodes: RecipeNode[]): string[] {
+  function missing(nodes: RecipeNode[], mode: ModelChoice | null): string[] {
     const s = d.settings()
     return nodes
       .filter((n) => {
-        const m = resolveModel(n.model, s)
+        const m = resolveModel(n.model, s, mode)
         return (m.provider === 'openrouter' && (!d.hasKey('openrouter') || !m.model)) || (m.provider === 'anthropic' && !d.hasKey('anthropic'))
       })
       .map((n) => n.name)
@@ -162,7 +168,7 @@ export function createRecipes(d: RecipesDeps) {
 
   async function runStep(task: Task, run: RecipeRun): Promise<void> {
     const node = run.nodes[run.step]!
-    const model = resolveModel(node.model, d.settings())
+    const model = resolveModel(node.model, d.settings(), botMode(run.recipeId))
     const prompt = renderPrompt(node.prompt, { objetivo: d.store.getRecipeRunRow(run.id)!.goal, resultado_anterior: run.results.at(-1) ?? '', diff: await diffOf(task) })
     d.store.updateTask(task.id, { recipeStep: run.step })
     save(task, { ...run, status: 'running' })
@@ -173,6 +179,7 @@ export function createRecipes(d: RecipesDeps) {
     list,
 
     save(r: Omit<Recipe, 'builtin'>): Recipe {
+      if (r.botId && !d.store.getBot(r.botId)) throw new TaskError('bot_not_found')
       const recipe = { ...r, builtin: BUILTIN_RECIPES.some((b) => b.id === r.id) }
       d.store.saveRecipe(recipe)
       return recipe
@@ -183,16 +190,13 @@ export function createRecipes(d: RecipesDeps) {
       d.store.resetRecipe(id)
     },
 
-    /** Una rutina no puede arrancar con tu suscripción de Claude: eso corre siempre con tu aprobación (REGLA DURA 2). */
-    startsWithClaude(recipeId: string): boolean {
-      return runsInTerminal(resolveModel(mustRecipe(recipeId).nodes[0]!.model, d.settings()).provider)
-    },
-
     /** `previous`: resultado de la receta anterior de una cadena. `routineId`/`depth`: quién la arrancó y cuántos eslabones lleva. */
     async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[]; previous?: string; routineId?: string; depth?: number }): Promise<Task> {
       const recipe = mustRecipe(input.recipeId)
-      if (input.routineId && runsInTerminal(resolveModel(recipe.nodes[0]!.model, d.settings()).provider)) throw new TaskError('routine_claude')
-      const lack = missing(recipe.nodes)
+      const mode = botMode(recipe.id)
+      // Un disparador nunca arranca Claude ni Google (suscripción): deja la tarea preparada y avisa.
+      const prepared = !!input.routineId && runsInTerminal(resolveModel(recipe.nodes[0]!.model, d.settings(), mode).provider)
+      const lack = missing(recipe.nodes, mode)
       if (lack.length) throw new TaskError('recipe_missing', lack.join(', '))
       const runId = randomUUID()
       d.store.insertRecipeRun({ id: runId, recipeId: recipe.id, projectId: input.projectId, goal: input.goal, state: { name: recipe.name, nodes: recipe.nodes, results: [] }, routineId: input.routineId, depth: input.depth })
@@ -203,11 +207,15 @@ export function createRecipes(d: RecipesDeps) {
         images: input.images,
         projectId: input.projectId,
         goal: input.goal,
-        model: resolveModel(first.model, d.settings()),
+        model: resolveModel(first.model, d.settings(), mode),
         recipeId: recipe.id,
         recipeStep: 0,
         firstPrompt: prompt,
-        recipeRunId: runId
+        recipeRunId: runId,
+        // Las recetas de un bot heredan su prompt base, permisos y memoria: la tarea es del bot.
+        botId: recipe.botId ?? null,
+        origin: input.routineId ? 'trigger' : 'manual',
+        prepared
       })
       return task
     },
@@ -230,7 +238,7 @@ export function createRecipes(d: RecipesDeps) {
         save(task, done)
         return d.onDone?.(done, task)
       }
-      const next = resolveModel(run.nodes[run.step + 1]!.model, d.settings())
+      const next = resolveModel(run.nodes[run.step + 1]!.model, d.settings(), botMode(run.recipeId))
       if (waitsForApproval(run.nodes[run.step]!, next)) return save(task, { ...run, results, status: 'approval' })
       await runStep(d.store.getTask(task.id)!, { ...run, results, step: run.step + 1 })
     },

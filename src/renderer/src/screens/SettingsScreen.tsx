@@ -51,7 +51,7 @@ function Select<K extends keyof Settings>({ k, options, label }: { k: K; options
   )
 }
 
-function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' | 'shareMcpWithApi'; label: string }) {
+function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' | 'shareMcpWithApi' | 'trayEnabled'; label: string }) {
   const v = useStore((s) => s.settings[k])
   return (
     <label className="switch">
@@ -120,7 +120,11 @@ function General() {
   const { t } = useTranslation()
   const editor = useStore((s) => s.settings.editor)
   const [editors, setEditors] = useState<string[]>([])
+  const trayOn = useStore((s) => s.settings.trayEnabled)
+  const [trayHost, setTrayHost] = useState<boolean | null>(null)
   useEffect(() => void call<string[]>('tools:editors').then(setEditors).catch(() => undefined), [])
+  // ¿El escritorio muestra íconos de bandeja? Sin eso, cerrar la ventana sigue cerrando la app.
+  useEffect(() => void call<{ host: boolean }>('app:trayStatus').then((r) => setTrayHost(r.host)).catch(() => setTrayHost(null)), [trayOn])
   const options = [...new Set([editor, ...editors])]
   return (
     <>
@@ -144,6 +148,14 @@ function General() {
       </Field>
       <Field label={t('settings.sound')}>
         <Toggle k="sound" label={t('settings.sound')} />
+      </Field>
+      <Field label={t('settings.tray')} hint={t('settings.trayHint')}>
+        <Toggle k="trayEnabled" label={t('settings.tray')} />
+        {trayOn && trayHost === false && (
+          <p className="callout callout-warning" role="alert">
+            {t('settings.trayNoHost')}
+          </p>
+        )}
       </Field>
       <Field label={t('settings.editor')} hint={editors.includes(editor) ? t('settings.editorFound') : t('settings.editorMissing', { editor })}>
         <div className="row">

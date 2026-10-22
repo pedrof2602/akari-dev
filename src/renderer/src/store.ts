@@ -4,7 +4,7 @@ import type { Project, RecipeRun, Task } from '../../shared/types'
 
 // Estado global de la interfaz: un store externo chico, sin dependencias.
 
-export type View = 'active' | 'review' | 'history' | 'recipes' | 'skills' | 'settings'
+export type View = 'active' | 'review' | 'history' | 'recipes' | 'bots' | 'skills' | 'settings'
 
 export interface ToastAction {
   label: string
@@ -107,5 +107,5 @@ export function dismissToast(id: number): void {
 
 export function openTask(taskId: string, mode: AppState['detailMode'] = 'conversation'): void {
   const t = state.tasks[taskId]
-  setState({ selectedTaskId: taskId, detailMode: mode, ...(t ? { projectId: t.projectId } : {}), ...(state.view === 'settings' || state.view === 'recipes' || state.view === 'skills' ? { view: 'active' } : {}) })
+  setState({ selectedTaskId: taskId, detailMode: mode, ...(t ? { projectId: t.projectId } : {}), ...(state.view === 'settings' || state.view === 'recipes' || state.view === 'bots' || state.view === 'skills' ? { view: 'active' } : {}) })
 }

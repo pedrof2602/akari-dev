@@ -91,11 +91,11 @@ describe('habilidades: instalar desde un repo', () => {
     const data = tmp('akari-skill-data-')
     const store = new Store(join(data, 'a.db'))
     const svc = createSkills({ store, target: claudeTarget(async () => join(home, '.claude'), data), cacheDir: tmp(), index: [{ name: 'tdd', description: 'Test first', source: 'https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd', category: 'testing' }] })
-    return { svc, home, data, marker }
+    return { svc, home, data, marker, store }
   }
 
   it('lista las carpetas, muestra la vista previa, instala sin ejecutar, desactiva, reactiva y desinstala', async () => {
-    const { svc, home, data, marker } = fixture()
+    const { svc, home, data, marker, store } = fixture()
     const url = 'https://github.com/demo/skills'
     expect((await svc.preview(url)).candidates).toEqual(['skills/evil', 'skills/good', 'skills/mine'])
 
@@ -113,6 +113,8 @@ describe('habilidades: instalar desde un repo', () => {
     expect(readFileSync(join(dest, 'SKILL.md'), 'utf8')).toContain('Hacé las cosas bien')
     expect(existsSync(join(dest, '.git'))).toBe(false)
     expect(existsSync(marker)).toBe(false)
+    // Se guarda el enlace a su carpeta: al exportar un bot que la usa, el que lo importa puede instalar la misma.
+    expect(store.listSkills().find((x) => x.name === 'good')?.source).toBe('https://github.com/demo/skills/tree/HEAD/skills/good')
 
     await svc.toggle('good', false)
     expect(existsSync(dest)).toBe(false)

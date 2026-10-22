@@ -352,7 +352,8 @@ function FromGitHub({ onClose, onSubmit }: { onClose: () => void; onSubmit: (url
   )
 }
 
-function PreviewDialog({
+/** Vista previa con el chequeo de seguridad antes de instalar. Sin `onBundle` no ofrece instalar el repo entero. */
+export function PreviewDialog({
   source,
   path,
   onPick,
@@ -363,7 +364,7 @@ function PreviewDialog({
   source: string
   path?: string
   onPick: (path: string) => void
-  onBundle: (source: string) => void
+  onBundle?: (source: string) => void
   onClose: () => void
   onInstalled: () => void
 }) {
@@ -434,9 +435,11 @@ function PreviewDialog({
         <div className="stack">
           <div className="row-between">
             <p>{t('skills.pickOne', { count: p.candidates.length, origin: p.origin })}</p>
-            <Button variant="primary" onClick={() => onBundle(repoRoot(source))}>
-              {t('skills.installAll', { count: p.candidates.length })}
-            </Button>
+            {onBundle && (
+              <Button variant="primary" onClick={() => onBundle(repoRoot(source))}>
+                {t('skills.installAll', { count: p.candidates.length })}
+              </Button>
+            )}
           </div>
           <ul className="plain-list candidate-list">
             {p.candidates.map((c) => (
@@ -453,10 +456,15 @@ function PreviewDialog({
           {p.description && <p>{p.description}</p>}
           <p className="muted small mono">
             {p.origin}
-            {p.revision && ` · ${p.revision.slice(0, 7)}`} ·{' '}
-            <button type="button" className="link small" onClick={() => onBundle(repoRoot(source))}>
-              {t('skills.seeBundle', { origin: p.origin })}
-            </button>
+            {p.revision && ` · ${p.revision.slice(0, 7)}`}
+            {onBundle && (
+              <>
+                {' · '}
+                <button type="button" className="link small" onClick={() => onBundle(repoRoot(source))}>
+                  {t('skills.seeBundle', { origin: p.origin })}
+                </button>
+              </>
+            )}
           </p>
           {p.exists === 'unmanaged' && (
             <p className="callout callout-warning" role="alert">
