@@ -761,6 +761,7 @@
     "emptyBody": "A recipe chains steps on the same task, each with its own model.",
     "stepsOf": "Steps of {{name}}",
     "customize": "Customize",
+    "edit": "Edit",
     "use": "Use recipe",
     "newName": "My recipe",
     "newStep": "New step",
