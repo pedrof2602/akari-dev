@@ -18,13 +18,13 @@ function makeRepo(): string {
   return dir
 }
 
-async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
+async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}, settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
   const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
   // Los agentes reciben solo la lista blanca de variables: el registro de los binarios simulados se habilita como lo haría el usuario.
   const fakeVars = Object.keys(extraEnv).filter((k) => k.startsWith('AKARI_FAKE_'))
-  if (fakeVars.length) {
+  if (fakeVars.length || Object.keys(settings).length) {
     mkdirSync(join(data, 'config'), { recursive: true })
-    writeFileSync(join(data, 'config', 'settings.json'), JSON.stringify({ extraEnvAllow: fakeVars }))
+    writeFileSync(join(data, 'config', 'settings.json'), JSON.stringify({ ...(fakeVars.length ? { extraEnvAllow: fakeVars } : {}), ...settings }))
   }
   const fake = resolve('tests/e2e/fakebin')
   const app = await electron.launch({
@@ -55,6 +55,27 @@ const callsOf = (log: string, bin: string): string[][] =>
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 const shot = async (page: Page, name: string) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+
+test('Google (Antigravity): elegir un modelo de Gemini y abrir agy en una terminal con tu cuenta', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'en', { AKARI_FAKE_LOG: log })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Pick folder' }).click()
+  await page.getByPlaceholder('What do you want to build?').fill('Add a greeting')
+  await page.getByRole('button', { name: 'Model' }).click()
+  const picker = page.getByRole('dialog', { name: 'Model' })
+  await expect(picker.getByText('Google · your account')).toBeVisible()
+  await picker.getByRole('button', { name: 'Gemini 3.8 Flash (Low)' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.locator('.terminal-wrap')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => callsOf(log, 'agy').length, { timeout: 15_000 }).toBeGreaterThan(0)
+  await app.close()
+  const call = callsOf(log, 'agy')[0]!
+  expect(call).toEqual(expect.arrayContaining(['--model', 'gemini-3.8-flash-low', '--prompt-interactive=Add a greeting']))
+  expect(call).not.toContain('-p')
+})
 
 test('primer uso → Claude con suscripción, Opus en esfuerzo alto (pty + hooks) → aprobar → revisar → integrar', async () => {
   const repo = makeRepo()
@@ -418,6 +439,50 @@ test('Fase 6: receta Planificar → Construir → Revisar con modelos elegidos e
   // Construir y Revisar usan el mismo modelo: una sola sesión, el paso 3 es otro mensaje.
   expect(headless).toHaveLength(1)
   expect(headless[0]).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash']))
+  await app.close()
+})
+
+test('Rutinas: una receta "después de" otra arranca sola con su propia tarea', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  // Los pasos sin modelo propio usan el de tareas nuevas: acá, OpenRouter (una rutina no puede arrancar con la suscripción).
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log }, { newTaskModel: 'fixed', defaultModel: { provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null } })
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+
+  await page.getByRole('button', { name: 'Recetas' }).click()
+  for (const name of ['Alfa', 'Beta']) {
+    await page.getByRole('button', { name: 'Nueva receta' }).click()
+    await page.getByLabel('Nombre de la receta').fill(name)
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  }
+  const beta = page.locator('.card', { has: page.getByRole('heading', { name: 'Beta', exact: true }) })
+  await beta.getByRole('button', { name: 'Agregar rutina' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Rutina de Beta' })
+  await dialog.getByLabel('Objetivo de cada corrida').fill('Segunda parte')
+  await dialog.getByRole('combobox', { name: 'Cuándo' }).click()
+  await page.getByRole('option', { name: 'Después de otra receta' }).click()
+  await dialog.getByRole('combobox', { name: 'Después de' }).click()
+  await page.getByRole('option', { name: 'Alfa' }).click()
+  await shot(page, '80-routine-dialog')
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(beta.locator('.routine-main strong')).toHaveText('Después de Alfa')
+  await shot(page, '81-routine-card')
+
+  await page.locator('.card', { has: page.getByRole('heading', { name: 'Alfa', exact: true }) }).getByRole('button', { name: 'Usar receta' }).click()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Primera parte')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
+
+  // La segunda arranca sola, con su objetivo y el resultado de la primera.
+  await page.getByText('Segunda parte').first().click()
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
+  expect(callsOf(log, 'claude').filter((a) => a.includes('-p'))).toHaveLength(2)
   await app.close()
 })
 

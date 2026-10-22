@@ -58,7 +58,7 @@ export function ToolsList({ tools, ids }: { tools: ToolCheck[]; ids: ToolCheck['
   )
 }
 
-export function LoginDialog({ tool, onClose }: { tool: 'claude' | 'codex' | 'gh'; onClose: () => void }) {
+export function LoginDialog({ tool, onClose }: { tool: 'claude' | 'codex' | 'agy' | 'gh'; onClose: () => void }) {
   const { t } = useTranslation()
   const [id, setId] = useState<string | null>(null)
   useEffect(() => {
@@ -144,16 +144,16 @@ export function OpenRouterKey({ onSaved }: { onSaved?: () => void }) {
   )
 }
 
-/** Cuentas: Claude, Codex, GitHub (estado sin leer tokens) + OpenRouter. */
+/** Cuentas: Claude, Codex, Google, GitHub (estado sin leer tokens) + OpenRouter. */
 export function AccountsList({ tools, refresh, checking }: { tools: ToolCheck[] | null; refresh: () => Promise<void>; checking: boolean }) {
   const { t } = useTranslation()
-  const [login, setLogin] = useState<'claude' | 'codex' | 'gh' | null>(null)
+  const [login, setLogin] = useState<'claude' | 'codex' | 'agy' | 'gh' | null>(null)
   const closeLogin = useCallback(() => {
     setLogin(null)
     void refresh()
   }, [refresh])
   if (!tools) return <Spinner label={t('accounts.checking')} />
-  const row = (id: 'claude' | 'codex' | 'gh') => {
+  const row = (id: 'claude' | 'codex' | 'agy' | 'gh') => {
     const x = tools.find((y) => y.id === id)!
     return (
       <li className="account" key={id}>
@@ -180,6 +180,7 @@ export function AccountsList({ tools, refresh, checking }: { tools: ToolCheck[] 
       <ul className="accounts">
         {row('claude')}
         {row('codex')}
+        {row('agy')}
         {row('gh')}
       </ul>
       <Button variant="ghost" icon={<RefreshCw size={15} aria-hidden />} busy={checking} onClick={() => void refresh()}>

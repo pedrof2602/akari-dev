@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// Antigravity simulado: `--version`, `models` y una terminal que imprime una línea y espera (como la TUI de agy).
+'use strict'
+const fs = require('node:fs')
+const args = process.argv.slice(2)
+if (args[0] === '--version') { console.log('1.4.4-simulado'); process.exit(0) }
+if (args[0] === 'models') {
+  console.log('Fetching available models...')
+  console.log('gemini-3.8-flash-high\tGemini 3.8 Flash (High)')
+  console.log('gemini-3.8-flash-low\tGemini 3.8 Flash (Low)')
+  process.exit(0)
+}
+if (process.env.AKARI_FAKE_LOG) fs.appendFileSync(process.env.AKARI_FAKE_LOG, JSON.stringify({ bin: 'agy', args }) + '\n')
+console.log('Antigravity simulado: listo.')
+setTimeout(() => process.exit(0), 1500)

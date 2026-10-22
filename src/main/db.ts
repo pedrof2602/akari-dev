@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import type { ChatEntry, Project, Provider, Recipe, RecipeNode, Task, TaskStatus } from '../shared/types'
+import { FINAL_STATUSES, type ChatEntry, type Project, type Provider, type Recipe, type RecipeNode, type Routine, type Task, type TaskStatus } from '../shared/types'
 
 type RecipeRunState = { name: string; nodes: RecipeNode[]; results: string[] }
 
@@ -41,7 +41,13 @@ export const MIGRATIONS: string[] = [
    UPDATE tasks SET model = 'minimax/minimax-m3' WHERE provider = 'economic';
    UPDATE tasks SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;
    UPDATE events SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;
-   UPDATE spend SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;`
+   UPDATE spend SET provider = CASE provider WHEN 'quality' THEN 'claude' WHEN 'economic' THEN 'openrouter' WHEN 'second' THEN 'codex' ELSE 'anthropic' END;`,
+  // v3: rutinas (recetas programadas). `depth` limita las cadenas "después de".
+  `CREATE TABLE routines (
+     id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     goal TEXT NOT NULL, trigger_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, last_run_at INTEGER, last_error TEXT);
+   ALTER TABLE recipe_runs ADD COLUMN routine_id TEXT;
+   ALTER TABLE recipe_runs ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;`
 ]
 
 export class FutureDatabaseError extends Error {}
@@ -256,7 +262,7 @@ export class Store {
         minutes.set(m, (minutes.get(m) ?? 0) + ((b.ts as number) - (a.ts as number)) / 60000)
       }
     }
-    const providers: Provider[] = ['claude', 'codex', 'openrouter', 'anthropic']
+    const providers: Provider[] = ['claude', 'codex', 'google', 'openrouter', 'anthropic']
     return providers.map((provider) => ({
       provider,
       tasks: (tasks.find((t) => t.provider === provider)?.n as number) ?? 0,
@@ -286,12 +292,12 @@ export class Store {
 
   // Ejecuciones de recetas
   // `results_json` guarda el estado completo: nombre, copia de los pasos y resultado de cada uno.
-  insertRecipeRun(run: { id: string; recipeId: string; projectId: string; goal: string; state: RecipeRunState }): void {
+  insertRecipeRun(run: { id: string; recipeId: string; projectId: string; goal: string; state: RecipeRunState; routineId?: string; depth?: number }): void {
     this.db
-      .prepare("INSERT INTO recipe_runs (id, recipe_id, project_id, goal, step, status, results_json, created_at) VALUES (?, ?, ?, ?, 0, 'running', ?, ?)")
-      .run(run.id, run.recipeId, run.projectId, run.goal, JSON.stringify(run.state), Date.now())
+      .prepare("INSERT INTO recipe_runs (id, recipe_id, project_id, goal, step, status, results_json, created_at, routine_id, depth) VALUES (?, ?, ?, ?, 0, 'running', ?, ?, ?, ?)")
+      .run(run.id, run.recipeId, run.projectId, run.goal, JSON.stringify(run.state), Date.now(), run.routineId ?? null, run.depth ?? 0)
   }
-  getRecipeRunRow(id: string): ({ id: string; recipeId: string; projectId: string; goal: string; step: number; status: string } & RecipeRunState) | undefined {
+  getRecipeRunRow(id: string): ({ id: string; recipeId: string; projectId: string; goal: string; step: number; status: string; depth: number } & RecipeRunState) | undefined {
     const r = this.db.prepare('SELECT * FROM recipe_runs WHERE id = ?').get(id) as Row | undefined
     if (!r) return undefined
     return {
@@ -301,11 +307,47 @@ export class Store {
       goal: r.goal as string,
       step: r.step as number,
       status: r.status as string,
+      depth: r.depth as number,
       ...(JSON.parse(r.results_json as string) as RecipeRunState)
     }
   }
+  /** ¿Tiene la rutina una corrida en curso (no terminada ni detenida) sobre una tarea que sigue viva? */
+  routineActive(routineId: string): boolean {
+    const final = FINAL_STATUSES.map((s) => `'${s}'`).join(',')
+    return !!this.db
+      .prepare(`SELECT 1 FROM recipe_runs r JOIN tasks t ON t.recipe_run_id = r.id WHERE r.routine_id = ? AND r.status IN ('running', 'approval') AND t.status NOT IN (${final})`)
+      .get(routineId)
+  }
   updateRecipeRun(id: string, step: number, status: string, state: RecipeRunState): void {
     this.db.prepare('UPDATE recipe_runs SET step = ?, status = ?, results_json = ? WHERE id = ?').run(step, status, JSON.stringify(state), id)
+  }
+
+  // Rutinas
+  listRoutines(): Routine[] {
+    return (this.db.prepare('SELECT * FROM routines ORDER BY rowid').all() as Row[]).map((r) => ({
+      id: r.id as string,
+      recipeId: r.recipe_id as string,
+      projectId: r.project_id as string,
+      goal: r.goal as string,
+      trigger: JSON.parse(r.trigger_json as string),
+      enabled: !!r.enabled,
+      lastRunAt: (r.last_run_at as number) ?? null,
+      lastError: (r.last_error as string) ?? null
+    }))
+  }
+  saveRoutine(r: Pick<Routine, 'id' | 'recipeId' | 'projectId' | 'goal' | 'trigger' | 'enabled'>): void {
+    this.db
+      .prepare(
+        'INSERT INTO routines (id, recipe_id, project_id, goal, trigger_json, enabled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET recipe_id = excluded.recipe_id, project_id = excluded.project_id, goal = excluded.goal, trigger_json = excluded.trigger_json, enabled = excluded.enabled'
+      )
+      .run(r.id, r.recipeId, r.projectId, r.goal, JSON.stringify(r.trigger), r.enabled ? 1 : 0)
+  }
+  deleteRoutine(id: string): void {
+    this.db.prepare('DELETE FROM routines WHERE id = ?').run(id)
+  }
+  /** Un intento de correr: `error` null = arrancó (cuenta como última corrida). */
+  markRoutineRun(id: string, at: number, error: string | null): void {
+    this.db.prepare('UPDATE routines SET last_run_at = ?, last_error = ? WHERE id = ?').run(at, error, id)
   }
 
   // Habilidades

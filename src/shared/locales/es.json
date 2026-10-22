@@ -405,7 +405,8 @@
     "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
     "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
     "attachment_size": "La imagen pesa más de 10 MB.",
-    "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla."
+    "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla.",
+    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude o de Google: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso."
   },
   "project": {
     "init": {
@@ -463,6 +464,10 @@
     "editor": {
       "name": "Editor",
       "what": "abrir tareas en tu editor"
+    },
+    "agy": {
+      "name": "Antigravity (agy)",
+      "what": "modelos de Gemini (Antigravity)"
     }
   },
   "accounts": {
@@ -490,12 +495,14 @@
     "loginTitle": {
       "claude": "Iniciar sesión en Claude Code",
       "codex": "Iniciar sesión en Codex",
-      "gh": "Iniciar sesión en GitHub"
+      "gh": "Iniciar sesión en GitHub",
+      "agy": "Iniciar sesión en Google (Antigravity)"
     },
     "loginHint": {
       "claude": "Escribí /login y seguí los pasos. La app no ve ni guarda tu sesión: queda en Claude Code.",
       "codex": "Elegí \"Sign in with ChatGPT\" y seguí los pasos en el navegador.",
-      "gh": "Seguí los pasos de gh. El token lo guarda gh, no la app."
+      "gh": "Seguí los pasos de gh. El token lo guarda gh, no la app.",
+      "agy": "Seguí los pasos de agy en la terminal y en el navegador. La app no ve ni guarda tu sesión: queda en Antigravity."
     },
     "loginDone": "Listo",
     "openrouterKey": "Key de OpenRouter",
@@ -506,7 +513,11 @@
     "keySession": "Key activa solo en esta sesión (no hay llavero del sistema)",
     "keyInvalid": "OpenRouter rechazó esa key. Revisala y probá de nuevo.",
     "getKey": "Conseguir una key en openrouter.ai",
-    "noKeyring": "No encontré un llavero del sistema (GNOME Keyring o KWallet). Sin él no puedo guardar la key de forma segura: vale solo mientras la app esté abierta."
+    "noKeyring": "No encontré un llavero del sistema (GNOME Keyring o KWallet). Sin él no puedo guardar la key de forma segura: vale solo mientras la app esté abierta.",
+    "agy": {
+      "name": "Google",
+      "what": "tu cuenta de Google, para los modelos de Antigravity"
+    }
   },
   "onboarding": {
     "progress": "Pasos del primer uso",
@@ -586,13 +597,15 @@
       "claude": "Claude · tu suscripción",
       "codex": "ChatGPT · tu cuenta",
       "openrouter": "OpenRouter · pagás por uso",
-      "anthropic": "Claude · API key, pagás por uso"
+      "anthropic": "Claude · API key, pagás por uso",
+      "google": "Google · tu cuenta"
     },
     "default": {
       "claude": "Predeterminado de Claude Code",
       "anthropic": "Predeterminado de Claude Code",
       "codex": "Predeterminado de Codex",
-      "openrouter": "Elegí un modelo"
+      "openrouter": "Elegí un modelo",
+      "google": "Predeterminado de Antigravity"
     },
     "tier": {
       "premium": "Caros",
@@ -622,7 +635,8 @@
       "claude": "Corre en una terminal con tu suscripción: los permisos los aprobás ahí.",
       "codex": "Corre con tu cuenta de ChatGPT; ves la conversación en la app.",
       "openrouter": "Se factura por uso en tu cuenta de OpenRouter; los permisos te los pide con botones.",
-      "anthropic": "Se factura por uso con tu API key de Anthropic."
+      "anthropic": "Se factura por uso con tu API key de Anthropic.",
+      "google": "Corre en una terminal con tu cuenta de Google: los permisos y la confianza en la carpeta los aprobás ahí. El estado se deduce de la actividad de la terminal."
     },
     "apiTitle": "Tareas con OpenRouter o API key",
     "apiSkills": "Corren con una configuración de Claude Code aparte, que no ve tu sesión de la suscripción. Igual usan tus habilidades de ~/.claude/skills (menos las de tu cuenta de claude.ai).",
@@ -872,7 +886,8 @@
       "claude": "Cupo de tu suscripción de Claude",
       "codex": "Cupo de tu cuenta de ChatGPT",
       "openrouter": "Gasto de OpenRouter",
-      "anthropic": "Gasto de la API de Anthropic"
+      "anthropic": "Gasto de la API de Anthropic",
+      "google": "Cupo de tu cuenta de Google"
     },
     "month": "Mes: US$ {{spent}}",
     "keyLeft": "quedan US$ {{value}} en la key",
@@ -900,5 +915,31 @@
     "type": "{{name}} no es una imagen PNG, JPEG, GIF o WebP.",
     "size": "{{name}} pesa más de 10 MB.",
     "max": "Hasta {{count}} imágenes por mensaje."
+  },
+  "routines": {
+    "heading": "Automatizar",
+    "add": "Agregar rutina",
+    "empty": "Sin rutinas: esta receta corre solo cuando la usás vos.",
+    "title": "Rutina de {{name}}",
+    "project": "Proyecto",
+    "goal": "Objetivo de cada corrida",
+    "when": "Cuándo",
+    "kindAt": "Días y hora",
+    "kindEvery": "Cada tantas horas",
+    "kindAfter": "Después de otra receta",
+    "days": "Días de la semana",
+    "at": "Hora",
+    "hours": "Cada (horas)",
+    "afterRecipe": "Después de",
+    "everyDay": "Todos los días",
+    "everyN": "Cada {{n}} h",
+    "afterName": "Después de {{name}}",
+    "next": "próxima: {{when}}",
+    "lastError": "No pudo arrancar: {{error}}",
+    "enabledNamed": "Rutina {{name}} activada",
+    "delete": "Borrar rutina",
+    "claudeFirst": "El primer paso de esta receta usa tu suscripción de Claude. Una rutina arranca sola, y la app nunca usa tu suscripción sin que lo veas: elegí otro modelo para ese paso en Ajustes > Recetas.",
+    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises.",
+    "afterNote": "Arranca cuando termina la otra receta en el mismo proyecto, y su primer paso recibe el resultado en la variable resultado_anterior. Las cadenas se cortan a los 5 eslabones."
   }
 }

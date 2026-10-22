@@ -267,7 +267,7 @@ function Models() {
                   <TriangleAlert size={16} aria-hidden /> {t('models.noQuotaPick')}
                 </p>
               )}
-              {s.fallbackModel && (s.fallbackModel.provider === 'claude' || s.fallbackModel.provider === 'codex') && (
+              {s.fallbackModel && s.fallbackModel.provider !== 'openrouter' && s.fallbackModel.provider !== 'anthropic' && (
                 <p className="muted small">{t('models.noQuotaSubscription')}</p>
               )}
             </>
@@ -361,7 +361,7 @@ function Budget() {
                   </td>
                   <td>{m.tasks}</td>
                   <td>{t('budget.minutes', { count: m.minutes })}</td>
-                  <td>{m.provider === 'claude' || m.provider === 'codex' ? t('budget.subscription') : `US$ ${m.costUsd.toFixed(2)}`}</td>
+                  <td>{m.provider !== 'openrouter' && m.provider !== 'anthropic' ? t('budget.subscription') : `US$ ${m.costUsd.toFixed(2)}`}</td>
                 </tr>
               ))}
             </tbody>
@@ -475,6 +475,7 @@ function Advanced() {
           <li>{t('models.section.claude')}: claude · ~/.claude</li>
           <li>{t('models.section.openrouter')}: claude -p · {dataDir}/profiles/economico</li>
           <li>{t('models.section.codex')}: codex exec · ~/.codex</li>
+          <li>{t('models.section.google')}: agy · ~/.gemini</li>
           <li>{t('models.section.anthropic')}: claude -p · {dataDir}/profiles/api</li>
         </ul>
       </Field>

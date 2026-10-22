@@ -81,6 +81,7 @@ export function buildChildEnv(mode: ModeEnvInput, secrets: ModeSecrets, base: En
       if (mode.codexHome) out.CODEX_HOME = mode.codexHome
       break
     case 'claude':
+    case 'google':
       break
   }
 
@@ -89,6 +90,8 @@ export function buildChildEnv(mode: ModeEnvInput, secrets: ModeSecrets, base: En
     if (mode.id === 'claude' && (k.startsWith('ANTHROPIC_') || k.startsWith('OPENAI_') || QUALITY_DROP.has(k))) delete out[k]
     if (mode.id === 'openrouter' && k.startsWith('OPENAI_')) delete out[k]
     if (mode.id === 'codex' && (k.startsWith('OPENAI_') || k.startsWith('ANTHROPIC_'))) delete out[k]
+    // Una key de Gemini o credenciales de Google heredadas harían que agy no use tu suscripción.
+    if (mode.id === 'google' && /^(ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_)/.test(k)) delete out[k]
     if (mode.id === 'anthropic' && (k === 'ANTHROPIC_AUTH_TOKEN' || k === 'ANTHROPIC_BASE_URL' || k.startsWith('OPENAI_'))) delete out[k]
   }
   return out

@@ -95,6 +95,20 @@ describe('recetas: de punta a punta (agente simulado)', () => {
     await expect(h.recipes.continue(t.id)).rejects.toThrow('recipe_not_waiting')
   })
 
+  it('`previous` llega al primer paso y `onDone` avisa una sola vez, al terminar el último', async () => {
+    const h = harness()
+    const p = await h.tm.addProject(makeRepo())
+    const done: string[] = []
+    const r = createRecipes({ store: h.store, tasks: h.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {}, onDone: (run) => done.push(run.results.at(-1)!) })
+    h.tm.onTurnDone = (t) => void r.onTurnDone(t)
+    r.save({ id: 'p', name: 'P', nodes: steps([OR, OR]), edges: [] })
+    const t = await r.start({ recipeId: 'p', projectId: p.id, goal: 'Meta', previous: 'plan viejo', routineId: 'rt', depth: 2 })
+    await waitFor(() => r.status(t.id)?.status === 'done')
+    expect(h.prompts[0]).toContain('plan viejo')
+    expect(done).toEqual(['respuesta 2'])
+    expect(h.store.getRecipeRunRow(r.status(t.id)!.id)?.depth).toBe(2)
+  })
+
   it('las recetas incluidas se personalizan y vuelven a la original', () => {
     const h = harness()
     const plan = h.recipes.list().find((r) => r.id === 'plan-build-review')!

@@ -1,6 +1,10 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { StreamJsonParser, streamJsonArgs } from '../src/main/agents/streamJson'
 import { CodexParser, codexArgs } from '../src/main/agents/codex'
+import { createGoogleSession, googleArgs } from '../src/main/agents/google'
 import { qualityArgs } from '../src/main/agents/quality'
 import type { AgentSignal } from '../src/main/agents/types'
 import type { ChatEntry } from '../src/shared/types'
@@ -87,5 +91,38 @@ describe('codex exec --json', () => {
     expect(codexArgs({ ...spec, model: 'gpt-6-sol', effort: 'high' }, null, 'p')).toEqual(
       ['exec', '--json', '-C', '/wt', '-s', 'read-only', '-m', 'gpt-6-sol', '-c', 'model_reasoning_effort="high"', '--', 'p']
     )
+  })
+})
+
+describe('Google (agy) con tu cuenta: nunca -p', () => {
+  const spec = { taskId: 't', provider: 'google' as const, model: null, effort: null, cwd: '/wt', env: {}, binary: 'agy', sessionId: 'S', resumeId: null, prompt: 'Hacé X' }
+  it('lanza agy interactivo con el prompt y retoma con --continue', () => {
+    const args = googleArgs(spec)
+    expect(args).toEqual(['--prompt-interactive=Hacé X'])
+    expect(args).not.toContain('-p')
+    expect(args).not.toContain('--print')
+    expect(googleArgs({ ...spec, model: 'gemini-3.8-flash-high', effort: 'high', addDirs: ['/a', '/b'], resumeId: 'S', prompt: '' })).toEqual([
+      '--model', 'gemini-3.8-flash-high', '--effort', 'high', '--add-dir', '/a', '--add-dir', '/b', '--continue'
+    ])
+    // Un objetivo que empieza con "-" va pegado a la opción: no se lee como otra.
+    expect(googleArgs({ ...spec, prompt: '--dangerously-skip-permissions' })).toEqual(['--prompt-interactive=--dangerously-skip-permissions'])
+  })
+
+  it('el estado sale de la actividad: trabaja con el mensaje y termina al quedar en silencio', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'akari-agy-'))
+    const bin = join(dir, 'agy')
+    writeFileSync(bin, '#!/bin/sh\necho hola\nsleep 1\n', { mode: 0o755 })
+    const seen: string[] = []
+    const done = new Promise<void>((resolve) => {
+      createGoogleSession({ ...spec, binary: bin, cwd: dir, env: { PATH: process.env.PATH ?? '' } }, {
+        signal(s) {
+          seen.push(s.type)
+          if (s.type === 'exit') resolve()
+        },
+        entry() {}
+      }, 200)
+    })
+    await done
+    expect([...new Set(seen)]).toEqual(['working', 'turn_done', 'exit'])
   })
 })

@@ -487,7 +487,7 @@ export class TaskManager {
   private async onNoQuota(t: Task): Promise<void> {
     const s = this.d.settings()
     const fb = s.fallbackModel
-    const subscription = t.provider === 'claude' || t.provider === 'codex'
+    const subscription = t.provider !== 'openrouter' && t.provider !== 'anthropic'
     if (s.onNoQuota !== 'switch' || !fb || !subscription || fb.provider === t.provider) {
       this.update(t.id, { status: 'no_quota', pendingApproval: null })
       return

@@ -18,6 +18,7 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createRecipes } from './recipes'
+import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
@@ -150,6 +151,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     hasOpenRouterKey: () => secrets.has('openrouter'),
     codexEnv: () => launcher.envFor('codex'),
     codexBin: async () => whichAll('codex', (await baseEnv()).PATH)[0] ?? null,
+    googleEnv: () => launcher.envFor('google'),
+    googleBin: async () => whichAll('agy', (await baseEnv()).PATH)[0] ?? null,
     // e2e: lista fija en lugar de pedirla a openrouter.ai.
     fetchImpl:
       process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_MODELS
@@ -206,8 +209,19 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     tasks,
     settings: () => settings.get(),
     hasKey: (name) => secrets.has(name),
-    changed: (taskId, run) => send('recipe:changed', { taskId, run })
+    changed: (taskId, run) => send('recipe:changed', { taskId, run }),
+    onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
   })
+  const routines = createRoutines({
+    store,
+    recipes,
+    ran: (r, error) => {
+      if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
+      send('routines:changed', null)
+    }
+  })
+  const routineTimer = setInterval(() => void routines.tick().catch((e: Error) => log.error(`rutina: ${e.message}`)), TICK_MS)
+  routineTimer.unref()
   tasks.onTurnDone = (t) => void recipes.onTurnDone(t).catch((e: Error) => log.error(`receta: ${e.message}`))
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
@@ -318,7 +332,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'tools:check': async () => {
       await shellEnvPromise
       return checkTools(
-        { claude: await launcher.envFor('claude'), codex: await launcher.envFor('codex'), base: await baseEnv() },
+        { claude: await launcher.envFor('claude'), codex: await launcher.envFor('codex'), google: await launcher.envFor('google'), base: await baseEnv() },
         settings.get().editor
       )
     },
@@ -433,10 +447,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'login:open': async ({ tool }) => {
       const id = `login:${tool}`
-      const env = await launcher.envFor(tool === 'codex' ? 'codex' : 'claude')
+      const env = await launcher.envFor(tool === 'codex' ? 'codex' : tool === 'agy' ? 'google' : 'claude')
       const bin = whichAll(tool, env.PATH)[0]
       if (!bin) throw new TaskError('binary_missing', tool)
-      const args = tool === 'claude' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
+      const args = tool === 'claude' || tool === 'agy' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
       const cwd = join(paths.data, 'login')
       mkdirSync(cwd, { recursive: true })
       terminals.open(id, bin, args, cwd, env)
@@ -473,7 +487,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
     'recipes:list': () => recipes.list(),
     'recipes:save': (r) => recipes.save(r),
-    'recipes:delete': ({ id }) => recipes.remove(id),
+    'recipes:delete': ({ id }) => {
+      recipes.remove(id)
+      routines.forgetRecipe(id)
+      send('routines:changed', null)
+    },
     'recipes:start': ({ images, ...input }) => {
       // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
       const id = randomUUID()
@@ -481,7 +499,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'recipes:continue': ({ taskId }) => recipes.continue(taskId),
     'recipes:stop': ({ taskId }) => recipes.stop(taskId),
-    'recipes:status': ({ taskId }) => recipes.status(taskId)
+    'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'routines:list': () => routines.list(),
+    'routines:save': (r) => routines.save(r),
+    'routines:delete': ({ id }) => routines.remove(id)
   }
 
   let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null
@@ -491,6 +512,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   }
 
   async function shutdown(): Promise<void> {
+    clearInterval(routineTimer)
     await tasks.shutdown()
     await terminals.closeAll()
     await hooks.stop().catch(() => undefined)
