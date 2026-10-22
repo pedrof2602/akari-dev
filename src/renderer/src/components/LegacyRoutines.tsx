@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Trash2 } from 'lucide-react'
+import { MoreHorizontal, Trash2 } from 'lucide-react'
 import { call, on } from '../api'
 import { attempt } from '../lib'
 import { useStore } from '../store'
 import type { Recipe, Routine } from '../../../shared/types'
-import { Button } from './ui'
+import { Menu } from './ui'
 import { recipeName } from './recipeParts'
 import { useTriggerSummary } from './botParts'
 
@@ -59,7 +59,11 @@ export function LegacyRoutines() {
                 <span className="switch-track" aria-hidden />
                 <span className="sr-only">{t('routines.enabledNamed', { name: summary(r.trigger) })}</span>
               </label>
-              <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} aria-label={t('bots.legacy.delete')} title={t('bots.legacy.delete')} onClick={() => void attempt(() => call('routines:delete', { id: r.id })).then(load)} />
+              <Menu
+                label={`${t('common.moreOptions')}: ${summary(r.trigger)}`}
+                trigger={<MoreHorizontal size={16} aria-hidden />}
+                items={[{ label: t('bots.legacy.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => void attempt(() => call('routines:delete', { id: r.id })).then(load) }]}
+              />
             </span>
           </li>
         ))}
