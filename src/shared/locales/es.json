@@ -1023,7 +1023,6 @@
     "degrade": {
       "codex_ask": "Codex no puede preguntar en vivo: este bot corre en solo lectura.",
       "codex_blocks": "Codex no pregunta: lo que sale de su carpeta se bloquea en lugar de pedirte permiso.",
-      "skills_all_loaded": "Con tu suscripción de Claude se cargan todas tus habilidades, no solo las del bot.",
       "skills_unsupported": "Este agente no usa habilidades: las del bot no se aplican.",
       "connectors_unsupported": "Este agente no usa conectores: los del bot no se aplican.",
       "connectors_global": "Este agente carga los conectores de su configuración global y no se pueden apagar para un bot."

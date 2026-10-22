@@ -1023,7 +1023,6 @@
     "degrade": {
       "codex_ask": "Codex can't ask live: this bot runs read-only.",
       "codex_blocks": "Codex doesn't ask: anything outside its folder is blocked instead of asking you.",
-      "skills_all_loaded": "On your Claude subscription all your skills load, not only the bot's.",
       "skills_unsupported": "This agent doesn't use skills: the bot's skills don't apply.",
       "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply.",
       "connectors_global": "This agent loads the connectors from its global configuration and they can't be turned off for a bot."

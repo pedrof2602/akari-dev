@@ -60,6 +60,8 @@ export interface LaunchSpec {
   /** Imágenes del primer mensaje (Codex). */
   images?: string[]
   sandbox?: 'read-only' | 'workspace-write'
+  /** Plugin con las habilidades de un bot (`--plugin-dir`). */
+  pluginDir?: string
   /** Permisos de un bot (su nivel de autonomía traducido a este agente). */
   policy?: AgentPolicy
 }

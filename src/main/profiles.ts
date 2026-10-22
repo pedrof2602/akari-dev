@@ -30,6 +30,14 @@ export function linkUserSkills(profileDir: string, userSkillsDir: string, only?:
   for (const name of want) if (!existsSync(join(dest, name)) && !isLink(join(dest, name))) symlinkSync(join(userSkillsDir, name), join(dest, name))
 }
 
+/** Las habilidades de un bot como plugin para `--plugin-dir`: con `--setting-sources ""` Claude no lee `<perfil>/skills`. */
+export function writeSkillsPlugin(dir: string, userSkillsDir: string, skills: string[]): string {
+  linkUserSkills(dir, userSkillsDir, skills)
+  mkdirSync(join(dir, '.claude-plugin'), { recursive: true })
+  writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'akari-bot' }))
+  return dir
+}
+
 function isLink(p: string): boolean {
   try {
     return lstatSync(p).isSymbolicLink()

@@ -99,11 +99,8 @@ export function agentPolicy(b: Pick<BotSnapshot, 'autonomy' | 'skills' | 'connec
   // `--strict-mcp-config`: solo los conectores que se le asignaron al bot (el launcher pasa ese archivo), ninguno más.
   // `--setting-sources ""`: ni el settings de user ni el del repo (`allow`, hooks) preaprueban nada; `--settings` de la sesión sigue valiendo.
   const args = [...(b.autonomy === 'read' ? ['--permission-mode', 'plan'] : b.autonomy === 'auto' ? ['--permission-mode', 'acceptEdits'] : []), '--disallowedTools', denied.join(','), '--strict-mcp-config', '--setting-sources', '']
-  // La suscripción carga todas tus habilidades: solo se puede apagarlas todas.
-  if (provider === 'claude') {
-    if (b.skills.length) degraded.push('skills_all_loaded')
-    else args.push('--disable-slash-commands')
-  }
+  // Las habilidades del bot llegan por `--plugin-dir` (las pone el launcher); sin habilidades, la suscripción las apaga todas.
+  if (provider === 'claude' && !b.skills.length) args.push('--disable-slash-commands')
   return { args, sandbox, degraded }
 }
 

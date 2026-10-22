@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { qualityArgs } from '../src/main/agents/quality'
 import { streamJsonArgs } from '../src/main/agents/streamJson'
 import type { LaunchSpec } from '../src/main/agents/types'
 import { writeSessionSettings } from '../src/main/hooks'
+import { writeSkillsPlugin } from '../src/main/profiles'
 import { agentPolicy } from '../src/shared/bots'
 import { OR, makeRepo, setup, tmp } from './helpers'
 
@@ -40,6 +41,17 @@ describe('bots con Claude: los permisos ya concedidos en settings no cuentan', (
   it('sesión por API (claude -p): lo mismo', () => {
     const args = streamJsonArgs(spec(hostileRepo(), 'openrouter', agentPolicy(snap, 'openrouter')))
     expect(after(args, '--setting-sources')).toBe('')
+  })
+
+  // Con `--setting-sources ""` Claude no lee `<perfil>/skills` (verificado): las habilidades del bot van por `--plugin-dir`.
+  it('las habilidades del bot llegan como plugin: solo las suyas, en las dos sesiones', () => {
+    const user = tmp('akari-user-skills-')
+    for (const n of ['una', 'otra']) mkdirSync(join(user, n))
+    const dir = writeSkillsPlugin(join(tmp('akari-prof-'), 'skills-bot-B'), user, ['una'])
+    expect(JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).name).toBe('akari-bot')
+    expect(readdirSync(join(dir, 'skills'))).toEqual(['una'])
+    expect(after(qualityArgs({ ...spec('/wt', 'claude', agentPolicy(snap, 'claude'), '/s.json'), pluginDir: dir }), '--plugin-dir')).toBe(dir)
+    expect(after(streamJsonArgs({ ...spec('/wt', 'openrouter', agentPolicy(snap, 'openrouter')), pluginDir: dir }), '--plugin-dir')).toBe(dir)
   })
 
   it('una tarea que no es de un bot no cambia', () => {

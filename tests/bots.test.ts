@@ -34,11 +34,11 @@ describe('bots: autonomía → permisos de cada agente', () => {
     expect(policy('ask', 'openrouter').args.join(' ')).not.toContain('WebFetch')
   })
 
-  it('Claude con suscripción: sin habilidades las apaga; con habilidades se degrada de forma explícita', () => {
+  it('Claude con suscripción: sin habilidades las apaga; con habilidades recibe solo las suyas (plugin), sin degradación', () => {
     expect(policy('ask', 'claude').args).toContain('--disable-slash-commands')
     const d = policy('ask', 'claude', { skills: ['x'] })
     expect(d.args).not.toContain('--disable-slash-commands')
-    expect(d.degraded).toEqual(['skills_all_loaded'])
+    expect(d.degraded).toEqual([])
     expect(policy('ask', 'openrouter', { skills: ['x'] }).degraded).toEqual([])
   })
 
