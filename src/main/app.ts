@@ -139,6 +139,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     store,
     target: claudeTarget(async () => claudeUserDir(await baseEnv()), paths.data),
     cacheDir: paths.cache,
+    env: baseEnv,
     index: skillIndex,
     // e2e: catálogo fijo en lugar de claudeskills.info.
     fetchImpl:
@@ -482,7 +483,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return listSlashCommands([...(p ? [{ dir: join(p.path, '.claude'), scope: 'project' as const }] : []), { dir: claudeUserDir(await baseEnv()), scope: 'user' }])
     },
     'skills:previewBundle': ({ source }) => skills.previewBundle(source),
-    'skills:install': ({ previewId }) => skills.install(previewId),
+    'skills:install': ({ previewId, setup }) => skills.install(previewId, setup),
+    'skills:installTool': ({ tool }) => skills.installTool(tool),
     'skills:uninstall': ({ name }) => skills.uninstall(name),
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
     'recipes:list': () => recipes.list(),

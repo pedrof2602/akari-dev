@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../src/main/db'
 import { setGitBaseEnv } from '../src/main/git'
-import { claudeTarget, createSkills, listSlashCommands, parseGitHubUrl, scanSkill, skillMeta } from '../src/main/skills'
+import { claudeTarget, createSkills, detectSetup, listSlashCommands, parseGitHubUrl, scanSkill, skillMeta } from '../src/main/skills'
 import { sh, tmp } from './helpers'
 
 describe('habilidades: reglas', () => {
@@ -146,10 +146,75 @@ describe('habilidades: instalar desde un repo', () => {
       ['mine', 'unmanaged', null]
     ])
     expect(b.items[0]!.findings[0]).toMatchObject({ key: 'override' })
-    expect(await svc.install(b.id)).toEqual({ installed: ['evil', 'good'], skipped: [] })
+    expect(await svc.install(b.id)).toEqual({ installed: ['evil', 'good'], skipped: [], setup: [] })
     expect(readFileSync(join(home, '.claude/skills/mine/SKILL.md'), 'utf8')).toBe('mía')
     expect(existsSync(join(home, '.claude/skills/good/run.sh'))).toBe(true)
     expect(existsSync(marker)).toBe(false)
+  })
+
+  it('un repo sin SKILL.md se instala entero y su skill.md hace de SKILL.md', async () => {
+    const src = tmp('akari-pkg-src-')
+    sh(src, 'init', '-q', '-b', 'main')
+    sh(src, 'config', 'user.name', 't')
+    sh(src, 'config', 'user.email', 't@t')
+    mkdirSync(join(src, 'pkg'), { recursive: true })
+    writeFileSync(join(src, 'pkg/skill.md'), '---\nname: pkgskill\ndescription: Un paquete\n---\nUsá pkg.\n')
+    writeFileSync(join(src, 'pkg/main.py'), 'print(1)\n')
+    writeFileSync(join(src, 'README.md'), 'hola\n')
+    writeFileSync(join(src, 'package.json'), '{"name":"pkg","bin":{"pkg":"pkg/main.js"}}')
+    sh(src, 'add', '-A')
+    sh(src, 'commit', '-qm', 'pkg')
+    const bare = `${tmp('akari-pkg-bare-')}/p.git`
+    sh(src, 'clone', '-q', '--bare', src, bare)
+    sh(bare, 'config', 'uploadpack.allowFilter', 'true')
+    sh(bare, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
+    setGitBaseEnv({ ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${bare}.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/demo/pkg.git' })
+    const home = tmp('akari-pkg-home-')
+    const data = tmp('akari-pkg-data-')
+    // `npm` falso: anota con qué argumentos lo llamaron y con qué ANTHROPIC_API_KEY.
+    const bin = tmp('akari-pkg-bin-')
+    const log = join(bin, 'npm.log')
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho "$@ key=$ANTHROPIC_API_KEY" >> ${log}\n`)
+    chmodSync(join(bin, 'npm'), 0o755)
+    for (const tool of ['pkexec', 'dnf']) {
+      writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $@" >> ${log}\n`)
+      chmodSync(join(bin, tool), 0o755)
+    }
+    const env = async () => ({ PATH: bin, HOME: home, ANTHROPIC_API_KEY: 'sk-secreto' })
+    const svc = createSkills({ store: new Store(join(data, 'a.db')), target: claudeTarget(async () => join(home, '.claude'), data), cacheDir: tmp(), index: [], env })
+    const p = await svc.preview('https://github.com/demo/pkg')
+    expect(p).toMatchObject({ name: 'pkgskill', candidates: null, setup: `npm install -g ${join(home, '.claude/skills/pkgskill')}` })
+    expect(p.files.map((f) => f.path)).toEqual(['SKILL.md', 'package.json', 'pkg/main.py', 'pkg/skill.md', 'README.md'])
+    await svc.install(p.id)
+    const dest = join(home, '.claude/skills/pkgskill')
+    expect(readFileSync(join(dest, 'SKILL.md'), 'utf8')).toContain('Usá pkg')
+    expect(existsSync(join(dest, 'pkg/main.py'))).toBe(true)
+    expect(existsSync(join(dest, '.git'))).toBe(false)
+    expect(existsSync(log)).toBe(false)
+
+    // El paso de dependencias solo corre si se pide, sin shell y sin las claves heredadas.
+    const again = await svc.preview('https://github.com/demo/pkg')
+    expect((await svc.install(again.id, true)).setup).toEqual([expect.objectContaining({ name: 'pkgskill', ok: true })])
+    expect(readFileSync(log, 'utf8')).toBe(`install -g ${dest} key=\n`)
+
+    // Instalar la herramienta que falta pasa por pkexec (la contraseña la pide el sistema, no la app).
+    expect(await svc.installTool('npm')).toMatchObject({ ok: true })
+    expect(readFileSync(log, 'utf8')).toContain('pkexec dnf install -y npm')
+
+    // Desinstalar deshace también lo que instaló el paso de dependencias.
+    expect((await svc.uninstall('pkgskill')).undo).toMatchObject({ ok: true })
+    expect(readFileSync(log, 'utf8')).toContain('uninstall -g pkg key=')
+    expect(existsSync(dest)).toBe(false)
+  })
+
+  it('detecta el paso de dependencias solo por los archivos del repo', () => {
+    const f = (path: string, text: string) => [{ path, text }]
+    expect(detectSetup(f('pyproject.toml', '[project]\nname="x"\n[project.scripts]\nx="x:main"\n'))).toEqual({ kind: 'python', pkg: 'x' })
+    expect(detectSetup(f('pyproject.toml', '[project]\nname="lib"\n'))).toBeNull()
+    expect(detectSetup(f('package.json', '{"name":"@a/cli","bin":"cli.js"}'))).toEqual({ kind: 'node-bin', pkg: '@a/cli' })
+    expect(detectSetup(f('package.json', '{"dependencies":{"a":"1"}}'))).toEqual({ kind: 'node-deps', pkg: null })
+    expect(detectSetup(f('package.json', '{roto'))).toBeNull()
+    expect(detectSetup([])).toBeNull()
   })
 
   it('sin catálogo usa el índice local y marca las instaladas', async () => {

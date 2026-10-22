@@ -47,7 +47,9 @@ export const MIGRATIONS: string[] = [
      id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
      goal TEXT NOT NULL, trigger_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, last_run_at INTEGER, last_error TEXT);
    ALTER TABLE recipe_runs ADD COLUMN routine_id TEXT;
-   ALTER TABLE recipe_runs ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;`
+   ALTER TABLE recipe_runs ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;`,
+  // v4: cómo deshacer el paso de dependencias de una habilidad ("pipx:paquete"), para desinstalarlo con ella.
+  `ALTER TABLE skills ADD COLUMN undo TEXT;`
 ]
 
 export class FutureDatabaseError extends Error {}
@@ -351,20 +353,21 @@ export class Store {
   }
 
   // Habilidades
-  listSkills(): { name: string; origin: string; enabled: boolean; contentHash: string }[] {
+  listSkills(): { name: string; origin: string; enabled: boolean; contentHash: string; undo: string | null }[] {
     return (this.db.prepare('SELECT * FROM skills ORDER BY name').all() as Row[]).map((r) => ({
       name: r.name as string,
       origin: r.origin as string,
       enabled: !!r.enabled,
-      contentHash: r.content_hash as string
+      contentHash: r.content_hash as string,
+      undo: (r.undo as string) ?? null
     }))
   }
-  upsertSkill(s: { name: string; origin: string; revision: string | null; target: string; contentHash: string }): void {
+  upsertSkill(s: { name: string; origin: string; revision: string | null; target: string; contentHash: string; undo?: string | null }): void {
     this.db
       .prepare(
-        'INSERT INTO skills (name, origin, revision, target, enabled, content_hash, installed_at) VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT(name) DO UPDATE SET origin = excluded.origin, revision = excluded.revision, content_hash = excluded.content_hash, enabled = 1'
+        'INSERT INTO skills (name, origin, revision, target, enabled, content_hash, installed_at, undo) VALUES (?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET origin = excluded.origin, revision = excluded.revision, content_hash = excluded.content_hash, enabled = 1, undo = COALESCE(excluded.undo, undo)'
       )
-      .run(s.name, s.origin, s.revision, s.target, s.contentHash, Date.now())
+      .run(s.name, s.origin, s.revision, s.target, s.contentHash, Date.now(), s.undo ?? null)
   }
   setSkillEnabled(name: string, enabled: boolean): void {
     this.db.prepare('UPDATE skills SET enabled = ? WHERE name = ?').run(enabled ? 1 : 0, name)

@@ -129,7 +129,7 @@ Paso 1 "Tus agentes": detecta `claude`, `codex`, `git`, `gh`. Lo que falte se mu
 ## 6. Habilidades (skills)
 - Galería con tarjetas (nombre, descripción, origen) y botón "Agregar". Búsqueda. Pestaña "Instaladas".
 - Fuentes: catálogo navegable (evaluar skills-hub.ai, mdskills.ai, claudeskills.info, tomevault.io; elegir el que tenga API o CLI documentada y términos que lo permitan; si ninguno sirve, índice JSON local curado editable) + "Agregar desde GitHub" pegando una URL (clon superficial temporal, detectar carpetas con SKILL.md).
-- Antes de instalar, siempre: vista previa del SKILL.md completo y lista de scripts, un chequeo de seguridad explicado en lenguaje simple (advertir si hay instrucciones sospechosas: saltarse reglas, enviar datos, comandos de red), y confirmación explícita. Nunca ejecutar scripts al instalar.
+- Antes de instalar, siempre: vista previa del SKILL.md completo y lista de scripts, un chequeo de seguridad explicado en lenguaje simple (advertir si hay instrucciones sospechosas: saltarse reglas, enviar datos, comandos de red), y confirmación explícita. Nunca ejecutar scripts al instalar, salvo el paso de dependencias del repo (pip/pipx/uv/npm, detectado por sus archivos) y solo si lo marco en la vista previa, sin shell y con el entorno filtrado. Si falta pipx o npm, un botón los instala con el gestor del sistema vía pkexec (la contraseña la pide el sistema). Al desinstalar la habilidad se deshace ese paso (pipx/uv/npm uninstall).
 - Destino v1: solo Claude Code (~/.claude/skills/<nombre>/). Implementar destinos como adaptadores para sumar otros después con poco código.
 - Desinstalar y activar/desactivar.
 
