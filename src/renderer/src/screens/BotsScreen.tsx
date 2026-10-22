@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot as BotGlyph, FileDown, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { Bot as BotGlyph, FileDown, FlaskConical, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { call } from '../api'
 import { attempt } from '../lib'
-import { toast, useStore } from '../store'
+import { openTask, toast, upsertTask, useStore } from '../store'
 import type { Bot, BotDraft, BotTemplateInfo, ImportPreview } from '../../../shared/bots'
-import { Button, Confirm, EmptyState, Menu, Spinner } from '../components/ui'
+import type { Task } from '../../../shared/types'
+import { Button, Confirm, EmptyState, Menu, Spinner, relativeTime } from '../components/ui'
 import { Toolbar } from '../components/chrome'
-import { BotIcon, useBots } from '../components/botParts'
+import { BotIcon, useBots, useTriggerSummary } from '../components/botParts'
+import { LegacyRoutines } from '../components/LegacyRoutines'
 import { BotEditor, blankBot, type BotDraftInput } from '../components/BotEditor'
 import { BotCreateDialog, BotImportDialog } from '../components/BotDialogs'
 
 type Editing = (BotDraftInput & { pending?: Bot['pending']; approved?: boolean; key: string }) | null
 
 export function BotsScreen() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { bots, error, reload } = useBots()
   const projects = useStore((s) => s.projects)
+  const projectId = useStore((s) => s.projectId)
+  const tasks = useStore((s) => s.tasks)
+  const summary = useTriggerSummary()
   const [removing, setRemoving] = useState<Bot | null>(null)
   const [editing, setEditing] = useState<Editing>(null)
   const [creating, setCreating] = useState(false)
@@ -35,6 +40,21 @@ export function BotsScreen() {
   const importFile = async () => {
     const p = await attempt(() => call<ImportPreview | null>('bots:importPick'), { retry: false })
     if (p) setPreview(p)
+  }
+  /** "Probar ahora": una tarea de prueba en solo lectura, en el proyecto elegido. */
+  const testNow = async (b: Bot) => {
+    const pid = b.projectId ?? projectId
+    if (!pid) return toast({ kind: 'info', text: t('bots.testNoProject') })
+    const task = await attempt(() => call<Task>('bots:test', { id: b.id, projectId: pid }), { retry: false })
+    if (task) {
+      upsertTask(task)
+      openTask(task.id)
+    }
+  }
+  const stats = (b: Bot) => {
+    const mine = Object.values(tasks).filter((x) => x.botId === b.id)
+    const month = new Date().toISOString().slice(0, 7)
+    return { count: mine.length, cost: mine.filter((x) => new Date(x.createdAt).toISOString().slice(0, 7) === month).reduce((n, x) => n + x.costUsd, 0), last: mine.reduce((n, x) => Math.max(n, x.updatedAt), 0) }
   }
   const exportBot = async (b: Bot) => {
     const r = await attempt(() => call<{ path: string; redactions: number } | null>('bots:export', { id: b.id }), { retry: false })
@@ -98,20 +118,32 @@ export function BotsScreen() {
           <ul className="cards" aria-label={t('nav.bots')}>
             {bots.map((b) => (
               <li key={b.id} className="card">
-                <h3 className="row">
+                <h2 className="row card-title">
                   <BotIcon name={b.icon} size={16} /> {b.name}
                   {b.paused && <span className="chip chip-warning">{t(b.pausedReason === 'budget' ? 'bots.status.pausedBudget' : 'bots.status.paused')}</span>}
                   {!b.approved && <span className="chip chip-warning">{t('bots.status.unapproved')}</span>}
-                </h3>
+                </h2>
                 <p>{b.description}</p>
                 <p className="muted small">
                   {t(`bots.autonomy.${b.autonomy}`)} · {b.projectId ? (projects.find((p) => p.id === b.projectId)?.name ?? '—') : t('bots.scopeGlobal')}
+                </p>
+                {b.routine && (
+                  <p className="muted small">
+                    {t(b.routine.enabled ? 'bots.card.routine' : 'bots.card.routineOff', { when: summary(b.routine.trigger) })}
+                  </p>
+                )}
+                <p className="muted small">
+                  {(() => {
+                    const st = stats(b)
+                    return st.count ? t('bots.card.stats', { count: st.count, cost: st.cost.toFixed(2), last: relativeTime(st.last, i18n.language) }) : t('bots.card.noTasks')
+                  })()}
                 </p>
                 <div className="card-foot">
                   <Menu
                     label={`${t('common.moreOptions')}: ${b.name}`}
                     trigger={<MoreHorizontal size={16} aria-hidden />}
                     items={[
+                      { label: t('bots.testNow'), icon: <FlaskConical size={15} />, onSelect: () => void testNow(b), disabled: b.paused },
                       { label: t('bots.export'), icon: <FileDown size={15} />, onSelect: () => void exportBot(b) },
                       { label: b.paused ? t('bots.resume') : t('bots.pause'), icon: b.paused ? <Play size={15} /> : <Pause size={15} />, onSelect: () => void setPaused(b, !b.paused) },
                       { label: t('bots.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => setRemoving(b) }
@@ -125,6 +157,7 @@ export function BotsScreen() {
             ))}
           </ul>
         )}
+        <LegacyRoutines />
       </div>
       {creating && (
         <BotCreateDialog

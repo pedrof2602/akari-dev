@@ -9,7 +9,6 @@ import { setState, toast, useStore } from '../store'
 import type { ModelChoice, Recipe, RecipeNode } from '../../../shared/types'
 import { Button, Confirm, EmptyState, Help, ProviderDot, Spinner } from '../components/ui'
 import { Toolbar } from '../components/chrome'
-import { RoutinesSection, useRoutines } from '../components/RoutinesSection'
 import { RunField, StepModelField, StepModelLabel, recipeName, stepName, useRecipes, useStepModel } from '../components/recipeParts'
 
 const VARS = ['{{objetivo}}', '{{resultado_anterior}}', '{{diff}}'] as const
@@ -17,7 +16,6 @@ const VARS = ['{{objetivo}}', '{{resultado_anterior}}', '{{diff}}'] as const
 export function RecipesScreen() {
   const { t } = useTranslation()
   const { recipes: all, reload } = useRecipes()
-  const { routines, reload: reloadRoutines } = useRoutines()
   // Las recetas de un bot se ven y se editan en el bot.
   const recipes = all?.filter((r) => !r.botId) ?? null
   const [editing, setEditing] = useState<Recipe | null>(null)
@@ -59,7 +57,6 @@ export function RecipesScreen() {
                   </li>
                 ))}
               </ol>
-              <RoutinesSection recipe={r} recipes={recipes} routines={routines} reload={reloadRoutines} />
               <div className="card-foot">
                 <Button variant="ghost" onClick={() => setEditing(structuredClone(r))}>
                   {t('recipes.customize')}

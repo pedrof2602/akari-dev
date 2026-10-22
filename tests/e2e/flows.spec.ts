@@ -459,18 +459,18 @@ test('Rutinas: una receta "después de" otra arranca sola con su propia tarea', 
     await page.getByLabel('Nombre de la receta').fill(name)
     await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   }
-  const beta = page.locator('.card', { has: page.getByRole('heading', { name: 'Beta', exact: true }) })
-  await beta.getByRole('button', { name: 'Agregar rutina' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Rutina de Beta' })
-  await dialog.getByLabel('Objetivo de cada corrida').fill('Segunda parte')
-  await dialog.getByRole('combobox', { name: 'Cuándo' }).click()
-  await page.getByRole('option', { name: 'Después de otra receta' }).click()
-  await dialog.getByRole('combobox', { name: 'Después de' }).click()
-  await page.getByRole('option', { name: 'Alfa' }).click()
-  await shot(page, '80-routine-dialog')
-  await dialog.getByRole('button', { name: 'Guardar' }).click()
-  await expect(beta.locator('.routine-main strong')).toHaveText('Después de Alfa')
+  // Encadenar recetas ya no se arma desde la pantalla Recetas (ahora las rutinas son de los bots): la rutina "después de" de la
+  // versión anterior se conserva intacta, se lista como "sin migrar" y sigue funcionando.
+  const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
+  const recipes = (await invoke<{ id: string; name: string }[]>(page, 'recipes:list')).data
+  const idOf = (n: string) => recipes.find((r) => r.name === n)!.id
+  expect((await invoke(page, 'routines:save', { recipeId: idOf('Beta'), projectId, goal: 'Segunda parte', trigger: { kind: 'after', recipeId: idOf('Alfa') }, enabled: true })).ok).toBe(true)
+  await expect(page.locator('.card', { has: page.getByRole('heading', { name: 'Beta', exact: true }) }).getByRole('button', { name: 'Agregar rutina' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  const legacy = page.getByRole('region', { name: 'Rutinas sin migrar' })
+  await expect(legacy.getByText('Beta · Después de Alfa')).toBeVisible()
   await shot(page, '81-routine-card')
+  await page.getByRole('button', { name: 'Recetas' }).click()
 
   await page.locator('.card', { has: page.getByRole('heading', { name: 'Alfa', exact: true }) }).getByRole('button', { name: 'Usar receta' }).click()
   await page.getByPlaceholder('¿Qué querés construir?').fill('Primera parte')
@@ -831,4 +831,78 @@ test('Bots fase 4: ejecuciones perdidas (correr o saltear), tarea preparada sin 
   // Saltear no arrancó nada, y no se vuelve a preguntar.
   expect(callsOf(log, 'codex').filter((c) => c[0] === 'exec')).toHaveLength(1)
   await b.app.close()
+})
+
+test('Bots fase 5: probar ahora en solo lectura, historial con costo, pausar todos, teclado y tema oscuro', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log }, { theme: 'dark' })
+  await startWithKey(page)
+  expect((await invoke(page, 'bots:save', TESTER)).ok).toBe(true)
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  const card = page.getByRole('listitem').filter({ hasText: 'Tester' })
+  await expect(card.getByText('Todavía sin tareas')).toBeVisible()
+  await shot(page, '102-bots-dark')
+
+  // Teclado: el botón principal abre el diálogo con Enter, Escape lo cierra y el foco vuelve.
+  await page.getByRole('button', { name: 'Nuevo bot' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Nuevo bot' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Nuevo bot' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Nuevo bot' })).toBeFocused()
+
+  // "Probar ahora": una tarea de prueba en solo lectura, sin cambios, con su informe en la Revisión.
+  await card.getByRole('button', { name: /Más opciones: Tester/ }).click()
+  await page.getByRole('menuitem', { name: 'Probar ahora (solo lectura)' }).click()
+  await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Rechazar' }).click()
+  await expect(page.getByText('Listo para revisar').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Revisar cambios' }).click()
+  await expect(page.getByRole('heading', { name: 'Informe de Tester' })).toBeVisible()
+  const call = callsOf(log, 'claude').find((a) => a.includes('-p'))!
+  expect(call).toEqual(expect.arrayContaining(['--permission-mode', 'plan']))
+  expect(call).not.toContain('acceptEdits')
+
+  // Historial: la tarea con su costo y lo que recibió (solo lectura, aunque el bot sea autónomo).
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  await expect(card.getByText(/1 tarea/)).toBeVisible()
+  await card.getByRole('button', { name: 'Editar' }).click()
+  await expect(page.getByRole('heading', { name: 'Historial' })).toBeVisible()
+  await expect(page.getByText('US$ 0.004')).toBeVisible()
+  await page.getByRole('button', { name: 'Qué recibió' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lo que recibió Tester' }).getByText('Solo lectura').first()).toBeVisible()
+  await shot(page, '103-bot-history')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Volver' }).click()
+
+  // Pausar todos: el bot queda en pausa, no recibe tareas, y se reanuda con el mismo botón.
+  await page.getByRole('button', { name: 'Pausar todos' }).click()
+  await expect(card.getByText('En pausa')).toBeVisible()
+  await page.getByRole('button', { name: 'Tareas activas' }).click()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('@tester otra cosa')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page.getByText('está en pausa')).toBeVisible()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  await page.getByRole('button', { name: 'Reanudar todos' }).click()
+  await expect(card.getByText('En pausa')).toHaveCount(0)
+  await app.close()
+})
+
+test('Bots fase 5: textos completos en inglés (sin claves sin traducir) y sin claves de i18n a la vista', async () => {
+  const repo = makeRepo()
+  const { app, page } = await launch(repo, 'en')
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Pick folder' }).click()
+  expect((await invoke(page, 'bots:save', TESTER)).ok).toBe(true)
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Bots' })).toBeVisible()
+  await page.getByRole('button', { name: 'New bot' }).click()
+  await expect(page.getByRole('dialog', { name: 'New bot' }).getByText('Start from a template')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /Security/ }).click()
+  await expect(page.getByText('Bot Security created. You can use it now.')).toBeVisible()
+  await expect(page.getByText('Routine (optional)')).toBeVisible()
+  const text = await page.locator('body').innerText()
+  expect(text).not.toMatch(/\b(bots|routines|detail|review|nav|errors|settings)\.[a-zA-Z_]+/)
+  await app.close()
 })

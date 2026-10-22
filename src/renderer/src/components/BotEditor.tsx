@@ -13,6 +13,7 @@ import { ModelPicker } from './ModelPicker'
 import { BotIcon, DegradeList } from './botParts'
 import { BotApproveDialog } from './BotDialogs'
 import { BotTrigger } from './BotTrigger'
+import { BotHistory } from './BotHistory'
 import { RecipeEditor } from '../screens/RecipesScreen'
 
 export type BotDraftInput = Omit<Bot, 'id' | 'routine' | 'pending' | 'createdAt' | 'updatedAt' | 'paused' | 'pausedReason' | 'approved' | 'origin'> & { id?: string }
@@ -130,10 +131,21 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
         </label>
 
         <div className="stack" role="radiogroup" aria-label={t('bots.editor.icon')}>
-          <span>{t('bots.editor.icon')}</span>
-          <div className="row">
+          <span aria-hidden>{t('bots.editor.icon')}</span>
+          <div
+            className="row"
+            onKeyDown={(e) => {
+              // Radio accesible: una sola parada de tabulación y flechas para cambiar (como un grupo de radios nativo).
+              const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+              if (!d) return
+              e.preventDefault()
+              const next = BOT_ICONS[(BOT_ICONS.indexOf(b.icon as (typeof BOT_ICONS)[number]) + d + BOT_ICONS.length) % BOT_ICONS.length]!
+              set({ icon: next })
+              requestAnimationFrame(() => e.currentTarget.querySelector<HTMLElement>('[aria-checked="true"]')?.focus())
+            }}
+          >
             {BOT_ICONS.map((i) => (
-              <button key={i} type="button" role="radio" aria-checked={b.icon === i} aria-label={i} className={`day-btn ${b.icon === i ? 'on' : ''}`} onClick={() => set({ icon: i })}>
+              <button key={i} type="button" role="radio" aria-checked={b.icon === i} tabIndex={b.icon === i ? 0 : -1} aria-label={t(`bots.icons.${i}`)} title={t(`bots.icons.${i}`)} className={`day-btn ${b.icon === i ? 'on' : ''}`} onClick={() => set({ icon: i })}>
                 <BotIcon name={i} />
               </button>
             ))}
@@ -157,13 +169,15 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
 
         <label className="stack">
           <span>{t('bots.editor.prompt')}</span>
-          <textarea className="input" rows={8} value={b.basePrompt} aria-invalid={tried && !promptOk} onChange={(e) => set({ basePrompt: e.target.value })} />
+          <textarea className="input" rows={8} value={b.basePrompt} aria-invalid={tried && !promptOk} aria-describedby="bot-prompt-hint" onChange={(e) => set({ basePrompt: e.target.value })} />
           {tried && !promptOk ? (
-            <span className="field-error" role="alert">
+            <span id="bot-prompt-hint" className="field-error" role="alert">
               {t('bots.editor.promptRequired')}
             </span>
           ) : (
-            <span className="muted small">{t('bots.editor.promptHint')}</span>
+            <span id="bot-prompt-hint" className="muted small">
+              {t('bots.editor.promptHint')}
+            </span>
           )}
         </label>
 
@@ -300,6 +314,8 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
             }}
           />
         )}
+
+        {id && <BotHistory botId={id} />}
 
         {audit.length > 0 && (
           <details>

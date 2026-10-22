@@ -3123,3 +3123,10 @@ button.usage-badge:hover {
 .missed-list li { padding: var(--space-2) 0; }
 @media (max-width: 900px) { .learning-diff { grid-template-columns: 1fr; } }
 .learnings .plain-list { list-style: none; padding-left: 0; }
+.history-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.history-row:first-child { border-top: 0; }
+.stack.tight { gap: 2px; min-width: 0; }
+.history-list, .legacy .plain-list { list-style: none; padding-left: 0; }
+
+.bots .cards { width: 100%; }
+.card-title { font-size: var(--text-md); font-weight: 600; }

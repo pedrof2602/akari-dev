@@ -100,6 +100,8 @@ export interface CreateTaskInput {
   /** Bot al que se asigna la tarea; `origin: 'trigger'` si la arrancó su disparador. */
   botId?: string | null
   origin?: 'manual' | 'trigger'
+  /** "Probar ahora": el bot corre esta tarea en solo lectura, sea cual sea su nivel. */
+  readOnly?: boolean
   /** La deja lista sin lanzar ningún proceso: un disparador nunca arranca Claude ni Google por su cuenta. */
   prepared?: boolean
 }
@@ -203,6 +205,7 @@ export class TaskManager {
     if (input.botId) {
       if (!this.d.bots) throw new TaskError('bot_not_found')
       botSnapshot = this.d.bots.snapshot(input.botId, project.id, { provider: input.model.provider, origin: input.origin ?? 'manual' })
+      if (input.readOnly) botSnapshot = { ...botSnapshot, autonomy: 'read' }
     }
 
     let fresh = true

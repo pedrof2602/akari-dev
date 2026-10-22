@@ -422,7 +422,6 @@
     "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
     "attachment_size": "La imagen pesa más de 10 MB.",
     "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla.",
-    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude o de Google: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso.",
     "bot_not_found": "No encuentro ese bot.",
     "bot_paused": "El bot {{detail}} está en pausa. Reanudalo desde Bots para usarlo.",
     "bot_not_in_project": "Ese bot es de otro proyecto.",
@@ -987,30 +986,20 @@
     "max": "Hasta {{count}} imágenes por mensaje."
   },
   "routines": {
-    "heading": "Automatizar",
-    "add": "Agregar rutina",
-    "empty": "Sin rutinas: esta receta corre solo cuando la usás vos.",
-    "title": "Rutina de {{name}}",
     "project": "Proyecto",
     "goal": "Objetivo de cada corrida",
     "when": "Cuándo",
     "kindAt": "Días y hora",
     "kindEvery": "Cada tantas horas",
-    "kindAfter": "Después de otra receta",
     "days": "Días de la semana",
     "at": "Hora",
     "hours": "Cada (horas)",
-    "afterRecipe": "Después de",
     "everyDay": "Todos los días",
     "everyN": "Cada {{n}} h",
     "afterName": "Después de {{name}}",
-    "next": "próxima: {{when}}",
     "lastError": "No pudo arrancar: {{error}}",
     "enabledNamed": "Rutina {{name}} activada",
-    "delete": "Borrar rutina",
-    "claudeFirst": "El primer paso de esta receta usa tu suscripción de Claude. Una rutina arranca sola, y la app nunca usa tu suscripción sin que lo veas: elegí otro modelo para ese paso en Ajustes > Recetas.",
-    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises.",
-    "afterNote": "Arranca cuando termina la otra receta en el mismo proyecto, y su primer paso recibe el resultado en la variable resultado_anterior. Las cadenas se cortan a los 5 eslabones."
+    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises."
   },
   "bots": {
     "assignTo": "Asignar a",
@@ -1221,6 +1210,45 @@
         "dismissed": "Descartado",
         "undone": "Deshecho"
       }
+    },
+    "testGoal": "Prueba en solo lectura: presentate en pocas líneas, contá cómo trabajarías en este proyecto con tus instrucciones base y qué necesitarías de mí. No cambies nada.",
+    "history": {
+      "title": "Historial",
+      "month_one": "Este mes: US$ {{cost}} · {{count}} tarea",
+      "month_other": "Este mes: US$ {{cost}} · {{count}} tareas",
+      "empty": "Todavía no hizo ninguna tarea. Asignale una con «Asignar a» o con @",
+      "noCost": "sin costo",
+      "open": "Abrir",
+      "learned": "Qué aprendió",
+      "noLearnings": "Todavía no propuso ningún ajuste a su prompt base.",
+      "pending": "Pendiente"
+    },
+    "testNow": "Probar ahora (solo lectura)",
+    "testNoProject": "Elegí un proyecto para probar el bot.",
+    "card": {
+      "routine": "Rutina: {{when}}",
+      "routineOff": "Rutina apagada: {{when}}",
+      "stats_one": "{{count}} tarea · US$ {{cost}} este mes · última {{last}}",
+      "stats_other": "{{count}} tareas · US$ {{cost}} este mes · última {{last}}",
+      "noTasks": "Todavía sin tareas"
+    },
+    "legacy": {
+      "title": "Rutinas sin migrar",
+      "body": "Estas rutinas de la versión anterior no pasaron a ser bots (por ejemplo, las que encadenan recetas, que quedan fuera de esta versión). Siguen funcionando como antes: las podés apagar o borrar.",
+      "reasonAfter": "Encadenar recetas todavía no es parte de los bots",
+      "reasonOther": "No se pudo migrar: su receta se usa en una cadena o ya no existe",
+      "delete": "Borrar rutina"
+    },
+    "icons": {
+      "bot": "Robot",
+      "code": "Código",
+      "test-tube": "Pruebas",
+      "git-pull-request": "Pull request",
+      "inbox": "Bandeja de entrada",
+      "server": "Servidor",
+      "file-text": "Documento",
+      "search": "Búsqueda",
+      "shield": "Seguridad"
     }
   },
   "tray": {

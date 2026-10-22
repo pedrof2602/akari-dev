@@ -152,6 +152,7 @@ export const invokeSchemas = {
   'bots:delete': z.object({ id }),
   'bots:setPaused': z.object({ id, paused: z.boolean() }),
   'bots:pauseAll': z.object({ paused: z.boolean() }),
+  'bots:test': z.object({ id, projectId: id }),
   'bots:setTrigger': z.object({
     botId: id,
     trigger: z.object({ projectId: id, recipeId: id, goal: z.string().trim().min(1).max(100_000), trigger: triggerSchema, enabled: z.boolean() }).nullable()

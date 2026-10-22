@@ -422,7 +422,6 @@
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
     "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
-    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step.",
     "bot_not_found": "I can't find that bot.",
     "bot_paused": "The bot {{detail}} is paused. Resume it from Bots to use it.",
     "bot_not_in_project": "That bot belongs to another project.",
@@ -987,30 +986,20 @@
     "max": "Up to {{count}} images per message."
   },
   "routines": {
-    "heading": "Automate",
-    "add": "Add routine",
-    "empty": "No routines: this recipe only runs when you use it.",
-    "title": "Routine for {{name}}",
     "project": "Project",
     "goal": "Goal of each run",
     "when": "When",
     "kindAt": "Days and time",
     "kindEvery": "Every N hours",
-    "kindAfter": "After another recipe",
     "days": "Days of the week",
     "at": "Time",
     "hours": "Every (hours)",
-    "afterRecipe": "After",
     "everyDay": "Every day",
     "everyN": "Every {{n}} h",
     "afterName": "After {{name}}",
-    "next": "next: {{when}}",
     "lastError": "Could not start: {{error}}",
     "enabledNamed": "Routine {{name}} enabled",
-    "delete": "Delete routine",
-    "claudeFirst": "This recipe's first step uses your Claude subscription. A routine starts by itself, and the app never uses your subscription without you seeing it: pick another model for that step in Settings > Recipes.",
-    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review.",
-    "afterNote": "Starts when the other recipe finishes in the same project, and its first step gets the result in the resultado_anterior variable. Chains stop after 5 links."
+    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review."
   },
   "bots": {
     "assignTo": "Assign to",
@@ -1221,6 +1210,45 @@
         "dismissed": "Dismissed",
         "undone": "Undone"
       }
+    },
+    "testGoal": "Read-only test: introduce yourself in a few lines, explain how you would work on this project with your base instructions and what you would need from me. Change nothing.",
+    "history": {
+      "title": "History",
+      "month_one": "This month: US$ {{cost}} · {{count}} task",
+      "month_other": "This month: US$ {{cost}} · {{count}} tasks",
+      "empty": "It hasn't done any task yet. Assign one with “Assign to” or with @",
+      "noCost": "no cost",
+      "open": "Open",
+      "learned": "What it learned",
+      "noLearnings": "It hasn't suggested any change to its base prompt yet.",
+      "pending": "Pending"
+    },
+    "testNow": "Test now (read-only)",
+    "testNoProject": "Pick a project to test the bot.",
+    "card": {
+      "routine": "Routine: {{when}}",
+      "routineOff": "Routine off: {{when}}",
+      "stats_one": "{{count}} task · US$ {{cost}} this month · last {{last}}",
+      "stats_other": "{{count}} tasks · US$ {{cost}} this month · last {{last}}",
+      "noTasks": "No tasks yet"
+    },
+    "legacy": {
+      "title": "Routines not migrated",
+      "body": "These routines from the previous version did not become bots (for example, the ones that chain recipes, which are out of scope in this version). They keep working as before: you can turn them off or delete them.",
+      "reasonAfter": "Chaining recipes is not part of bots yet",
+      "reasonOther": "Could not migrate: its recipe is used in a chain or no longer exists",
+      "delete": "Delete routine"
+    },
+    "icons": {
+      "bot": "Robot",
+      "code": "Code",
+      "test-tube": "Tests",
+      "git-pull-request": "Pull request",
+      "inbox": "Inbox",
+      "server": "Server",
+      "file-text": "Document",
+      "search": "Search",
+      "shield": "Security"
     }
   },
   "tray": {

@@ -627,6 +627,15 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'bots:audit': ({ id }) => botFiles.audit(id),
     'connectors:list': () => botFiles.connectorNames(),
+    // "Probar ahora": una tarea de prueba en solo lectura; no cambia nada y deja un informe en la Revisión.
+    'bots:test': ({ id, projectId }) => {
+      const b = bots.list().find((x) => x.id === id)
+      if (!b) throw new TaskError('bot_not_found')
+      const s = settings.get()
+      const model = b.suggested ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.create({ projectId, goal: t(lang(), 'bots.testGoal'), model, botId: id, readOnly: true })
+    },
     'bots:pauseAll': ({ paused }) => {
       bots.pauseAll(paused)
       send('bots:changed', null)
