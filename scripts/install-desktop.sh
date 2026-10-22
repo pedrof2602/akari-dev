@@ -26,5 +26,6 @@ StartupNotify=true
 StartupWMClass=akari-dev
 DESKTOP
 
-update-desktop-database "$apps"
+# GNOME no lo necesita; sin desktop-file-utils el acceso directo igual queda instalado.
+! command -v update-desktop-database >/dev/null || update-desktop-database "$apps"
 echo "Listo: buscá «Akari Dev» en Actividades."
