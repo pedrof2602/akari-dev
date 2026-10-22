@@ -768,6 +768,8 @@
     "delete": "Borrar receta",
     "deleteTitle": "¿Borrar {{name}}?",
     "deleteBody": "Se borra la receta. Las tareas que ya la usaron no cambian.",
+    "deleteBuiltinBody": "La receta se oculta. Podés traerla de vuelta con «Restaurar recetas». Las tareas que ya la usaron no cambian.",
+    "restoreAll": "Restaurar recetas",
     "canvasLabel": "Pasos de la receta",
     "editStep": "Editar el paso {{n}}",
     "moveLeft": "Mover antes",

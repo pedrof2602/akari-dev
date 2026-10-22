@@ -768,6 +768,8 @@
     "delete": "Delete recipe",
     "deleteTitle": "Delete {{name}}?",
     "deleteBody": "The recipe is deleted. Tasks that already used it don't change.",
+    "deleteBuiltinBody": "The recipe is hidden. You can bring it back with \"Restore recipes\". Tasks that already used it don't change.",
+    "restoreAll": "Restore recipes",
     "canvasLabel": "Recipe steps",
     "editStep": "Edit step {{n}}",
     "moveLeft": "Move earlier",

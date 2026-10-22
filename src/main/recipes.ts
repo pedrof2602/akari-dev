@@ -111,9 +111,15 @@ export interface RecipesDeps {
 }
 
 export function createRecipes(d: RecipesDeps) {
+  /** Ids de recetas incluidas que la persona borró (se pueden traer de vuelta). */
+  function hidden(): string[] {
+    return JSON.parse(d.store.getKv('recipes.hidden') ?? '[]') as string[]
+  }
+
   function list(): Recipe[] {
     const saved = d.store.listRecipes()
-    const builtins = BUILTIN_RECIPES.map((b) => saved.find((r) => r.id === b.id) ?? b)
+    const gone = hidden()
+    const builtins = BUILTIN_RECIPES.filter((b) => !gone.includes(b.id)).map((b) => saved.find((r) => r.id === b.id) ?? b)
     return [...builtins, ...saved.filter((r) => !r.builtin)]
   }
 
@@ -188,6 +194,18 @@ export function createRecipes(d: RecipesDeps) {
     /** Propias: se borran. Incluidas: vuelven a la plantilla original. */
     remove(id: string): void {
       d.store.resetRecipe(id)
+    },
+
+    hidden,
+
+    /** Borrar desde la tarjeta: una propia se borra; una incluida se oculta (y `unhide` la trae de vuelta). */
+    hide(id: string): void {
+      d.store.resetRecipe(id)
+      if (BUILTIN_RECIPES.some((b) => b.id === id)) d.store.setKv('recipes.hidden', JSON.stringify([...new Set([...hidden(), id])]))
+    },
+
+    unhide(): void {
+      d.store.setKv('recipes.hidden', '[]')
     },
 
     /** `previous`: resultado de la receta anterior de una cadena. `routineId`/`depth`: quién la arrancó y cuántos eslabones lleva. */

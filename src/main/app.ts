@@ -562,6 +562,13 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       routines.forgetRecipe(id)
       send('routines:changed', null)
     },
+    'recipes:hide': ({ id }) => {
+      recipes.hide(id)
+      routines.forgetRecipe(id)
+      send('routines:changed', null)
+    },
+    'recipes:hidden': () => recipes.hidden(),
+    'recipes:unhide': () => recipes.unhide(),
     'recipes:start': ({ images, ...input }) => {
       // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
       const id = randomUUID()
