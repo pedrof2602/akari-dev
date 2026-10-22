@@ -106,6 +106,8 @@ export interface RecipesDeps {
   hasKey: (name: 'openrouter' | 'anthropic') => boolean
   /** Avisa a la interfaz que cambió el estado de una receta. */
   changed: (taskId: string, run: RecipeRun) => void
+  /** Una receta llegó al final de su último paso (las rutinas "después de" cuelgan de acá). */
+  onDone?: (run: RecipeRun, task: Task) => void
 }
 
 export function createRecipes(d: RecipesDeps) {
@@ -181,14 +183,21 @@ export function createRecipes(d: RecipesDeps) {
       d.store.resetRecipe(id)
     },
 
-    async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[] }): Promise<Task> {
+    /** Una rutina no puede arrancar con tu suscripción de Claude: eso corre siempre con tu aprobación (REGLA DURA 2). */
+    startsWithClaude(recipeId: string): boolean {
+      return resolveModel(mustRecipe(recipeId).nodes[0]!.model, d.settings()).provider === 'claude'
+    },
+
+    /** `previous`: resultado de la receta anterior de una cadena. `routineId`/`depth`: quién la arrancó y cuántos eslabones lleva. */
+    async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[]; previous?: string; routineId?: string; depth?: number }): Promise<Task> {
       const recipe = mustRecipe(input.recipeId)
+      if (input.routineId && resolveModel(recipe.nodes[0]!.model, d.settings()).provider === 'claude') throw new TaskError('routine_claude')
       const lack = missing(recipe.nodes)
       if (lack.length) throw new TaskError('recipe_missing', lack.join(', '))
       const runId = randomUUID()
-      d.store.insertRecipeRun({ id: runId, recipeId: recipe.id, projectId: input.projectId, goal: input.goal, state: { name: recipe.name, nodes: recipe.nodes, results: [] } })
+      d.store.insertRecipeRun({ id: runId, recipeId: recipe.id, projectId: input.projectId, goal: input.goal, state: { name: recipe.name, nodes: recipe.nodes, results: [] }, routineId: input.routineId, depth: input.depth })
       const first = recipe.nodes[0]!
-      const prompt = renderPrompt(first.prompt, { objetivo: input.goal, resultado_anterior: '', diff: '' })
+      const prompt = renderPrompt(first.prompt, { objetivo: input.goal, resultado_anterior: input.previous ?? '', diff: '' })
       const task = await d.tasks.create({
         id: input.id,
         images: input.images,
@@ -216,7 +225,11 @@ export function createRecipes(d: RecipesDeps) {
       if (!run || run.status !== 'running') return
       const results = [...run.results.slice(0, run.step), lastResult(task)]
       const last = run.step >= run.nodes.length - 1
-      if (last) return save(task, { ...run, results, status: 'done' })
+      if (last) {
+        const done: RecipeRun = { ...run, results, status: 'done' }
+        save(task, done)
+        return d.onDone?.(done, task)
+      }
       const next = resolveModel(run.nodes[run.step + 1]!.model, d.settings())
       if (waitsForApproval(run.nodes[run.step]!, next)) return save(task, { ...run, results, status: 'approval' })
       await runStep(d.store.getTask(task.id)!, { ...run, results, step: run.step + 1 })

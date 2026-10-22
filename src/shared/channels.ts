@@ -10,6 +10,7 @@ export const EVENT_CHANNELS = [
   'app:sound',
   'app:envReady',
   'recipe:changed',
+  'routines:changed',
   'usage:changed',
   'app:budget',
   'window:state'

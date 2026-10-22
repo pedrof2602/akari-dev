@@ -15,6 +15,16 @@ const nodeSchema = z.object({
   run: z.enum(['interactive', 'solo'])
 })
 
+const triggerSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('at'),
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7).refine((d) => new Set(d).size === d.length),
+    at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+  }),
+  z.object({ kind: z.literal('every'), hours: z.number().int().min(1).max(168) }),
+  z.object({ kind: z.literal('after'), recipeId: id })
+])
+
 export const invokeSchemas = {
   'app:bootstrap': z.undefined(),
   'app:openExternal': z.object({ url: z.string().url().max(2000) }),
@@ -107,7 +117,17 @@ export const invokeSchemas = {
   'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000), images: images.optional() }),
   'recipes:continue': z.object({ taskId: id }),
   'recipes:stop': z.object({ taskId: id }),
-  'recipes:status': z.object({ taskId: id })
+  'recipes:status': z.object({ taskId: id }),
+  'routines:list': z.undefined(),
+  'routines:save': z.object({
+    id: id.optional(),
+    recipeId: id,
+    projectId: id,
+    goal: z.string().trim().min(1).max(100_000),
+    trigger: triggerSchema,
+    enabled: z.boolean()
+  }),
+  'routines:delete': z.object({ id })
 } as const
 
 export type InvokeChannel = keyof typeof invokeSchemas
