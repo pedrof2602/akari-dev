@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../src/main/db'
@@ -234,5 +234,63 @@ describe('habilidades: instalar desde un repo', () => {
     const c = await svc.catalog('test')
     expect(c.fallback).toBe(true)
     expect(c.items).toEqual([expect.objectContaining({ name: 'tdd', origin: 'mattpocock/skills', installed: true })])
+  })
+
+  it('no pisa una habilidad creada con la app, ni desactivada', async () => {
+    const { svc, home } = fixture()
+    await svc.create({ name: 'good', description: 'Mía', body: 'Lo mío.' })
+    await svc.toggle('good', false)
+    const p = await svc.preview('https://github.com/demo/skills/tree/HEAD/skills/good')
+    expect(p.exists).toBe('unmanaged')
+    await expect(svc.install(p.id)).rejects.toThrow('skill_exists')
+    expect(await svc.own('good')).toMatchObject({ body: 'Lo mío.' })
+    expect(existsSync(join(home, '.claude/skills/good'))).toBe(false)
+  })
+})
+
+describe('habilidades: crear y editar las propias', () => {
+  it('crea, edita (activa o desactivada) y rechaza editar las que no creó la app', async () => {
+    const home = tmp('akari-own-home-')
+    const data = tmp('akari-own-data-')
+    const store = new Store(join(data, 'a.db'))
+    const svc = createSkills({ store, target: claudeTarget(async () => join(home, '.claude'), data), cacheDir: tmp(), index: [] })
+    const file = join(home, '.claude/skills/mia/SKILL.md')
+
+    await svc.create({ name: 'mia', description: 'Usala: para "X"\nsiempre', body: 'Hacé X.\n' })
+    expect((await svc.installed()).find((s) => s.name === 'mia')).toMatchObject({ mine: true, managed: true, enabled: true, description: 'Usala: para "X" siempre' })
+    expect(await svc.own('mia')).toEqual({ description: 'Usala: para "X" siempre', body: 'Hacé X.' })
+    expect(listSlashCommands([{ dir: join(home, '.claude'), scope: 'user' }])).toEqual([expect.objectContaining({ name: 'mia', description: 'Usala: para "X" siempre' })])
+
+    await svc.edit({ name: 'mia', description: 'Nueva', body: 'Hacé Y.' })
+    expect(readFileSync(file, 'utf8')).toContain('Hacé Y.')
+
+    await svc.toggle('mia', false)
+    await svc.edit({ name: 'mia', description: 'Nueva', body: 'Hacé Z.' })
+    expect(readFileSync(join(data, 'skills-disabled/claude/mia/SKILL.md'), 'utf8')).toContain('Hacé Z.')
+    expect(await svc.own('mia')).toMatchObject({ body: 'Hacé Z.' })
+    expect(existsSync(file)).toBe(false)
+
+    // Nombre repetido (de la app o puesto a mano) o inválido: no se pisa nada.
+    await expect(svc.create({ name: 'mia', description: 'd', body: 'b' })).rejects.toThrow('skill_exists')
+    mkdirSync(join(home, '.claude/skills/manual'), { recursive: true })
+    writeFileSync(join(home, '.claude/skills/manual/SKILL.md'), 'manual')
+    await expect(svc.create({ name: 'manual', description: 'd', body: 'b' })).rejects.toThrow('skill_exists')
+    await expect(svc.create({ name: '../x', description: 'd', body: 'b' })).rejects.toThrow('skill_bad_name')
+
+    // De un repo o a mano: no se edita, ni se lee, y los archivos quedan intactos.
+    mkdirSync(join(home, '.claude/skills/repo'), { recursive: true })
+    writeFileSync(join(home, '.claude/skills/repo/SKILL.md'), 'repo')
+    store.upsertSkill({ name: 'repo', origin: 'demo/skills', revision: null, target: 'claude', contentHash: 'h' })
+    for (const name of ['repo', 'manual', 'inexistente']) {
+      await expect(svc.edit({ name, description: 'd', body: 'pisado' })).rejects.toThrow('skill_not_own')
+      await expect(svc.own(name)).rejects.toThrow('skill_not_own')
+    }
+    expect(readFileSync(join(home, '.claude/skills/repo/SKILL.md'), 'utf8')).toBe('repo')
+    expect(readFileSync(join(home, '.claude/skills/manual/SKILL.md'), 'utf8')).toBe('manual')
+    expect((await svc.installed()).filter((s) => s.mine).map((s) => s.name)).toEqual(['mia'])
+
+    // Carpeta borrada a mano: error claro, no un ENOENT.
+    rmSync(join(data, 'skills-disabled/claude/mia'), { recursive: true })
+    await expect(svc.edit({ name: 'mia', description: 'd', body: 'b' })).rejects.toThrow('skill_not_found')
   })
 })

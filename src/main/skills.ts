@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import type { SkillBundle, SkillCatalog, SkillFinding, SkillInfo, SkillPreview, SlashCommand } from '../shared/types'
 import type { Store } from './db'
@@ -18,6 +18,8 @@ const MAX_FILES = 2000
 const MAX_BYTES = 100 * 1024 * 1024
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const MAX_BUNDLE = 50
+// Origen de las habilidades creadas desde la app; los dos puntos evitan que se confunda con un `dueño/repo` de GitHub.
+const CREATED = ':created'
 const SCRIPT_EXT = /\.(sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|php|ps1|bat|cmd|exe|bin)$/i
 
 /** Destino de instalación. v1: solo Claude Code; otro agente es otra implementación de esto. */
@@ -89,7 +91,16 @@ export function scanSkill(files: { path: string; text: string }[]): SkillFinding
 
 function frontmatter(md: string): (k: string) => string | undefined {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md)?.[1] ?? ''
-  return (k) => new RegExp(`^${k}:\\s*["']?(.+?)["']?\\s*$`, 'm').exec(fm)?.[1]?.trim()
+  return (k) => {
+    const raw = new RegExp(`^${k}:\\s*(.+?)\\s*$`, 'm').exec(fm)?.[1]
+    if (raw?.startsWith('"'))
+      try {
+        return String(JSON.parse(raw)).trim()
+      } catch {
+        // No es JSON válido: se lee como texto plano.
+      }
+    return raw?.replace(/^["']|["']$/g, '').trim()
+  }
 }
 
 /** `name:` del frontmatter o el nombre de la carpeta; null si no sirve como nombre de carpeta. */
@@ -191,7 +202,7 @@ export function createSkills(d: SkillsDeps) {
     const q = query.trim().toLowerCase()
     return d.index
       .filter((s) => !q || `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q))
-      .map((s) => ({ name: s.name, description: s.description, category: s.category, source: s.source, origin: originOf(s.source), installed: false, enabled: false, managed: false }))
+      .map((s) => ({ name: s.name, description: s.description, category: s.category, source: s.source, origin: originOf(s.source), installed: false, enabled: false, managed: false, mine: false }))
   }
 
   /** Clon superficial y sin contenido: se listan los SKILL.md sin bajar el repo entero. */
@@ -231,6 +242,7 @@ export function createSkills(d: SkillsDeps) {
     const hash = createHash('sha256')
     for (const f of files) hash.update(f.path).update('\0').update(f.text ?? String(f.size))
     const names = await installedNames()
+    const own = managed().get(meta.name)
     const setup = detectSetup(files)
     return {
       hash: hash.digest('hex'),
@@ -243,7 +255,8 @@ export function createSkills(d: SkillsDeps) {
         skillMd,
         files: files.map((f) => ({ path: f.path, size: f.size, script: SCRIPT_EXT.test(f.path) || (f.text?.startsWith('#!') ?? false) })),
         findings: scanSkill(files.filter((f) => f.text != null).map((f) => ({ path: f.path, text: f.text! }))),
-        exists: managed().has(meta.name) ? 'managed' : names.active.includes(meta.name) ? 'unmanaged' : null
+        // Una creada con la app es del usuario: un repo no la reemplaza.
+        exists: own && own.origin !== CREATED ? 'managed' : own || names.active.includes(meta.name) ? 'unmanaged' : null
       }
     }
   }
@@ -296,6 +309,14 @@ export function createSkills(d: SkillsDeps) {
     return { ok: r.code === 0, log: `${r.stdout}\n${r.stderr}`.trim().slice(-2000) }
   }
 
+  /** Ruta del SKILL.md de una habilidad creada con la app (si no, `skill_not_own`), donde esté. */
+  async function createdFile(name: string): Promise<string> {
+    if (d.store.listSkills().find((s) => s.name === name)?.origin !== CREATED) throw new TaskError('skill_not_own')
+    const file = [join(await d.target.activeDir(), name, 'SKILL.md'), join(d.target.disabledDir(), name, 'SKILL.md')].find((f) => existsSync(f))
+    if (!file) throw new TaskError('skill_not_found')
+    return file
+  }
+
   return {
     async catalog(query: string): Promise<SkillCatalog> {
       const names = await installedNames()
@@ -319,7 +340,8 @@ export function createSkills(d: SkillsDeps) {
               origin: originOf(source),
               installed: false,
               enabled: false,
-              managed: false
+              managed: false,
+              mine: false
             }
           })
           .filter((x): x is SkillInfo => !!x)
@@ -336,7 +358,7 @@ export function createSkills(d: SkillsDeps) {
       const info = (dir: string, name: string, enabled: boolean): SkillInfo => {
         const meta = skillMeta(safeRead(join(dir, name, 'SKILL.md')), name)
         const own = m.get(name)
-        return { name, description: meta.description.slice(0, 400), origin: own?.origin ?? 'local', source: null, installed: true, enabled, managed: !!own }
+        return { name, description: meta.description.slice(0, 400), origin: own?.origin ?? 'local', source: null, installed: true, enabled, managed: !!own, mine: own?.origin === CREATED }
       }
       return [
         ...names.active.map((n) => info(active, n, true)),
@@ -405,7 +427,7 @@ export function createSkills(d: SkillsDeps) {
       const setups: InstallResult['setup'] = []
       for (const it of p.items) {
         const dest = join(active, it.name)
-        if (existsSync(dest) && !own.has(it.name)) {
+        if ((existsSync(dest) && !own.has(it.name)) || own.get(it.name)?.origin === CREATED) {
           skipped.push({ name: it.name, code: 'skill_exists' })
           continue
         }
@@ -425,6 +447,29 @@ export function createSkills(d: SkillsDeps) {
       previews.delete(previewId)
       if (!installed.length && skipped.length === 1) throw new TaskError('skill_exists', skipped[0]!.name)
       return { installed, skipped, setup: setups }
+    },
+
+    /** Crea `<activas>/<nombre>/SKILL.md`. No pisa nada: ni una habilidad de la app ni una puesta a mano. */
+    async create(a: SkillDraft): Promise<void> {
+      if (!NAME.test(a.name)) throw new TaskError('skill_bad_name')
+      const dest = join(await d.target.activeDir(), a.name)
+      if (existsSync(dest) || existsSync(join(d.target.disabledDir(), a.name)) || managed().has(a.name)) throw new TaskError('skill_exists', a.name)
+      const md = skillText(a)
+      mkdirSync(dest, { recursive: true })
+      writeFileSync(join(dest, 'SKILL.md'), md)
+      d.store.upsertSkill({ name: a.name, origin: CREATED, revision: null, target: d.target.id, contentHash: createHash('sha256').update(md).digest('hex') })
+    },
+
+    /** Lee el SKILL.md de una habilidad creada acá, activa o desactivada. */
+    async own(name: string): Promise<{ description: string; body: string }> {
+      const file = await createdFile(name)
+      const md = safeRead(file)
+      return { description: skillMeta(md, name).description, body: md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim() }
+    },
+
+    /** Reescribe el SKILL.md; el nombre no cambia. Solo habilidades creadas acá: el control es este, no el botón. */
+    async edit(a: SkillDraft): Promise<void> {
+      writeFileSync(await createdFile(a.name), skillText(a))
     },
 
     /** Desactivar mueve la carpeta fuera de la vista de Claude Code, a los datos de la app. */
@@ -473,6 +518,17 @@ function toolInstallArgs(tool: SetupTool, path: string | undefined): string[] | 
   if (!whichAll('pkexec', path).length) return null
   const pm = PACKAGE_MANAGERS.find(([bin]) => whichAll(bin, path).length)
   return pm ? [pm[0], ...pm[1], pm[2][tool]] : null
+}
+
+export interface SkillDraft {
+  name: string
+  description: string
+  body: string
+}
+
+/** El SKILL.md completo; la descripción va entre comillas JSON (válidas en YAML) y en una sola línea. */
+function skillText(a: SkillDraft): string {
+  return `---\nname: ${a.name}\ndescription: ${JSON.stringify(a.description.replace(/\s+/g, ' ').trim())}\n---\n\n${a.body.trim()}\n`
 }
 
 export interface InstallResult {
