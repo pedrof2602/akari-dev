@@ -321,6 +321,25 @@ describe('GitHub por sondeo', () => {
     expect(h.store.listTasks().length).toBeLessThanOrEqual(2)
   })
 
+  it('si gh falla al leer el cuerpo del issue, el issue no se pierde: se lanza en el próximo sondeo', async () => {
+    const f = fakeGh()
+    const h = harness({ gh: f.gh, now: at(8) })
+    await h.botWithTrigger({ suggested: OR }, { kind: 'github', event: 'issue_label', label: 'triage' })
+    h.setClock(at(8) + POLL)
+    await h.routines.tick()
+    f.state.issues = [issue(4)]
+    const body = f.gh.issueBody
+    f.gh.issueBody = () => Promise.reject(new Error('sin red'))
+    h.setClock(at(8) + 2 * POLL)
+    await h.routines.tick()
+    expect(h.store.listTasks()).toHaveLength(0)
+    f.gh.issueBody = body
+    h.setClock(at(8) + 3 * POLL)
+    await h.routines.tick()
+    await waitFor(() => h.store.listTasks().length === 1)
+    expect(h.store.listTasks()[0]!.goal).toContain('Issue 4')
+  })
+
   it('un disparador de GitHub sin etiqueta no se guarda; cambiar el disparador reinicia la foto', async () => {
     const h = harness({ gh: fakeGh().gh })
     const { bot, p, r } = await h.botWithTrigger({}, { kind: 'github', event: 'pr_opened' })

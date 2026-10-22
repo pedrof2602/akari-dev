@@ -133,7 +133,9 @@ export type Mention = { kind: 'none' } | { kind: 'one'; bot: Bot; text: string }
 export function findMention(text: string, bots: Bot[]): Mention {
   const found = new Map<string, Bot>()
   for (const m of text.matchAll(/(^|\s)@([\p{L}\p{N}_-]+)/gu)) {
-    const bot = bots.find((b) => botSlug(b.name) === botSlug(m[2]!))
+    const slug = botSlug(m[2]!)
+    // `@-` o `@_` no nombran a nadie (ni a un bot cuyo nombre no deja slug).
+    const bot = slug ? bots.find((b) => botSlug(b.name) === slug) : undefined
     if (bot) found.set(bot.id, bot)
   }
   if (found.size > 1) return { kind: 'many' }
@@ -156,6 +158,18 @@ export interface BotPending {
   connectors: string[]
   /** Habilidades propias del archivo (se instalan en tu Claude solo al aprobar). */
   ownSkills: { name: string; description: string; body: string }[]
+  /** Habilidades de biblioteca que usaba: al aprobar se asignan las que tengas instaladas. (Sin el campo: importado antes de v9.) */
+  skills?: Omit<LibrarySkill, 'installed'>[]
+}
+
+/** Una habilidad de biblioteca que usaba un bot importado, con dónde instalarla. */
+export interface LibrarySkill {
+  name: string
+  /** Enlace de GitHub a su carpeta, o null si no se sabe de dónde sale. */
+  source: string | null
+  /** El archivo no traía el origen: se encontró por nombre en el catálogo (puede ser otra con el mismo nombre). */
+  guessed: boolean
+  installed: boolean
 }
 
 export interface AuditEntry {
@@ -180,6 +194,8 @@ export interface ImportPreview {
   expert: BotExpert
   suggested: ModelChoice | null
   skills: string[]
+  /** Las mismas `skills`, con su origen y si ya las tenés. */
+  librarySkills: LibrarySkill[]
   ownSkills: BotPending['ownSkills']
   connectors: string[]
   recipes: { name: string; steps: { name: string; run: 'interactive' | 'solo'; model: ModelChoice | null; prompt: string }[] }[]

@@ -5,7 +5,7 @@ import { modelChoiceSchema } from '../shared/settings'
 import type { Recipe } from '../shared/types'
 import { freeBotName } from './bots'
 import type { Store } from './db'
-import { scanSkill } from './skills'
+import { parseGitHubUrl, scanSkill } from './skills'
 import { TaskError } from './tasks'
 
 // Exportar e importar bots como un archivo único y legible (Markdown). Spec: docs/specs/bots.md §4.
@@ -29,6 +29,8 @@ const fileSchema = z
     expert: z.object({ web: z.boolean() }).strict(),
     suggested: modelChoiceSchema.nullable(),
     skills: z.array(z.string().min(1).max(200)).max(50),
+    /** De dónde se instaló cada una de `skills`: solo enlaces https de GitHub (es contenido de terceros). */
+    skillSources: z.record(z.string(), z.string().max(500).refine((u) => !!parseGitHubUrl(u))).optional(),
     ownSkills: z.array(z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/), description: z.string().min(1).max(400), body: z.string().min(1).max(100_000) }).strict()).max(20),
     connectors: z.array(z.string().min(1).max(200)).max(50),
     recipes: z.array(z.object({ name: z.string().min(1).max(120), steps: z.array(stepSchema).min(1).max(20) }).strict()).max(10)
@@ -63,7 +65,7 @@ export function redactSecrets(input: string, known: readonly string[] = []): { t
 }
 
 /** El archivo que se exporta: una lista cerrada de campos; no hay por dónde colar memoria ni credenciales. */
-export function buildBotFile(bot: Bot, recipes: Recipe[], ownSkills: BotFile['ownSkills'], known: readonly string[]): { file: BotFile; redactions: number } {
+export function buildBotFile(bot: Bot, recipes: Recipe[], ownSkills: BotFile['ownSkills'], known: readonly string[], skillSources: Record<string, string> = {}): { file: BotFile; redactions: number } {
   let redactions = 0
   const clean = (s: string) => {
     const r = redactSecrets(s, known)
@@ -81,6 +83,7 @@ export function buildBotFile(bot: Bot, recipes: Recipe[], ownSkills: BotFile['ow
     expert: { web: bot.expert.web },
     suggested: bot.suggested,
     skills: bot.skills,
+    ...(Object.keys(skillSources).length ? { skillSources } : {}),
     ownSkills: ownSkills.map((s) => ({ name: s.name, description: clean(s.description), body: clean(s.body) })),
     connectors: bot.connectors,
     recipes: recipes.map((r) => ({
@@ -106,7 +109,7 @@ export function renderBotFile(f: BotFile): string {
     '```',
     '',
     `## Permisos`,
-    `Nivel: ${LEVEL[f.autonomy]}. Conectores pedidos: ${f.connectors.length ? f.connectors.join(', ') : 'ninguno'}. Habilidades: ${[...f.skills, ...f.ownSkills.map((s) => s.name)].join(', ') || 'ninguna'}.`,
+    `Nivel: ${LEVEL[f.autonomy]}. Conectores pedidos: ${f.connectors.length ? f.connectors.join(', ') : 'ninguno'}. Habilidades: ${[...f.skills.map((n) => (f.skillSources?.[n] ? `${n} (${f.skillSources[n]})` : n)), ...f.ownSkills.map((s) => s.name)].join(', ') || 'ninguna'}.`,
     '',
     '## Prompt base',
     f.basePrompt,
@@ -154,6 +157,12 @@ export interface BotFileDeps {
   secretValues: () => readonly string[]
   /** Servidores MCP que tiene el usuario (solo nombres). */
   connectorNames: () => Promise<string[]>
+  /** Enlace de GitHub desde el que instalaste una habilidad (null si la pusiste a mano o es de antes de guardarlo). */
+  skillSource: (name: string) => string | null
+  /** Busca en el catálogo una habilidad con exactamente ese nombre: su enlace, o null. */
+  findSkill: (name: string) => Promise<string | null>
+  /** Nombres de las habilidades que tenés instaladas. */
+  installedSkills: () => Promise<string[]>
 }
 
 export function createBotFiles(d: BotFileDeps) {
@@ -175,15 +184,26 @@ export function createBotFiles(d: BotFileDeps) {
         if (s) own.push({ name, ...s })
       }
       const recipes = d.store.listRecipes().filter((r) => r.botId === b.id)
-      // Las habilidades propias viajan completas; el resto, por nombre.
-      const { file, redactions } = buildBotFile({ ...b, skills: b.skills.filter((n) => !own.some((o) => o.name === n)) }, recipes, own, d.secretValues())
+      // Las habilidades propias viajan completas; el resto, por nombre y con el enlace desde el que las instalaste.
+      const library = b.skills.filter((n) => !own.some((o) => o.name === n))
+      const sources = Object.fromEntries(library.flatMap((n) => (d.skillSource(n) ? [[n, d.skillSource(n)!]] : [])))
+      const { file, redactions } = buildBotFile({ ...b, skills: library }, recipes, own, d.secretValues(), sources)
       audit({ botId: b.id, action: 'export', source: 'archivo', detail: `${redactions} tachados` })
       return { filename: `${botSlug(b.name) || 'bot'}.akari-bot.md`, markdown: renderBotFile(file), redactions }
     },
 
     /** Lee un archivo y arma la vista previa con TODO su contenido; no instala nada. */
-    preview(raw: string, source: string): ImportPreview {
+    async preview(raw: string, source: string): Promise<ImportPreview> {
       const file = parseBotFile(raw)
+      const have = await d.installedSkills()
+      // Sin origen en el archivo, se busca por nombre en el catálogo y se avisa que puede no ser la misma.
+      const librarySkills = await Promise.all(
+        file.skills.map(async (name) => {
+          const given = file.skillSources?.[name] ?? null
+          const found = given ? null : await d.findSkill(name).catch(() => null)
+          return { name, source: given ?? found, guessed: !given && !!found, installed: have.includes(name) }
+        })
+      )
       const sha = createHash('sha256').update(raw).digest('hex')
       const preview: ImportPreview = {
         previewId: randomUUID(),
@@ -196,6 +216,7 @@ export function createBotFiles(d: BotFileDeps) {
         expert: file.expert,
         suggested: file.suggested,
         skills: file.skills,
+        librarySkills,
         ownSkills: file.ownSkills,
         connectors: file.connectors,
         recipes: file.recipes,
@@ -212,11 +233,12 @@ export function createBotFiles(d: BotFileDeps) {
       if (projectId && !d.store.getProject(projectId)) throw new TaskError('project_not_found')
       const id = randomUUID()
       d.store.saveBot({
-        id, projectId, name: freeBotName(d.store, p.name), icon: p.icon, description: p.description, basePrompt: p.basePrompt, suggested: p.suggested,
+        // Un nombre sin letras ni números no se puede nombrar con @.
+        id, projectId, name: freeBotName(d.store, botSlug(p.name) ? p.name : 'Bot'), icon: p.icon, description: p.description, basePrompt: p.basePrompt, suggested: p.suggested,
         autonomy: 'read', expert: p.expert, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null,
         paused: false, pausedReason: null, origin: 'import', approved: false
       })
-      d.store.setBotPending(id, { autonomy: p.autonomy, connectors: p.connectors, ownSkills: p.ownSkills })
+      d.store.setBotPending(id, { autonomy: p.autonomy, connectors: p.connectors, ownSkills: p.ownSkills, skills: p.librarySkills.map(({ installed: _, ...s }) => s) })
       for (const r of p.recipes) {
         const nodes = r.steps.map((s) => ({ id: randomUUID(), name: s.name, model: s.model, prompt: s.prompt, run: s.run }))
         d.store.saveRecipe({ id: randomUUID(), name: r.name, builtin: false, botId: id, nodes, edges: nodes.slice(1).map((n, i) => ({ from: nodes[i]!.id, to: n.id })) })
@@ -235,11 +257,15 @@ export function createBotFiles(d: BotFileDeps) {
       if (grant.installSkills) {
         for (const s of pending.ownSkills) if ((await d.installSkill(s)) === 'installed') skills.push(s.name)
       }
+      // Las de biblioteca que usaba: se asignan las que tengas instaladas ahora (las que no, se pueden sumar después en el formulario).
+      const have = await d.installedSkills()
+      const library = (pending.skills ?? []).map((s) => s.name).filter((n) => have.includes(n) && !skills.includes(n))
+      skills.push(...library)
       // Solo se conceden conectores que el archivo pedía.
       const connectors = grant.connectors.filter((c) => pending.connectors.includes(c))
       d.store.saveBot({ ...b, autonomy: grant.autonomy, connectors, skills, approved: true })
       d.store.setBotPending(id, null)
-      audit({ botId: id, action: 'approve', source: 'persona', detail: `nivel ${grant.autonomy}; conectores: ${connectors.join(', ') || 'ninguno'}; habilidades: ${grant.installSkills ? pending.ownSkills.map((s) => s.name).join(', ') || 'ninguna' : 'no instaladas'}` })
+      audit({ botId: id, action: 'approve', source: 'persona', detail: `nivel ${grant.autonomy}; conectores: ${connectors.join(', ') || 'ninguno'}; habilidades: ${grant.installSkills ? pending.ownSkills.map((s) => s.name).join(', ') || 'ninguna' : 'no instaladas'}; de biblioteca: ${library.join(', ') || 'ninguna'}` })
       return must(id)
     },
 

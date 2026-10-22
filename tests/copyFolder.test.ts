@@ -106,6 +106,25 @@ describe('carpetas sin git: el bot trabaja sobre una copia', () => {
     expect(existsSync(join(real, 'report.md'))).toBe(false)
   })
 
+  it('un archivo que la carpeta ignora (.gitignore) también se ve en la Revisión y se aplica', async () => {
+    const real = folder()
+    writeFileSync(join(real, '.gitignore'), '*.log\n')
+    writeFileSync(join(real, 'notas.log'), 'viejo\n')
+    const h = setup(((task: { worktreePath: string }, cb: { signal: (s: unknown) => void }, prompt: string) => {
+      if (!prompt) return
+      cb.signal({ type: 'working' })
+      writeFileSync(join(task.worktreePath, 'notas.log'), 'nuevo\n')
+      setTimeout(() => cb.signal({ type: 'turn_done' }), 30)
+    }) as never)
+    const p = await h.tm.addFolder(real)
+    const b = h.bots.save(bot())
+    const t = await h.tm.create({ projectId: p.id, goal: 'Ordenar los logs', model: OR, botId: b.id })
+    await waitFor(() => h.store.getTask(t.id)?.status === 'ready')
+    expect((await h.tm.review(t.id)).files.map((f) => f.path)).toEqual(['notas.log'])
+    expect(await h.tm.acceptMerge(t.id)).toMatchObject({ ok: true })
+    expect(readFileSync(join(real, 'notas.log'), 'utf8')).toBe('nuevo\n')
+  })
+
   it('los enlaces simbólicos no se aplican y se informan', async () => {
     const { tm, t, real } = await ready((task: { worktreePath: string }, cb: { signal: (s: unknown) => void }, prompt: string) => {
       if (!prompt) return

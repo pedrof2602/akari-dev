@@ -76,7 +76,9 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE tasks ADD COLUMN first_prompt TEXT;
    CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
    CREATE TABLE bot_learnings (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE, task_id TEXT,
-     old_text TEXT NOT NULL, new_text TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL);`
+     old_text TEXT NOT NULL, new_text TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL);`,
+  // v9: de dónde se instaló cada habilidad (enlace de GitHub a su carpeta): al importar un bot se recomienda esa misma.
+  `ALTER TABLE skills ADD COLUMN source TEXT;`
 ]
 
 /** Pasos de datos que corren dentro de la transacción de una migración (índice = versión que se alcanza − 1). */
@@ -522,21 +524,22 @@ export class Store {
   }
 
   // Habilidades
-  listSkills(): { name: string; origin: string; enabled: boolean; contentHash: string; undo: string | null }[] {
+  listSkills(): { name: string; origin: string; enabled: boolean; contentHash: string; undo: string | null; source: string | null }[] {
     return (this.db.prepare('SELECT * FROM skills ORDER BY name').all() as Row[]).map((r) => ({
       name: r.name as string,
       origin: r.origin as string,
       enabled: !!r.enabled,
       contentHash: r.content_hash as string,
-      undo: (r.undo as string) ?? null
+      undo: (r.undo as string) ?? null,
+      source: (r.source as string) ?? null
     }))
   }
-  upsertSkill(s: { name: string; origin: string; revision: string | null; target: string; contentHash: string; undo?: string | null }): void {
+  upsertSkill(s: { name: string; origin: string; revision: string | null; target: string; contentHash: string; undo?: string | null; source?: string | null }): void {
     this.db
       .prepare(
-        'INSERT INTO skills (name, origin, revision, target, enabled, content_hash, installed_at, undo) VALUES (?, ?, ?, ?, 1, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET origin = excluded.origin, revision = excluded.revision, content_hash = excluded.content_hash, enabled = 1, undo = COALESCE(excluded.undo, undo)'
+        'INSERT INTO skills (name, origin, revision, target, enabled, content_hash, installed_at, undo, source) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET origin = excluded.origin, revision = excluded.revision, content_hash = excluded.content_hash, enabled = 1, undo = COALESCE(excluded.undo, undo), source = excluded.source'
       )
-      .run(s.name, s.origin, s.revision, s.target, s.contentHash, Date.now(), s.undo ?? null)
+      .run(s.name, s.origin, s.revision, s.target, s.contentHash, Date.now(), s.undo ?? null, s.source ?? null)
   }
   setSkillEnabled(name: string, enabled: boolean): void {
     this.db.prepare('UPDATE skills SET enabled = ? WHERE name = ?').run(enabled ? 1 : 0, name)

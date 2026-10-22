@@ -135,11 +135,11 @@ export function createRoutines(d: RoutinesDeps) {
       seen: current.filter((n) => !deferred.has(n)),
       heads: Object.fromEntries(Object.entries(heads).map(([n, h]) => [n, deferred.has(Number(n)) ? (st.heads[n] ?? h) : h]))
     }
+    // El cuerpo se pide antes de guardar la foto: si `gh` falla acá, el issue o PR se reintenta en el próximo sondeo.
+    const data: string[] = []
+    for (const n of now1) data.push(g.event === 'issue_label' ? issueData({ number: n, ...(await d.gh.issueBody(cwd, n)) }) : prData({ number: n, ...(await d.gh.prBody(cwd, n)) }))
     d.store.setRoutineState(r.id, next)
-    for (const n of now1) {
-      const data = g.event === 'issue_label' ? issueData({ number: n, ...(await d.gh.issueBody(cwd, n)) }) : prData({ number: n, ...(await d.gh.prBody(cwd, n)) })
-      await fire(r, undefined, 0, { data })
-    }
+    for (const x of data) await fire(r, undefined, 0, { data: x })
     if (r.lastError === 'gh_failed') d.store.setRoutineError(r.id, null)
   }
 

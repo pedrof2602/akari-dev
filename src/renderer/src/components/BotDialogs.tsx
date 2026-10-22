@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText } from '../lib'
 import { toast, useStore } from '../store'
-import { AUTONOMY_LEVELS, type Autonomy, type Bot, type BotDraft, type BotPending, type BotTemplateInfo, type ImportPreview } from '../../../shared/bots'
+import { AUTONOMY_LEVELS, type Autonomy, type Bot, type BotDraft, type BotPending, type BotTemplateInfo, type ImportPreview, type LibrarySkill } from '../../../shared/bots'
+import type { SkillInfo } from '../../../shared/types'
+import { PreviewDialog } from '../screens/SkillsScreen'
 import { Button, Dialog, Spinner } from './ui'
 import { PopUp } from './PopUp'
 import { BotIcon } from './botParts'
@@ -151,9 +153,12 @@ export function BotImportDialog({ preview, onInstalled, onClose }: { preview: Im
         <p>
           <strong>{t('bots.received.connectors')}:</strong> {preview.connectors.length ? preview.connectors.join(', ') : t('bots.received.none')}
         </p>
-        <p>
-          <strong>{t('bots.received.skills')}:</strong> {[...preview.skills, ...preview.ownSkills.map((s) => s.name)].join(', ') || t('bots.received.none')}
-        </p>
+        {preview.ownSkills.length === 0 && preview.librarySkills.length === 0 && (
+          <p>
+            <strong>{t('bots.received.skills')}:</strong> {t('bots.received.none')}
+          </p>
+        )}
+        <LibrarySkills items={preview.librarySkills} />
         {preview.ownSkills.map((s) => (
           <details key={s.name} open>
             <summary>{t('bots.import.ownSkill', { name: s.name })}</summary>
@@ -249,6 +254,7 @@ export function BotApproveDialog({
             </label>
           ))}
         </fieldset>
+        <LibrarySkills items={pending.skills ?? []} note={t('bots.skills.approveNote')} />
         {pending.ownSkills.length > 0 && (
           <label className="check">
             <input type="checkbox" checked={installSkills} onChange={(e) => setInstallSkills(e.target.checked)} />
@@ -257,5 +263,73 @@ export function BotApproveDialog({
         )}
       </div>
     </Dialog>
+  )
+}
+
+/** "dueño/repo" de un enlace de GitHub, para mostrar de dónde sale una habilidad. */
+const repoOf = (url: string) => new URL(url).pathname.split('/').slice(1, 3).join('/')
+
+/**
+ * Habilidades de biblioteca que usaba un bot importado: cuáles ya tenés y, de las que faltan, un botón para instalarla
+ * viendo antes qué trae (la misma vista previa y el mismo chequeo que en Habilidades).
+ */
+function LibrarySkills({ items, note }: { items: Omit<LibrarySkill, 'installed'>[]; note?: string }) {
+  const { t } = useTranslation()
+  const [have, setHave] = useState<string[] | null>(null)
+  const [open, setOpen] = useState<{ source: string; path?: string } | null>(null)
+  const load = () =>
+    void call<SkillInfo[]>('skills:installed')
+      .then((x) => setHave(x.map((s) => s.name)))
+      .catch(() => setHave([]))
+  useEffect(load, [])
+  if (!items.length) return null
+  const missing = have ? items.filter((s) => !have.includes(s.name)) : []
+
+  return (
+    <section className="stack" aria-labelledby="bot-library-skills" aria-busy={!have}>
+      <h3 id="bot-library-skills" className="section-title">
+        {t('bots.skills.title')}
+      </h3>
+      {missing.length > 0 && <p className="callout callout-info">{t('bots.skills.recommend', { count: missing.length })}</p>}
+      <ul className="plain-list stack">
+        {items.map((s) => {
+          const ok = !!have?.includes(s.name)
+          return (
+            <li key={s.name} className="row-between">
+              <span>
+                <strong>{s.name}</strong>{' '}
+                <span className="muted small">
+                  {!have
+                    ? ''
+                    : ok
+                      ? t('bots.skills.have')
+                      : !s.source
+                        ? t('bots.skills.notFound')
+                        : t(s.guessed ? 'bots.skills.guessed' : 'bots.skills.from', { origin: repoOf(s.source) })}
+                </span>
+              </span>
+              {have && !ok && s.source && (
+                <Button onClick={() => setOpen({ source: s.source! })} aria-label={t('bots.skills.installOne', { name: s.name })}>
+                  {t('skills.install')}
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {note && <p className="muted small">{note}</p>}
+      {open && (
+        <PreviewDialog
+          source={open.source}
+          path={open.path}
+          onPick={(path) => setOpen({ ...open, path })}
+          onClose={() => setOpen(null)}
+          onInstalled={() => {
+            setOpen(null)
+            load()
+          }}
+        />
+      )}
+    </section>
   )
 }

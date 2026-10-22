@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { botSlug } from '../shared/bots'
 import type { Recipe, RoutineTrigger } from '../shared/types'
 import { BUILTIN_RECIPES } from './recipes'
 
@@ -12,6 +13,14 @@ type Row = Record<string, unknown>
 export function migrateRoutinesToBots(db: Database.Database): void {
   const saved = new Map((db.prepare('SELECT * FROM recipes').all() as Row[]).map((r) => [r.id as string, r]))
   const now = Date.now()
+  // El nombre es lo que se escribe después de `@`: dos rutinas con la misma receta en un proyecto no pueden dar dos bots iguales.
+  const taken = new Set((db.prepare('SELECT name FROM bots').all() as Row[]).map((b) => botSlug(b.name as string)))
+  const free = (n: string) => {
+    let out = n
+    for (let i = 2; taken.has(botSlug(out)); i++) out = `${n} (${i})`
+    taken.add(botSlug(out))
+    return out
+  }
   const routines = (db.prepare('SELECT * FROM routines').all() as Row[]).map((r) => ({ r, trigger: JSON.parse(r.trigger_json as string) as RoutineTrigger }))
   // Una rutina "después de" cuelga del id de la receta: si esa receta pasara a una copia, la cadena dejaría de dispararse.
   const chained = new Set(routines.flatMap((x) => (x.trigger.kind === 'after' ? [x.trigger.recipeId] : [])))
@@ -30,7 +39,7 @@ export function migrateRoutinesToBots(db: Database.Database): void {
       `INSERT INTO bots (id, project_id, name, icon, description, base_prompt, suggested_json, autonomy, expert_json, skills_json, connectors_json,
          paused, origin, approved, created_at, updated_at) VALUES (?, ?, ?, 'bot', ?, ?, ?, 'ask', ?, '[]', '[]', 0, 'migrated', 1, ?, ?)`
     ).run(
-      botId, r.project_id, `${name}${project ? ` · ${project.name as string}` : ''}`, 'Migrado de una rutina.',
+      botId, r.project_id, free(`${name}${project ? ` · ${project.name as string}` : ''}`), 'Migrado de una rutina.',
       `Especialista migrado de una rutina. Objetivo habitual: ${r.goal as string}`, first?.model ? JSON.stringify(first.model) : null,
       JSON.stringify({ web: true }), now, now
     )

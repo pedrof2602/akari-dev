@@ -73,6 +73,9 @@ describe('bots: @ y nombres', () => {
     expect(findMention('@tester @TESTER ya', bots)).toMatchObject({ kind: 'one' })
     expect(findMention('pedrof@tester.com', bots)).toEqual({ kind: 'none' })
   })
+  it('`@-` o `@_` no nombran a ningún bot, ni a uno cuyo nombre no deja slug', () => {
+    expect(findMention('borrá @- y @_', [...bots, bot('!!!')])).toEqual({ kind: 'none' })
+  })
   it('si el texto es solo la mención, se conserva', () => {
     expect(findMention('@tester', bots)).toMatchObject({ kind: 'one', text: '@tester' })
   })
@@ -140,6 +143,16 @@ describe('bots: migración de las rutinas actuales (v4 → v5)', () => {
     expect(store.listRoutines().map((r) => [r.id, r.botId, r.recipeId])).toEqual([
       ['chain', null, 'plan-build-review'], ['after', null, 'fix-bug'], ['lost', null, 'borrada']
     ])
+    store.close()
+  })
+
+  it('dos rutinas con la misma receta en un proyecto dan bots con nombres distintos (el @ no queda ambiguo)', () => {
+    const { file, db } = v4()
+    routine(db, 'r1', 'fix-bug', { kind: 'every', hours: 6 })
+    routine(db, 'r2', 'fix-bug', { kind: 'at', days: [1], at: '09:00' })
+    db.close()
+    const store = new Store(file)
+    expect(store.listBots().map((b) => b.name)).toEqual(['Arreglar bug · Demo', 'Arreglar bug · Demo (2)'])
     store.close()
   })
 

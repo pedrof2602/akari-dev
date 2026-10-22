@@ -50,7 +50,10 @@ export async function createCopy(src: string, dest: string): Promise<string> {
     await must(['init', '-q', '-b', 'copia'])
     // Sin conversiones: el contenido comparado con la carpeta real tiene que ser el mismo, byte a byte.
     await must(['config', 'core.autocrlf', 'false'])
-    await must(['add', '-A'])
+    // Sin tu gitignore global y con `-f`: un archivo ignorado que el bot edita o borra tiene que verse en la Revisión.
+    // shortcut: un archivo NUEVO que coincide con un .gitignore de la carpeta no se ve; si molesta, listar con `ls-files -o`.
+    await must(['config', 'core.excludesFile', '/dev/null'])
+    await must(['add', '-A', '-f'])
     await must([...GIT_ID, 'commit', '-q', '--allow-empty', '-m', 'Estado de partida'])
     return await revParse(dest, 'HEAD')
   } catch (e) {

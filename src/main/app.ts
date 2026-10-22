@@ -174,6 +174,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
         throw e
       }
     },
+    skillSource: (name) => store.listSkills().find((x) => x.name === name)?.source ?? null,
+    findSkill: async (name) => (await skills.catalog(name)).items.find((x) => x.name === name)?.source ?? null,
+    installedSkills: async () => (await skills.installed()).map((x) => x.name),
     connectorNames: async () => {
       try {
         const cfg = JSON.parse(readFileSync(claudeUserConfigFile(await baseEnv()), 'utf8')) as { mcpServers?: Record<string, unknown> }

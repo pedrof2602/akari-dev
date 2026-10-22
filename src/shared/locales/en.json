@@ -1135,7 +1135,7 @@
         "hidden": "hidden text",
         "obfuscated": "obfuscated code"
       },
-      "installNote": "It installs read-only, without connectors or skills, until you approve it.",
+      "installNote": "It installs read-only, without connectors or skills, until you approve it. You can install the skills you're missing here or when approving it.",
       "install": "Install (read-only)",
       "installed": "Bot {{name}} installed read-only",
       "requested": "What it asks for",
@@ -1249,6 +1249,17 @@
       "file-text": "Document",
       "search": "Search",
       "shield": "Security"
+    },
+    "skills": {
+      "title": "Skills it used",
+      "recommend_one": "You're missing a skill this bot used. We recommend installing it: you'll see what it contains before installing.",
+      "recommend_other": "You're missing {{count}} skills this bot used. We recommend installing them: you'll see what each one contains before installing.",
+      "have": "you have it",
+      "from": "missing · from {{origin}}",
+      "guessed": "missing · the file doesn't say where it comes from; the catalog has one with that name in {{origin}} (it may not be the same)",
+      "notFound": "missing · no place to install it was found",
+      "installOne": "Install {{name}}",
+      "approveNote": "When you approve, the ones you have installed are assigned to the bot. Missing ones can be added later from Edit."
     }
   },
   "tray": {

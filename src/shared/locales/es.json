@@ -1135,7 +1135,7 @@
         "hidden": "texto oculto",
         "obfuscated": "código ofuscado"
       },
-      "installNote": "Se instala en solo lectura, sin conectores y sin habilidades, hasta que lo apruebes.",
+      "installNote": "Se instala en solo lectura, sin conectores y sin habilidades, hasta que lo apruebes. Las habilidades que te falten las podés instalar desde acá o al aprobarlo.",
       "install": "Instalar (solo lectura)",
       "installed": "Bot {{name}} instalado en solo lectura",
       "requested": "Lo que pide",
@@ -1249,6 +1249,17 @@
       "file-text": "Documento",
       "search": "Búsqueda",
       "shield": "Seguridad"
+    },
+    "skills": {
+      "title": "Habilidades que usaba",
+      "recommend_one": "Te falta una habilidad que este bot usaba. Te recomendamos instalarla: vas a ver qué trae antes de instalarla.",
+      "recommend_other": "Te faltan {{count}} habilidades que este bot usaba. Te recomendamos instalarlas: vas a ver qué trae cada una antes de instalarla.",
+      "have": "ya la tenés",
+      "from": "te falta · de {{origin}}",
+      "guessed": "te falta · el archivo no dice de dónde sale; en el catálogo hay una con ese nombre en {{origin}} (puede no ser la misma)",
+      "notFound": "te falta · no se encontró dónde instalarla",
+      "installOne": "Instalar {{name}}",
+      "approveNote": "Al aprobar, las que tengas instaladas quedan asignadas al bot. Las que falten se pueden sumar después desde Editar."
     }
   },
   "tray": {

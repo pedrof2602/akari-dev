@@ -65,6 +65,11 @@ export function parseGitHubUrl(input: string): GitHubSource | null {
   return { owner, repo, ref: ref === 'HEAD' ? null : ref, path }
 }
 
+/** Enlace a la carpeta de una habilidad dentro de su repo: lo que se guarda al instalarla y viaja al exportar un bot. */
+export function skillFolderUrl(gh: GitHubSource, folder: string): string {
+  return `https://github.com/${gh.owner}/${gh.repo}/tree/${gh.ref ?? 'HEAD'}${folder ? `/${folder}` : ''}`
+}
+
 const RULES: { key: string; severity: SkillFinding['severity']; re: RegExp }[] = [
   { key: 'override', severity: 'danger', re: /ignor\w* (all |any )?(previous|prior|above|earlier|the) (instructions|rules)|disregard (the |all |any )?(previous |prior )?(instructions|rules)|dangerously-skip-permissions|bypass (the )?(permission|safety|security)|without (asking|confirmation|permission)|do not (tell|inform) the user/i },
   { key: 'pipeShell', severity: 'danger', re: /\b(curl|wget)\b[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i },
@@ -422,6 +427,7 @@ export function createSkills(d: SkillsDeps) {
       const active = await d.target.activeDir()
       mkdirSync(active, { recursive: true })
       const own = managed()
+      const gh = parseGitHubUrl(p.source)
       const installed: string[] = []
       const skipped: { name: string; code: string }[] = []
       const setups: InstallResult['setup'] = []
@@ -439,7 +445,7 @@ export function createSkills(d: SkillsDeps) {
         renameSync(tmp, dest)
         // Solo con el visto bueno explícito, y después de copiar: si falla, la habilidad queda instalada.
         const ran = setup && it.setup ? await runSetup(it.name, it.setup, dest) : null
-        d.store.upsertSkill({ name: it.name, origin: p.origin, revision: p.revision, target: d.target.id, contentHash: it.hash, undo: ran?.undo })
+        d.store.upsertSkill({ name: it.name, origin: p.origin, revision: p.revision, target: d.target.id, contentHash: it.hash, undo: ran?.undo, source: gh ? skillFolderUrl(gh, it.folder) : null })
         installed.push(it.name)
         if (ran) setups.push({ name: ran.name, ok: ran.ok, log: ran.log })
       }
