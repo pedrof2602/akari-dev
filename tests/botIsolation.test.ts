@@ -6,7 +6,7 @@ import { streamJsonArgs } from '../src/main/agents/streamJson'
 import type { LaunchSpec } from '../src/main/agents/types'
 import { writeSessionSettings } from '../src/main/hooks'
 import { agentPolicy } from '../src/shared/bots'
-import { makeRepo, tmp } from './helpers'
+import { OR, makeRepo, setup, tmp } from './helpers'
 
 const snap: Parameters<typeof agentPolicy>[0] = { autonomy: 'ask', skills: [], connectors: [], expert: { web: true } }
 const spec = (cwd: string, provider: 'claude' | 'openrouter', policy?: LaunchSpec['policy'], settingsFile?: string): LaunchSpec => ({
@@ -45,5 +45,42 @@ describe('bots con Claude: los permisos ya concedidos en settings no cuentan', (
   it('una tarea que no es de un bot no cambia', () => {
     expect(qualityArgs(spec('/wt', 'claude', undefined, '/s.json'))).not.toContain('--setting-sources')
     expect(streamJsonArgs(spec('/wt', 'openrouter'))).not.toContain('--setting-sources')
+  })
+})
+
+describe('bots con Codex y Google: cargan los conectores globales de su configuración', () => {
+  it.each(['codex', 'google'] as const)('%s: la degradación se muestra siempre, también sin conectores', (provider) => {
+    expect(agentPolicy(snap, provider).degraded).toContain('connectors_global')
+    expect(agentPolicy({ ...snap, connectors: ['m'] }, provider).degraded).toEqual(expect.arrayContaining(['connectors_global', 'connectors_unsupported']))
+  })
+
+  it.each(['claude', 'openrouter', 'anthropic'] as const)('%s: sí controla los conectores, no hay degradación', (provider) => {
+    expect(agentPolicy(snap, provider).degraded).not.toContain('connectors_global')
+  })
+
+  // Un bot importado y sin aprobar: solo lectura y sin conectores, y sin agentes que cargan los suyos.
+  const unapproved = () => {
+    const ctx = setup((() => undefined) as never)
+    const bot = ctx.bots.save({ projectId: null, name: 'Importado', icon: 'bot', description: '', basePrompt: 'x', suggested: null, autonomy: 'read', expert: { web: true }, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null, origin: 'import' })
+    ctx.store.saveBot({ ...bot, approved: false })
+    return { ...ctx, bot }
+  }
+
+  it.each(['codex', 'google'] as const)('un bot importado sin aprobar no se lanza con %s: error claro y nada creado', async (provider) => {
+    const { tm, store, bots, bot } = unapproved()
+    const p = await tm.addProject(makeRepo())
+    await expect(tm.create({ projectId: p.id, goal: 'x', model: { provider, model: null, effort: null }, botId: bot.id })).rejects.toMatchObject({ code: 'bot_unapproved_agent' })
+    expect(store.listTasks()).toHaveLength(0)
+    // También al relanzar una sesión.
+    expect(() => bots.check(bot.id, provider)).toThrow('bot_unapproved_agent')
+  })
+
+  it('sin aprobar sí corre con Claude/OpenRouter (solo lectura, sin conectores) y, aprobado, con Codex', async () => {
+    const { tm, store, bot } = unapproved()
+    const p = await tm.addProject(makeRepo())
+    const t = await tm.create({ projectId: p.id, goal: 'x', model: OR, botId: bot.id })
+    expect(t.botSnapshot).toMatchObject({ autonomy: 'read', connectors: [] })
+    store.saveBot({ ...store.getBot(bot.id)!, approved: true })
+    await expect(tm.create({ projectId: p.id, goal: 'y', model: { provider: 'codex', model: null, effort: null }, botId: bot.id })).resolves.toMatchObject({ provider: 'codex' })
   })
 })

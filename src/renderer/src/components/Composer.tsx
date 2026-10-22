@@ -16,7 +16,7 @@ import { AttachButton, AttachmentStrip, useAttachments } from './Attachments'
 import { BotIcon, DegradeList, degradations, useBots } from './botParts'
 
 // Errores que reintentar no arregla: hay que cambiar algo antes.
-const NO_RETRY = new Set(['no_commits', 'not_repo', 'not_git_bot_only', 'multiple_bots', 'bot_paused', 'bot_cap_reached', 'bot_not_found', 'folder_too_big'])
+const NO_RETRY = new Set(['no_commits', 'not_repo', 'not_git_bot_only', 'multiple_bots', 'bot_paused', 'bot_cap_reached', 'bot_unapproved_agent', 'bot_not_found', 'folder_too_big'])
 
 export function Composer() {
   const { t } = useTranslation()

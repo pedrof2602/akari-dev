@@ -44,6 +44,11 @@ export function createBots(d: BotsDeps) {
     if (reason === 'budget') d.paused?.({ ...b, paused: true, pausedReason: reason })
   }
 
+  /** Codex y Google cargan los conectores globales y no se pueden apagar: un bot sin aprobar no corre con ellos. */
+  function mustBeApprovedFor(b: Bot, provider: Provider): void {
+    if (!b.approved && (provider === 'codex' || provider === 'google')) throw new TaskError('bot_unapproved_agent', b.name)
+  }
+
   /** Gasto del mes contra el tope en dólares (solo proveedores que se facturan por uso). */
   function overSpend(b: Bot, provider: Provider): boolean {
     return (provider === 'openrouter' || provider === 'anthropic') && b.monthlyCapUsd != null && d.store.botMonthSpend(b.id, thisMonth()) >= b.monthlyCapUsd
@@ -102,6 +107,7 @@ export function createBots(d: BotsDeps) {
       if (b.projectId && b.projectId !== projectId) throw new TaskError('bot_not_in_project')
       if (b.paused) throw new TaskError('bot_paused', b.name, { reason: b.pausedReason })
       if (ctx) {
+        mustBeApprovedFor(b, ctx.provider)
         if (overSpend(b, ctx.provider)) {
           pause(b, 'budget')
           throw new TaskError('bot_cap_reached', b.name)
@@ -122,6 +128,7 @@ export function createBots(d: BotsDeps) {
       const b = d.store.getBot(botId)
       if (!b) return
       if (b.paused) throw new TaskError('bot_paused', b.name, { reason: b.pausedReason })
+      mustBeApprovedFor(b, provider)
       if (overSpend(b, provider)) {
         pause(b, 'budget')
         throw new TaskError('bot_cap_reached', b.name)

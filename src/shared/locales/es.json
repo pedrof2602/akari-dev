@@ -429,6 +429,7 @@
     "bot_name_invalid": "El nombre del bot necesita letras o números.",
     "multiple_bots": "Una tarea tiene un solo bot. Dejá una sola mención o creá otra tarea.",
     "bot_cap_reached": "El bot {{detail}} llegó a su tope del mes y quedó en pausa. Subí el tope o reanudalo desde Bots.",
+    "bot_unapproved_agent": "El bot {{detail}} todavía no está aprobado y este agente carga tus conectores globales. Aprobalo desde Bots o usá otro agente.",
     "not_git_bot_only": "Esta carpeta no tiene git: solo un bot puede trabajar en ella. Asigná la tarea a un bot.",
     "folder_too_big": "La carpeta es demasiado grande para copiarla (máximo {{detail}}).",
     "copy_conflict": "Estos archivos cambiaron en tu carpeta desde que se hizo la copia, así que no se aplicó nada:\n{{detail}}",
@@ -1024,7 +1025,8 @@
       "codex_blocks": "Codex no pregunta: lo que sale de su carpeta se bloquea en lugar de pedirte permiso.",
       "skills_all_loaded": "Con tu suscripción de Claude se cargan todas tus habilidades, no solo las del bot.",
       "skills_unsupported": "Este agente no usa habilidades: las del bot no se aplican.",
-      "connectors_unsupported": "Este agente no usa conectores: los del bot no se aplican."
+      "connectors_unsupported": "Este agente no usa conectores: los del bot no se aplican.",
+      "connectors_global": "Este agente carga los conectores de su configuración global y no se pueden apagar para un bot."
     },
     "received": {
       "title": "Lo que recibió {{name}}",

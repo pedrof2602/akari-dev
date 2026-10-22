@@ -82,11 +82,15 @@ export function agentPolicy(b: Pick<BotSnapshot, 'autonomy' | 'skills' | 'connec
     degraded.push(b.autonomy === 'ask' ? 'codex_ask' : b.autonomy === 'auto' ? 'codex_blocks' : '')
     if (b.skills.length) degraded.push('skills_unsupported')
     if (b.connectors.length) degraded.push('connectors_unsupported')
+    // `-c mcp_servers={}` no apaga los servidores globales (se fusiona con ellos): docs/research/verified.md.
+    degraded.push('connectors_global')
     return { args: [], sandbox, degraded: degraded.filter(Boolean) }
   }
   if (provider === 'google') {
     if (b.skills.length) degraded.push('skills_unsupported')
     if (b.connectors.length) degraded.push('connectors_unsupported')
+    // `agy` no tiene opción para no cargar MCP (solo `agy mcp disable`, que toca la configuración global).
+    degraded.push('connectors_global')
     const mode = b.autonomy === 'read' ? ['--mode', 'plan'] : b.autonomy === 'auto' ? ['--mode', 'accept-edits'] : []
     return { args: mode, sandbox, degraded }
   }
