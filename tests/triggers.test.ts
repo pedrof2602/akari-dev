@@ -344,8 +344,11 @@ describe('GitHub por sondeo', () => {
     expect(h.store.getTask(t.id)!.status).not.toBe('merged')
   })
 
-  it('si gh falla se anota y se reintenta; un bot pausado no sondea', async () => {
+  it('si gh falla se anota y se reintenta; un bot pausado no sondea y, al reanudarlo, dispara exactamente lo nuevo', async () => {
     const f = fakeGh()
+    let polls = 0
+    const prs = f.gh.prs
+    f.gh.prs = () => (polls++, prs(''))
     const h = harness({ gh: f.gh, now: at(8) })
     const { bot, r } = await h.botWithTrigger({ suggested: OR }, { kind: 'github', event: 'pr_opened' })
     f.state.fail = true
@@ -356,17 +359,41 @@ describe('GitHub por sondeo', () => {
     h.setClock(at(8) + 2 * POLL)
     await h.routines.tick()
     expect(h.store.listRoutines().find((x) => x.id === r.id)!.lastError).toBeNull()
+    expect(polls).toBe(2)
+
+    // Pausado: ni siquiera consulta a GitHub, y lo que se abre mientras tanto no lanza nada.
     h.bots.setPaused(bot.id, true)
     f.state.prs = [{ number: 1, title: 't', url: 'u', head: 'a' }]
+    f.state.bodies[1] = 'uno'
+    f.state.bodies[2] = 'dos'
     h.setClock(at(8) + 3 * POLL)
     await h.routines.tick()
+    await new Promise((res) => setTimeout(res, 100))
+    expect(polls).toBe(2)
+    expect(h.store.listTasks()).toHaveLength(0)
+    expect(h.launcher.launched).toHaveLength(0)
+
+    // Reanudado: lo que se abrió mientras estaba pausado (PR 1) y lo nuevo (PR 2) se lanzan una sola vez cada uno, de a uno por sondeo.
     f.state.prs = [{ number: 1, title: 't', url: 'u', head: 'a' }, { number: 2, title: 't', url: 'u', head: 'b' }]
     h.bots.setPaused(bot.id, false)
     h.setClock(at(8) + 4 * POLL)
     await h.routines.tick()
+    await waitFor(() => h.store.listTasks().length === 1)
+    expect(polls).toBe(3)
+    expect(h.store.listTasks()[0]!.goal).toContain('<pull_request>\nt\n\nuno\n</pull_request>')
+    await waitFor(() => h.store.listTasks()[0]!.status === 'ready')
+    await h.tm.discard(h.store.listTasks()[0]!.id)
+    h.setClock(at(8) + 5 * POLL)
+    await h.routines.tick()
+    await waitFor(() => h.store.listTasks().length === 2)
+    expect(h.store.listTasks().map((t) => t.goal).filter((g) => g.includes('dos'))).toHaveLength(1)
+    // Y después de eso, nada más: ni el 1 ni el 2 se repiten.
+    await waitFor(() => h.store.listTasks().every((t) => t.status === 'ready' || t.status === 'discarded'))
+    await h.tm.discard(h.store.listTasks().find((t) => t.goal.includes('dos'))!.id)
+    h.setClock(at(8) + 6 * POLL)
+    await h.routines.tick()
     await new Promise((res) => setTimeout(res, 100))
-    // El PR 1 se tomó como base al volver a sondear; el 2 es nuevo.
-    expect(h.store.listTasks().length).toBeLessThanOrEqual(2)
+    expect(h.store.listTasks()).toHaveLength(2)
   })
 
   it('si gh falla al leer el cuerpo del issue, el issue no se pierde: se lanza en el próximo sondeo', async () => {
