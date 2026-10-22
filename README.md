@@ -17,3 +17,7 @@ Part A must finish (including `docs/specs/AUDITORIA.md`) and be merged before Pa
 
 - [ ] PART A: research and specs
 - [ ] PART B: build
+
+## Acceso directo (GNOME)
+
+`scripts/install-desktop.sh` agrega «Akari Dev» a las aplicaciones (con su ícono) y abre la app con `pnpm start` desde el código del proyecto. Se corre una vez, desde `~/Proyectos/akari-dev` (o pasándole la ruta del proyecto); si movés la carpeta, volvé a correrlo.
