@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyPatch, parseLearning } from '../src/main/botLearning'
@@ -8,7 +8,8 @@ import { createRoutines, type RoutineGh } from '../src/main/routines'
 import { agentPolicy, type MissedRun } from '../src/shared/bots'
 import { lastOccurrence, nextRuns } from '../src/shared/routines'
 import { defaultSettings } from '../src/shared/settings'
-import type { RecipeNode, RoutineTrigger } from '../src/shared/types'
+import type { RecipeNode, RoutineTrigger, Task } from '../src/shared/types'
+import { TaskError } from '../src/main/tasks'
 import { OR, makeRepo, setup, waitFor } from './helpers'
 
 const at = (h: number, m = 0, day = 21) => new Date(2026, 9, day, h, m, 0).getTime()
@@ -54,7 +55,7 @@ describe('próximas ejecuciones', () => {
   })
 })
 
-function harness(over: { gh?: RoutineGh; now?: number; guide?: 'guided' | 'standard' | 'expert' } = {}) {
+function harness(over: { gh?: RoutineGh; now?: number; guide?: 'guided' | 'standard' | 'expert'; budget?: { check(t: Pick<Task, 'provider'>): Promise<void> } } = {}) {
   const prompts: string[] = []
   const ctx = setup(((task: { worktreePath: string }, cb: { signal: (s: unknown) => void; entry: (e: unknown) => void }, prompt: string) => {
     if (!prompt) return
@@ -62,7 +63,7 @@ function harness(over: { gh?: RoutineGh; now?: number; guide?: 'guided' | 'stand
     cb.signal({ type: 'working' })
     writeFileSync(join(task.worktreePath, `p${prompts.length}.txt`), 'x')
     setTimeout(() => cb.signal({ type: 'turn_done' }), 10)
-  }) as never, { guide: over.guide })
+  }) as never, { guide: over.guide, budget: over.budget })
   let clock = over.now ?? at(8)
   const recipes = createRecipes({ store: ctx.store, tasks: ctx.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {} })
   ctx.tm.onTurnDone = (t) => void recipes.onTurnDone(t)
@@ -199,6 +200,52 @@ function fakeGh() {
 }
 const issue = (number: number, labels: string[] = ['triage']) => ({ number, title: `Issue ${number}`, url: `https://gh/i/${number}`, labels })
 const POLL = 5 * 60_000 + 1000
+
+describe('tope general de gasto por API', () => {
+  const every: RoutineTrigger = { kind: 'every', hours: 1 }
+  const spent = { check: async () => { throw new TaskError('budget_exceeded', 'US$ 5.00 / US$ 5') } }
+  const noWorktrees = (h: ReturnType<typeof harness>) => {
+    const root = join(h.data, 'worktrees')
+    return !existsSync(root) || readdirSync(root).flatMap((d) => readdirSync(join(root, d))).length === 0
+  }
+
+  it('un disparador no crea tarea ni worktree: pausa al bot por tope y avisa', async () => {
+    const h = harness({ now: at(8), budget: spent })
+    const { bot, r } = await h.botWithTrigger({ suggested: OR }, every)
+    h.setClock(at(9, 0, 21) + 5000)
+    await h.routines.tick()
+    await new Promise((res) => setTimeout(res, 100))
+    expect(h.store.listTasks()).toHaveLength(0)
+    expect(noWorktrees(h)).toBe(true)
+    expect(h.launcher.launched).toHaveLength(0)
+    expect(h.store.getBot(bot.id)).toMatchObject({ paused: true, pausedReason: 'budget' })
+    expect(h.pausedLog).toEqual(['Vigía'])
+    expect(h.store.listRoutines().find((x) => x.id === r.id)!.lastError).toBe('budget_exceeded')
+    // Ya pausado no vuelve a avisar ni a intentar.
+    h.setClock(at(11, 0, 21))
+    await h.routines.tick()
+    expect(h.pausedLog).toHaveLength(1)
+  })
+
+  it('una tarea manual de un bot se rechaza antes de crear la copia, sin pausar al bot', async () => {
+    const h = harness({ now: at(8), budget: spent })
+    const { bot, p } = await h.botWithTrigger({ suggested: OR }, every)
+    await expect(h.tm.create({ projectId: p.id, goal: 'x', model: OR, botId: bot.id })).rejects.toMatchObject({ code: 'budget_exceeded' })
+    expect(h.store.listTasks()).toHaveLength(0)
+    expect(noWorktrees(h)).toBe(true)
+    expect(h.store.getBot(bot.id)).toMatchObject({ paused: false, pausedReason: null })
+    expect(h.pausedLog).toEqual([])
+  })
+
+  it('Codex no gasta por API: el tope general no lo frena', async () => {
+    const h = harness({ now: at(8), budget: spent })
+    const { bot } = await h.botWithTrigger({ suggested: { provider: 'codex', model: null, effort: null } }, every)
+    h.setClock(at(9, 0, 21) + 5000)
+    await h.routines.tick()
+    await waitFor(() => h.store.listTasks().length === 1)
+    expect(h.store.getBot(bot.id)!.paused).toBe(false)
+  })
+})
 
 describe('GitHub por sondeo', () => {
 

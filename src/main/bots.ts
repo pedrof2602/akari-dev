@@ -143,6 +143,12 @@ export function createBots(d: BotsDeps) {
       return true
     },
 
+    /** Tope general de gasto por API alcanzado: el bot queda pausado (y se avisa) hasta que la persona lo reanude. */
+    pauseForBudget(botId: string): void {
+      const b = d.store.getBot(botId)
+      if (b && !b.paused) pause(b, 'budget')
+    },
+
     /** Pausar o reanudar a mano (la persona decide: no se reanuda solo al cambiar el mes). */
     setPaused(id: string, paused: boolean): Bot {
       const b = must(id)

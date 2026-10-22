@@ -72,7 +72,7 @@ export function mockLauncher(script: MockScript, lateExit = false): Launcher & {
   }
 }
 
-export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean; memory?: BotMemory; guide?: 'guided' | 'standard' | 'expert' } = {}) {
+export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean; memory?: BotMemory; guide?: 'guided' | 'standard' | 'expert'; budget?: { check(t: Pick<Task, 'provider'>): Promise<void> } } = {}) {
   const data = tmp('akari-data-')
   const store = new Store(join(data, 'db.sqlite'))
   const seen: Task[] = []
@@ -103,6 +103,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
     worktreeRoot: join(data, 'worktrees'),
     overridesDir: join(data, 'overrides'),
     launcher,
+    budget: opts.budget,
     events,
     summarizer: { summarize: async () => null },
     gh: { authOk: async () => false, createPr: async () => ({ ok: false }) },

@@ -58,7 +58,7 @@ export interface TaskManagerDeps {
   /** Idioma de los textos que la app agrega a los mensajes (por ejemplo, la lista de imágenes). */
   lang?: () => 'es' | 'en'
   /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
-  budget?: { check(t: Task): Promise<void> }
+  budget?: { check(t: Pick<Task, 'provider'>): Promise<void> }
   /** Bots: la foto de lo que recibe el bot de una tarea (lanza si no existe, no es de ese proyecto o está pausado). */
   bots?: {
     /** Después de un turno de un bot: puede proponer un ajuste a su prompt base. */
@@ -68,6 +68,8 @@ export interface TaskManagerDeps {
     check(botId: string, provider: Provider): void
     /** ¿Llegó al tope con lo gastado hasta ahora? Si sí, el bot queda pausado y se avisa. */
     overCap(botId: string, provider: Provider): boolean
+    /** Tope general de gasto alcanzado antes de crear la tarea de un disparador: el bot queda pausado y se avisa. */
+    pauseForBudget(botId: string): void
   }
 }
 
@@ -206,6 +208,13 @@ export class TaskManager {
       if (!this.d.bots) throw new TaskError('bot_not_found')
       botSnapshot = this.d.bots.snapshot(input.botId, project.id, { provider: input.model.provider, origin: input.origin ?? 'manual' })
       if (input.readOnly) botSnapshot = { ...botSnapshot, autonomy: 'read' }
+      // El tope general también antes de crear la copia: un disparador desatendido no deja una tarea fallida; pausa al bot.
+      if (input.model.provider === 'openrouter' || input.model.provider === 'anthropic') {
+        await this.d.budget?.check({ provider: input.model.provider }).catch((e: unknown) => {
+          if (input.origin === 'trigger' && e instanceof TaskError && e.code === 'budget_exceeded') this.d.bots?.pauseForBudget(input.botId!)
+          throw e
+        })
+      }
     }
 
     let fresh = true
