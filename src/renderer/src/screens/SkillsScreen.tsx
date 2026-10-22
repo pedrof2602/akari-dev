@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { CircleCheck, FileCode, FolderGit2, OctagonAlert, Search, Sparkles, Star, TriangleAlert } from 'lucide-react'
+import { CircleCheck, FileCode, FolderGit2, OctagonAlert, Plus, Search, Sparkles, Star, TriangleAlert } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText } from '../lib'
 import { toast } from '../store'
@@ -18,6 +18,8 @@ export function SkillsScreen() {
   const [preview, setPreview] = useState<{ source: string; path?: string } | null>(null)
   const [bundle, setBundle] = useState<string | null>(null)
   const [fromGitHub, setFromGitHub] = useState(false)
+  // null: cerrado; '': crear; un nombre: editar esa habilidad.
+  const [editing, setEditing] = useState<string | null>(null)
   const [catalogTick, setCatalogTick] = useState(0)
 
   const loadInstalled = useCallback(async () => setInstalled((await attempt(() => call<SkillInfo[]>('skills:installed'))) ?? []), [])
@@ -34,6 +36,9 @@ export function SkillsScreen() {
     <div className="screen-frame">
       <Toolbar title={t('nav.skills')}>
         <Help term="skill" />
+        <Button icon={<Plus size={15} aria-hidden />} onClick={() => setEditing('')}>
+          {t('skills.create')}…
+        </Button>
         <Button icon={<FolderGit2 size={15} aria-hidden />} onClick={() => setFromGitHub(true)}>
           {t('skills.fromGitHub')}…
         </Button>
@@ -50,7 +55,7 @@ export function SkillsScreen() {
         {tab === 'explore' ? (
           <Explore key={catalogTick} onAdd={(s) => setPreview({ source: s.source! })} onGitHub={() => setFromGitHub(true)} />
         ) : (
-          <Installed items={installed} reload={loadInstalled} onExplore={() => setTab('explore')} />
+          <Installed items={installed} reload={loadInstalled} onExplore={() => setTab('explore')} onEdit={setEditing} />
         )}
       </div>
       {fromGitHub && (
@@ -73,6 +78,16 @@ export function SkillsScreen() {
           }}
           onClose={() => setPreview(null)}
           onInstalled={done}
+        />
+      )}
+      {editing !== null && (
+        <SkillEditor
+          name={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            void loadInstalled()
+          }}
         />
       )}
       {bundle && <BundleDialog source={bundle} onClose={() => setBundle(null)} onInstalled={done} />}
@@ -149,7 +164,7 @@ function Explore({ onAdd, onGitHub }: { onAdd: (s: SkillInfo) => void; onGitHub:
   )
 }
 
-function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; reload: () => Promise<void>; onExplore: () => void }) {
+function Installed({ items, reload, onExplore, onEdit }: { items: SkillInfo[] | null; reload: () => Promise<void>; onExplore: () => void; onEdit: (name: string) => void }) {
   const { t } = useTranslation()
   const [removing, setRemoving] = useState<SkillInfo | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -169,7 +184,7 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
             <div className="truncate">
               <strong>{s.name}</strong>
               <p className="muted small clamp-2">{s.description || t('skills.noDescription')}</p>
-              <span className="muted small">{s.managed ? s.origin : t('skills.manual')}</span>
+              <span className="muted small">{s.mine ? t('skills.mine') : s.managed ? s.origin : t('skills.manual')}</span>
             </div>
             {s.managed ? (
               <div className="skill-actions">
@@ -181,6 +196,11 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
                   <span className="switch-track" aria-hidden />
                   <span className="sr-only">{t('skills.enabledNamed', { name: s.name })}</span>
                 </label>
+                {s.mine && (
+                  <Button variant="ghost" onClick={() => onEdit(s.name)} aria-label={t('skills.editTitle', { name: s.name })}>
+                    {t('skills.edit')}
+                  </Button>
+                )}
                 <Button variant="ghost" onClick={() => setRemoving(s)}>
                   {t('skills.uninstall')}
                 </Button>
@@ -214,6 +234,85 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
         />
       )}
     </>
+  )
+}
+
+/** Crea (name = '') o edita una habilidad propia; al editar, el nombre queda fijo. */
+function SkillEditor({ name: initial, onClose, onSaved }: { name: string; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation()
+  const editing = initial !== ''
+  const [name, setName] = useState(initial)
+  const [description, setDescription] = useState('')
+  const [body, setBody] = useState('')
+  const [loaded, setLoaded] = useState(!editing)
+  const [busy, setBusy] = useState(false)
+  const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) && description.trim() !== '' && body.trim() !== ''
+
+  useEffect(() => {
+    if (!editing) return
+    void attempt(() => call<{ description: string; body: string }>('skills:own', { name: initial })).then((r) => {
+      if (!r) return onClose()
+      setDescription(r.description)
+      setBody(r.body)
+      setLoaded(true)
+    })
+    // Solo al abrir: onClose cambia en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial])
+
+  const save = async () => {
+    setBusy(true)
+    const ok = await attempt(() => call(editing ? 'skills:edit' : 'skills:create', { name, description, body }).then(() => true), { retry: false })
+    setBusy(false)
+    if (!ok) return
+    toast({ kind: 'success', text: t(editing ? 'skills.saved' : 'skills.created', { name }) })
+    onSaved()
+  }
+
+  return (
+    <Dialog
+      title={editing ? t('skills.editTitle', { name: initial }) : t('skills.create')}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" disabled={!valid || !loaded || busy} onClick={() => void save()}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      {!loaded ? (
+        <Spinner />
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid && !busy) void save()
+          }}
+        >
+          <label className="field">
+            <span className="field-label">{t('skills.nameLabel')}</span>
+            <input className="input mono" data-autofocus={!editing || undefined} value={name} readOnly={editing} maxLength={64} onChange={(e) => setName(e.target.value)} />
+            {!editing && <span className="muted small">{t('skills.nameHint')}</span>}
+          </label>
+          <label className="field">
+            <span className="field-label">{t('skills.descriptionLabel')}</span>
+            <input className="input" data-autofocus={editing || undefined} value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} />
+            <span className="muted small">{t('skills.descriptionHint')}</span>
+          </label>
+          <label className="field">
+            <span className="field-label">{t('skills.bodyLabel')}</span>
+            <textarea className="input mono" rows={12} value={body} onChange={(e) => setBody(e.target.value)} />
+            <span className="muted small">{t('skills.bodyHint')}</span>
+          </label>
+        </form>
+      )}
+    </Dialog>
   )
 }
 

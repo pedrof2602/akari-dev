@@ -15,6 +15,8 @@ const nodeSchema = z.object({
   run: z.enum(['interactive', 'solo'])
 })
 
+const skillDraft = z.object({ name: z.string().min(1).max(64), description: z.string().min(1).max(400), body: z.string().min(1).max(100_000) })
+
 const triggerSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('at'),
@@ -106,6 +108,9 @@ export const invokeSchemas = {
   'skills:install': z.object({ previewId: id, setup: z.boolean().optional() }),
   'skills:installTool': z.object({ tool: z.enum(['pipx', 'npm']) }),
   'skills:uninstall': z.object({ name: z.string().min(1).max(200) }),
+  'skills:create': skillDraft,
+  'skills:own': z.object({ name: z.string().min(1).max(64) }),
+  'skills:edit': skillDraft,
   'skills:toggle': z.object({ name: z.string().min(1).max(200), enabled: z.boolean() }),
   'recipes:list': z.undefined(),
   'recipes:save': z.object({

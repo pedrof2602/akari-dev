@@ -227,6 +227,8 @@ export interface SkillInfo {
   enabled: boolean
   /** Instalada por la app: solo esas se pueden desactivar o desinstalar desde acá. */
   managed: boolean
+  /** Creada desde la app: solo esas se pueden editar. */
+  mine: boolean
 }
 
 export interface SkillCatalog {
