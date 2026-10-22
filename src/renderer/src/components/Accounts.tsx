@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy, KeyRound, RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { call } from '../api'
@@ -145,7 +145,7 @@ export function OpenRouterKey({ onSaved }: { onSaved?: () => void }) {
 }
 
 /** Cuentas: Claude, Codex, Google, GitHub (estado sin leer tokens) + OpenRouter. */
-export function AccountsList({ tools, refresh, checking }: { tools: ToolCheck[] | null; refresh: () => Promise<void>; checking: boolean }) {
+export function AccountsList({ tools, refresh, checking, googleExtra }: { tools: ToolCheck[] | null; refresh: () => Promise<void>; checking: boolean; googleExtra?: ReactNode }) {
   const { t } = useTranslation()
   const [login, setLogin] = useState<'claude' | 'codex' | 'agy' | 'gh' | null>(null)
   const closeLogin = useCallback(() => {
@@ -160,6 +160,7 @@ export function AccountsList({ tools, refresh, checking }: { tools: ToolCheck[] 
         <div className="grow">
           <strong>{t(`accounts.${id}.name`)}</strong>
           <span className="muted small">{t(`accounts.${id}.what`)}</span>
+          {id === 'agy' && x.found && googleExtra}
         </div>
         {!x.found ? (
           <span className="muted small">{t('accounts.notInstalled')}</span>
