@@ -60,8 +60,21 @@ export function BotsScreen() {
     )
   }
 
+  const anyActive = !!bots?.some((b) => !b.paused)
   const actions = (
     <>
+      {!!bots?.length && (
+        <Button
+          variant="ghost"
+          icon={anyActive ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+          onClick={async () => {
+            await attempt(() => call('bots:pauseAll', { paused: anyActive }))
+            await reload()
+          }}
+        >
+          {t(anyActive ? 'bots.pauseAll' : 'bots.resumeAll')}
+        </Button>
+      )}
       <Button variant="ghost" icon={<FileDown size={15} aria-hidden />} onClick={() => void importFile()}>
         {t('bots.import.button')}
       </Button>

@@ -1,11 +1,12 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, app, dialog, ipcMain, screen } from 'electron'
+import { BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, screen } from 'electron'
 import { invokeSchemas, INVOKE_CHANNELS, type IpcResult } from '../shared/ipc'
 import { createApp, type AppContext } from './app'
 import { FutureDatabaseError } from './db'
 import { t } from './i18n'
 import { ensurePaths, resolvePaths } from './paths'
+import { hasTrayHost, hideOnClose } from './tray'
 import { TaskError } from './tasks'
 
 // Proceso principal. Spec: plataforma-linux.md (ventana, instancia única, cierre) y datos-locales.md.
@@ -24,6 +25,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 let ctx: AppContext | null = null
 let win: BrowserWindow | null = null
 let quitting = false
+let tray: Tray | null = null
 
 const here = dirname(fileURLToPath(import.meta.url))
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
@@ -86,6 +88,12 @@ function createWindow(c: AppContext): BrowserWindow {
   // Cerrar con tareas trabajando: un solo diálogo, con la ventana visible detrás (procesos-y-terminales.md H3).
   w.on('close', (e) => {
     if (quitting) return
+    // Con la bandeja activada, cerrar oculta la ventana: los bots con disparador siguen corriendo.
+    if (hideOnClose({ trayEnabled: c.settings.get().trayEnabled && !!tray, quitting })) {
+      e.preventDefault()
+      w.hide()
+      return
+    }
     const n = c.tasks.activeCount()
     // e2e: sin diálogo nativo (bloquea el cierre y nadie lo contesta).
     if (n > 0 && process.env.AKARI_E2E !== '1') {
@@ -112,11 +120,52 @@ function createWindow(c: AppContext): BrowserWindow {
   return w
 }
 
-app.on('second-instance', () => {
+function showWindow(): void {
   if (!win) return
   if (win.isMinimized()) win.restore()
+  win.show()
   win.focus()
-})
+}
+
+/** Crea o quita el ícono de la bandeja según el ajuste (y solo si el escritorio tiene dónde mostrarlo). */
+async function syncTray(c: AppContext): Promise<void> {
+  const on = c.settings.get().trayEnabled && (await hasTrayHost())
+  if (!on && tray) {
+    tray.destroy()
+    tray = null
+  }
+  if (!on || tray) return
+  try {
+    tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'icon.png')).resize({ width: 22, height: 22 }))
+  } catch {
+    // Sin bandeja disponible: la opción no hace nada y cerrar la ventana cierra la app, como siempre.
+    return
+  }
+  const lang = c.lang()
+  tray.setToolTip('Akari Dev')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: t(lang, 'tray.open'), click: showWindow },
+      { label: t(lang, 'tray.pauseAll'), click: () => c.pauseAllBots(true) },
+      { label: t(lang, 'tray.resumeAll'), click: () => c.pauseAllBots(false) },
+      { type: 'separator' },
+      {
+        label: t(lang, 'tray.quit'),
+        click: () => {
+          // Sale por el camino de siempre (incluido el aviso si hay tareas trabajando).
+          tray?.destroy()
+          tray = null
+          showWindow()
+          win?.close()
+        }
+      }
+    ])
+  )
+  tray.on('click', showWindow)
+}
+
+// Una segunda instancia (por ejemplo, desde el lanzador) trae la ventana de vuelta, también si estaba oculta en la bandeja.
+app.on('second-instance', showWindow)
 
 app.whenReady().then(() => {
   try {
@@ -131,6 +180,10 @@ app.whenReady().then(() => {
   registerIpc(ctx)
   win = createWindow(ctx)
   ctx.setWindow(win)
+  void syncTray(ctx)
+  ctx.onSettings(() => ctx && void syncTray(ctx))
+  // Si la extensión de bandeja se activa después, al volver a la ventana se vuelve a mirar.
+  win.on('focus', () => ctx && void syncTray(ctx))
   win.on('closed', () => {
     win = null
     ctx?.setWindow(null)

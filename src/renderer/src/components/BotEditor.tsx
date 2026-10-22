@@ -12,6 +12,7 @@ import { PopUp } from './PopUp'
 import { ModelPicker } from './ModelPicker'
 import { BotIcon, DegradeList } from './botParts'
 import { BotApproveDialog } from './BotDialogs'
+import { BotTrigger } from './BotTrigger'
 import { RecipeEditor } from '../screens/RecipesScreen'
 
 export type BotDraftInput = Omit<Bot, 'id' | 'routine' | 'pending' | 'createdAt' | 'updatedAt' | 'paused' | 'pausedReason' | 'approved' | 'origin'> & { id?: string }
@@ -22,7 +23,7 @@ export const blankBot = (projectId: string | null): BotDraftInput => ({
 })
 
 /** Formulario del bot: lo básico arriba, lo avanzado según el nivel de guía. */
-export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pending?: Bot['pending']; approved?: boolean }; onClose: () => void; onSaved: () => Promise<void> }) {
+export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pending?: Bot['pending']; approved?: boolean; routine?: Bot['routine'] }; onClose: () => void; onSaved: () => Promise<void> }) {
   const { t } = useTranslation()
   const guide = useGuide()
   const projects = useStore((s) => s.projects)
@@ -38,6 +39,7 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null)
   const [approving, setApproving] = useState(false)
   const [pending, setPending] = useState(bot.pending ?? null)
+  const [routine, setRoutine] = useState(bot.routine ?? null)
 
   const loadRecipes = useCallback(async () => {
     if (id) setRecipes(((await attempt(() => call<Recipe[]>('recipes:list'))) ?? []).filter((r) => r.botId === id))
@@ -283,6 +285,21 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
             ))}
           </ul>
         </section>
+
+        {id && (
+          <BotTrigger
+            key={`${routine?.id ?? 'none'}-${recipes.length}`}
+            botId={id}
+            projectId={b.projectId}
+            recipes={recipes}
+            routine={routine}
+            mode={mode}
+            onChanged={async () => {
+              setRoutine(((await attempt(() => call<Bot[]>('bots:list'))) ?? []).find((x) => x.id === id)?.routine ?? null)
+              await onSaved()
+            }}
+          />
+        )}
 
         {audit.length > 0 && (
           <details>

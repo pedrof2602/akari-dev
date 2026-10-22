@@ -39,6 +39,7 @@ function useSummary(recipes: Recipe[]) {
       const r = recipes.find((x) => x.id === g.recipeId)
       return t('routines.afterName', { name: r ? recipeName(t, r) : '—' })
     }
+    if (g.kind === 'github') return t(`bots.trigger.github.${g.event}`, { label: g.label ?? '' })
     const days = g.days.length === 7 ? t('routines.everyDay') : WEEK.filter((d) => g.days.includes(d)).map((d) => day(d, 'short')).join(' ')
     return `${days} · ${g.at}`
   }
@@ -102,7 +103,7 @@ function RoutineDialog({ recipe, recipes, routine, onClose, onSaved }: { recipe:
   const g = routine?.trigger
   const [projectId, setProjectId] = useState(routine?.projectId ?? currentProject ?? projects[0]?.id ?? '')
   const [goal, setGoal] = useState(routine?.goal ?? '')
-  const [kind, setKind] = useState<RoutineTrigger['kind']>(g?.kind ?? 'at')
+  const [kind, setKind] = useState<'at' | 'every' | 'after'>(g?.kind === 'every' || g?.kind === 'after' ? g.kind : 'at')
   const [days, setDays] = useState(g?.kind === 'at' ? g.days : ALL_DAYS)
   const [at, setAt] = useState(g?.kind === 'at' ? g.at : '09:00')
   const [hours, setHours] = useState(g?.kind === 'every' ? g.hours : 6)

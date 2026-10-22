@@ -8,6 +8,7 @@ import type { ReviewData, Task } from '../../../shared/types'
 import { Button, Dialog, EmptyState, Help, Spinner, useGuide } from './ui'
 import { DiffView } from './DiffView'
 import { orphanToast } from './TaskDetail'
+import { Learnings } from './Learnings'
 
 type AcceptResult =
   | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
@@ -81,6 +82,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
             </h2>
             <div className="report">{data.report}</div>
           </section>
+          <Learnings task={task} />
         </div>
         <footer className="review-actions">
           <Button variant="primary" onClick={onDiscard}>
@@ -133,6 +135,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
           {s.source === 'stats' && guide !== 'expert' && <p className="muted small">{t('review.statsNote')}</p>}
         </section>
 
+        <Learnings task={task} />
         {data.report && (
           <details className="report-details">
             <summary>{t('review.report', { name: task.botSnapshot?.name ?? '' })}</summary>

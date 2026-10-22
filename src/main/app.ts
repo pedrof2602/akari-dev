@@ -14,10 +14,12 @@ import { createGh, goalFromIssue } from './github'
 import { HookServer } from './hooks'
 import { resolveLang, t } from './i18n'
 import { createLauncher } from './launcher'
+import { hasTrayHost } from './tray'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createBots } from './bots'
+import { createLearnings } from './botLearning'
 import { createBotFiles } from './botFile'
 import { draftFromTemplate, draftWithModel } from './botDraft'
 import { TEMPLATES } from './botTemplates'
@@ -52,6 +54,10 @@ export interface AppContext {
   send(channel: EventChannel, payload: unknown): void
   setWindow(w: BrowserWindow | null): void
   lang(): 'es' | 'en'
+  /** Se avisa cada vez que cambian los ajustes (la bandeja del sistema depende de uno). */
+  onSettings(cb: () => void): void
+  /** Pausar o reanudar todos los bots (menú de la bandeja). */
+  pauseAllBots(paused: boolean): void
   shutdown(): Promise<void>
 }
 
@@ -193,6 +199,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   const ghEnv = () => ({ ...(shellEnv?.env ?? (process.env as Record<string, string>)) })
   const gh = createGh(ghEnv)
 
+  const settingsListeners: (() => void)[] = []
   let visibleTask: string | null = null
   let windowFocused = false
   const attentionCount = () => store.listTasks().filter((x) => ATTENTION_STATUSES.includes(x.status)).length
@@ -206,8 +213,13 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
   }
 
+  const learnings = createLearnings({ store, guide: () => settings.get().guide, changed: () => send('learnings:changed', null) })
   const bots = createBots({
     store,
+    learn: (t) => {
+      const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
+      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+    },
     paused: (b) => {
       send('bots:changed', null)
       send('bots:paused', { id: b.id, name: b.name })
@@ -252,9 +264,13 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     changed: (taskId, run) => send('recipe:changed', { taskId, run }),
     onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
   })
+  // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
+  if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_LAST_TICK) store.setKv('lastTickAt', process.env.AKARI_E2E_LAST_TICK)
   const routines = createRoutines({
     store,
     recipes,
+    gh,
+    missedChanged: (list) => send('routines:missed', list),
     ran: (r, error) => {
       if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
       send('routines:changed', null)
@@ -331,6 +347,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       app.exit(0)
     },
     'app:copyText': ({ text }) => clipboard.writeText(text),
+    'app:trayStatus': async () => ({ host: await hasTrayHost() }),
     'app:visibleTask': ({ taskId, focused }) => {
       visibleTask = taskId
       windowFocused = focused
@@ -351,7 +368,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'settings:update': (patch) => {
       try {
-        return settings.update(patch as Partial<Settings>)
+        const next = settings.update(patch as Partial<Settings>)
+        for (const cb of settingsListeners) cb()
+        return next
       } catch {
         throw new TaskError('invalid_input')
       }
@@ -438,6 +457,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'task:respond': ({ taskId, requestId, decision }) => tasks.respond(taskId, requestId, decision),
     'task:stop': ({ taskId }) => tasks.stop(taskId),
     'task:resume': ({ taskId }) => tasks.resume(taskId),
+    'task:startPrepared': ({ taskId }) => tasks.startPrepared(taskId),
     'task:restartWithSummary': ({ taskId }) => tasks.restartWithSummary(taskId),
     'task:reset': ({ taskId }) => tasks.resetStatus(taskId),
     'task:switchModel': ({ taskId, model }) => {
@@ -607,6 +627,29 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'bots:audit': ({ id }) => botFiles.audit(id),
     'connectors:list': () => botFiles.connectorNames(),
+    'bots:pauseAll': ({ paused }) => {
+      bots.pauseAll(paused)
+      send('bots:changed', null)
+    },
+    'bots:setTrigger': ({ botId, trigger }) => {
+      const r = routines.setBotTrigger(botId, trigger)
+      send('bots:changed', null)
+      return r
+    },
+    'routines:missed': () => routines.missed(),
+    'routines:resolveMissed': ({ routineId, action }) => routines.resolveMissed(routineId, action),
+    'learnings:list': (f) => learnings.list(f),
+    'learnings:accept': ({ id, newText }) => {
+      const l = learnings.accept(id, newText)
+      send('bots:changed', null)
+      return l
+    },
+    'learnings:dismiss': ({ id }) => learnings.dismiss(id),
+    'learnings:undo': ({ id }) => {
+      const l = learnings.undo(id)
+      send('bots:changed', null)
+      return l
+    },
     'bots:delete': ({ id }) => {
       bots.remove(id)
       send('bots:changed', null)
@@ -632,6 +675,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
 
   return {
     paths, settings, secrets, log, store, tasks, hooks, terminals, handlers, send, lang, shutdown,
+    onSettings: (cb) => void settingsListeners.push(cb),
+    pauseAllBots: (paused) => handlers['bots:pauseAll']({ paused }),
     setWindow(w) {
       win = w
       updateBadge()

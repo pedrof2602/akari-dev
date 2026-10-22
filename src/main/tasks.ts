@@ -61,6 +61,8 @@ export interface TaskManagerDeps {
   budget?: { check(t: Task): Promise<void> }
   /** Bots: la foto de lo que recibe el bot de una tarea (lanza si no existe, no es de ese proyecto o está pausado). */
   bots?: {
+    /** Después de un turno de un bot: puede proponer un ajuste a su prompt base. */
+    learn?(t: Task): void
     snapshot(botId: string, projectId: string, ctx?: { provider: Provider; origin: 'manual' | 'trigger' }): BotSnapshot
     /** Lanza si el bot está pausado o ya llegó a su tope de gasto con este proveedor. */
     check(botId: string, provider: Provider): void
@@ -98,6 +100,8 @@ export interface CreateTaskInput {
   /** Bot al que se asigna la tarea; `origin: 'trigger'` si la arrancó su disparador. */
   botId?: string | null
   origin?: 'manual' | 'trigger'
+  /** La deja lista sin lanzar ningún proceso: un disparador nunca arranca Claude ni Google por su cuenta. */
+  prepared?: boolean
 }
 
 export type AcceptResult =
@@ -260,7 +264,10 @@ export class TaskManager {
       if (first.text !== task.goal) this.firstPrompts.set(task.id, first.text)
       if (first.images.length) this.firstImages.set(task.id, first.images)
       this.emit(task)
-      void this.prepareAndStart(task.id)
+      if (input.prepared) {
+        this.d.store.setFirstPrompt(task.id, first.text)
+        this.update(task.id, { status: 'prepared' })
+      } else void this.prepareAndStart(task.id)
     }
     return task
   }
@@ -307,6 +314,15 @@ export class TaskManager {
     await this.stop(taskId)
     this.d.store.updateTask(taskId, { provider: m.provider, model: m.model, effort: m.effort, sessionId: randomUUID(), agentSessionId: null })
     await this.startAgent(taskId, prompt, null)
+  }
+
+  /** "Empezar" en una tarea preparada por un disparador: recién ahora se lanza el agente, con tu mirada encima. */
+  async startPrepared(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    if (t.status !== 'prepared') throw new TaskError('not_prepared')
+    this.firstPrompts.set(taskId, this.d.store.getFirstPrompt(taskId) ?? t.goal)
+    this.update(taskId, { status: 'preparing', error: null })
+    await this.prepareAndStart(taskId)
   }
 
   async approveSetup(taskId: string): Promise<void> {
@@ -418,6 +434,7 @@ export class TaskManager {
         // El resultado de un bot siempre queda en Revisión, aunque sea solo un informe sin archivos.
         const has = (await this.hasChanges(t)) || !!t.botId
         const next = this.update(taskId, { status: has ? 'ready' : 'waiting', pendingApproval: null })
+        if (t.botId) this.d.bots?.learn?.(next)
         void this.refreshChanges(taskId)
         this.onTurnDone?.(next)
         break
@@ -635,7 +652,8 @@ export class TaskManager {
       }
     }
     // El informe de un bot (su última respuesta) es parte de lo que hay que revisar.
-    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text ?? null) : null
+    // (el bloque de aprendizaje se ve aparte, en "Aprendizajes")
+    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text.replace(/<aprendizaje>[\s\S]*?<\/aprendizaje>/gi, '').trim() ?? null) : null
     if (t.workdirKind === 'copy') {
       return { taskId, kind: 'copy', report, files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
     }

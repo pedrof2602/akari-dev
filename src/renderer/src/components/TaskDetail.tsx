@@ -91,6 +91,12 @@ export function TaskDetail({ task }: { task: Task }) {
             {t('detail.reviewChanges')}
           </Button>
         )
+      case 'prepared':
+        return (
+          <Button variant="primary" busy={busy === 'start'} onClick={() => void act('start', 'task:startPrepared')}>
+            {t('detail.startPrepared')}
+          </Button>
+        )
       case 'waiting':
         return files.length ? (
           <Button variant="primary" onClick={() => setState({ detailMode: 'review' })}>
@@ -338,6 +344,16 @@ function StatusBanner({
           <Button variant="ghost" onClick={() => setState((s) => ({ stale: { ...s.stale, [task.id]: false } }))}>
             {t('detail.keepWaiting')}
           </Button>
+        </div>
+      </div>
+    )
+  }
+  if (task.status === 'prepared') {
+    return (
+      <div className="banner banner-info" role="status">
+        <div>
+          <strong>{t('detail.preparedTitle')}</strong>
+          <p className="small">{t('detail.preparedBody', { name: task.botSnapshot?.name ?? '' })}</p>
         </div>
       </div>
     )

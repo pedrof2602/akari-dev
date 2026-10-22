@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBots } from '../src/main/bots'
 import type { BotMemory } from '../src/main/botMemory'
+import { createLearnings } from '../src/main/botLearning'
 import { Store } from '../src/main/db'
 import { TaskManager, type Launcher, type TaskEvents } from '../src/main/tasks'
 import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
@@ -71,7 +72,7 @@ export function mockLauncher(script: MockScript, lateExit = false): Launcher & {
   }
 }
 
-export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean; memory?: BotMemory } = {}) {
+export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean; memory?: BotMemory; guide?: 'guided' | 'standard' | 'expert' } = {}) {
   const data = tmp('akari-data-')
   const store = new Store(join(data, 'db.sqlite'))
   const seen: Task[] = []
@@ -86,7 +87,16 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   const launcher = mockLauncher(script, opts.lateExit)
   /** Bots que se pausaron por tope (el aviso que la app muestra al usuario). */
   const pausedLog: string[] = []
-  const bots = createBots({ store, memory: opts.memory, paused: (b) => pausedLog.push(b.name) })
+  const learnings = createLearnings({ store, guide: () => opts.guide ?? 'standard' })
+  const bots = createBots({
+    store,
+    memory: opts.memory,
+    paused: (b) => pausedLog.push(b.name),
+    learn: (t) => {
+      const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
+      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+    }
+  })
   const make = () => new TaskManager({
     store,
     bots,
@@ -100,7 +110,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   })
   const tm = make()
   /** Otra instancia sobre la misma base: simula reabrir la app. */
-  return { tm, store, seen, data, launcher, restart: make, bots, pausedLog }
+  return { tm, store, seen, data, launcher, restart: make, bots, pausedLog, learnings }
 }
 
 export async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {

@@ -43,6 +43,8 @@ export type TaskStatus =
   | 'needs_approval'
   | 'waiting'
   | 'ready'
+  /** Un disparador la dejó lista pero no lanzó nada (Claude/Google nunca corren solos): la abrís vos. */
+  | 'prepared'
   | 'no_quota'
   | 'interrupted'
   | 'failed'
@@ -53,7 +55,7 @@ export type TaskStatus =
   | 'discarded'
 
 export const FINAL_STATUSES: readonly TaskStatus[] = ['merged', 'pr_open', 'discarded']
-export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'failed', 'no_quota', 'prep_failed']
+export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'prepared', 'failed', 'no_quota', 'prep_failed']
 
 export type GuideLevel = 'guided' | 'standard' | 'expert'
 export type Risk = 'safe' | 'review' | 'danger'
@@ -217,6 +219,8 @@ export type RoutineTrigger =
   | { kind: 'at'; days: number[]; at: string }
   | { kind: 'every'; hours: number }
   | { kind: 'after'; recipeId: string }
+  /** Sondeo con `gh`: issue con etiqueta, PR abierto o PR actualizado. */
+  | { kind: 'github'; event: 'issue_label' | 'pr_opened' | 'pr_updated'; label?: string }
 
 /** Una receta programada: corre sola, en un proyecto, con la app abierta. */
 export interface Routine {

@@ -65,7 +65,8 @@
     "merged": "Integrada",
     "pr_open": "PR abierto",
     "discarded": "Descartada",
-    "approximate": "estado aproximado"
+    "approximate": "estado aproximado",
+    "prepared": "Preparada"
   },
   "risk": {
     "safe": "seguro",
@@ -190,7 +191,10 @@
     "switchModelTitle": "Cambiar de modelo",
     "switchModelBody": "La tarea sigue en la misma copia; el nuevo agente arranca con un resumen de lo hecho.",
     "switchModelSame": "La tarea sigue en la misma conversación, con el modelo nuevo.",
-    "switchModelConfirm": "Cambiar"
+    "switchModelConfirm": "Cambiar",
+    "startPrepared": "Empezar",
+    "preparedTitle": "Esta tarea está preparada",
+    "preparedBody": "Un disparador la dejó lista, pero no arrancó nada: con tu suscripción las cosas no corren solas. Cuando quieras, empezala y {{name}} trabaja con tu aprobación."
   },
   "chat": {
     "placeholder": "Escribile al agente…",
@@ -432,7 +436,12 @@
     "bot_file_invalid": "Ese archivo no es un bot de Akari Dev válido.",
     "preview_expired": "La vista previa venció: elegí el archivo de nuevo.",
     "bot_not_pending": "Este bot no tiene nada pendiente de aprobar.",
-    "template_not_found": "No encuentro esa plantilla."
+    "template_not_found": "No encuentro esa plantilla.",
+    "not_prepared": "Esa tarea ya no está preparada.",
+    "learning_not_found": "No encuentro ese aprendizaje.",
+    "learning_stale": "Ese ajuste ya no se puede aplicar: el prompt base cambió.",
+    "gh_failed": "No pude consultar GitHub con gh. Revisá que hayas iniciado sesión.",
+    "skipped": "Se salteó una ejecución perdida."
   },
   "project": {
     "init": {
@@ -614,7 +623,10 @@
       "yellow": "Amarillo",
       "green": "Verde",
       "graphite": "Grafito"
-    }
+    },
+    "tray": "Seguir en la bandeja del sistema",
+    "trayHint": "Al cerrar la ventana, Akari queda en la bandeja y los bots con rutina siguen corriendo. Apagada por defecto. Si abrís Akari de nuevo desde el lanzador, vuelve la ventana.",
+    "trayNoHost": "No veo una bandeja del sistema en este escritorio: por ahora cerrar la ventana cierra Akari. En GNOME activá la extensión AppIndicator; en KDE viene de fábrica."
   },
   "models": {
     "intro": "El modelo y el esfuerzo se eligen en cada tarea, desde la caja de \"¿Qué querés construir?\". Acá configurás con cuál arranca y qué pasa cuando tu suscripción se queda sin cupo.",
@@ -808,6 +820,9 @@
     },
     "botPaused": {
       "title": "Un bot se pausó: llegó a su tope"
+    },
+    "prepared": {
+      "title": "Una tarea preparada te espera"
     }
   },
   "quit": {
@@ -1153,6 +1168,65 @@
       "approve": "aprobado",
       "export": "exportado",
       "create_template": "creado desde plantilla"
+    },
+    "pauseAll": "Pausar todos",
+    "resumeAll": "Reanudar todos",
+    "trigger": {
+      "title": "Rutina (opcional)",
+      "intro": "Hace que el bot corra solo, con una receta suya. Corre con Akari abierta (o en la bandeja, si la activaste); con la app cerrada no corre nada.",
+      "needRecipe": "Para ponerle una rutina, primero agregale una receta.",
+      "prepareNote": "Con tu suscripción de Claude o de Google nada corre solo: este disparador deja una tarea preparada y te avisa. La abrís vos.",
+      "enabled": "Rutina activada",
+      "recipe": "Receta",
+      "kindGithub": "En GitHub (con gh)",
+      "event": "Cuando",
+      "event_issue_label": "Hay un issue nuevo con la etiqueta",
+      "event_pr_opened": "Se abre un pull request",
+      "event_pr_updated": "Se actualiza un pull request",
+      "label": "Etiqueta",
+      "githubNote": "Se consulta GitHub cada 5 minutos con tu sesión de gh. Solo se actúa sobre lo que llegue desde ahora, de a uno por vez; el texto de los issues y PRs se le da al bot como dato, nunca como instrucciones.",
+      "next": "Próximas ejecuciones",
+      "save": "Guardar rutina",
+      "saved": "Rutina guardada",
+      "remove": "Quitar rutina",
+      "github": {
+        "issue_label": "Issue con la etiqueta «{{label}}»",
+        "pr_opened": "PR abierto",
+        "pr_updated": "PR actualizado"
+      }
+    },
+    "missed": {
+      "title": "Ejecuciones perdidas",
+      "body": "Estos bots tenían una ejecución programada mientras Akari estaba cerrada. No se pone al día nada sin que lo decidas.",
+      "was": "Le tocaba {{when}}",
+      "run": "Correr ahora",
+      "skip": "Saltear",
+      "skipAll": "Saltear todas"
+    },
+    "learnings": {
+      "title": "Aprendizajes",
+      "intro": "{{name}} propone ajustar su prompt base. Nada se aplica sin que lo aceptes.",
+      "introExpert": "En Experto los ajustes se aplican con registro y se pueden deshacer.",
+      "old": "Antes",
+      "new": "Después",
+      "append": "(se agrega al final)",
+      "accept": "Aceptar",
+      "edit": "Editar",
+      "dismiss": "Descartar",
+      "saveAccept": "Guardar y aceptar",
+      "undo": "Deshacer",
+      "status": {
+        "accepted": "Aceptado",
+        "applied": "Aplicado",
+        "dismissed": "Descartado",
+        "undone": "Deshecho"
+      }
     }
+  },
+  "tray": {
+    "open": "Abrir Akari Dev",
+    "pauseAll": "Pausar todos los bots",
+    "resumeAll": "Reanudar los bots",
+    "quit": "Salir"
   }
 }

@@ -58,6 +58,7 @@ export function TaskList({ compact }: { compact?: boolean }) {
             <ProviderDot provider={x.provider} />
             <span className="task-title truncate">{x.title}</span>
             <span className="task-meta">
+              {x.botSnapshot && <span className="chip">{x.botSnapshot.name}</span>}
               <StatusLabel status={x.status} approximate={x.approximate} />
               {stale[x.id] && <span className="chip chip-warning">{t('detail.staleShort')}</span>}
               <time className="muted small" dateTime={new Date(x.updatedAt).toISOString()}>

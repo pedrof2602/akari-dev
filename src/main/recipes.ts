@@ -190,16 +190,12 @@ export function createRecipes(d: RecipesDeps) {
       d.store.resetRecipe(id)
     },
 
-    /** Una rutina no puede arrancar con tu suscripción de Claude: eso corre siempre con tu aprobación (REGLA DURA 2). */
-    startsWithClaude(recipeId: string): boolean {
-      return runsInTerminal(resolveModel(mustRecipe(recipeId).nodes[0]!.model, d.settings(), botMode(recipeId)).provider)
-    },
-
     /** `previous`: resultado de la receta anterior de una cadena. `routineId`/`depth`: quién la arrancó y cuántos eslabones lleva. */
     async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[]; previous?: string; routineId?: string; depth?: number }): Promise<Task> {
       const recipe = mustRecipe(input.recipeId)
       const mode = botMode(recipe.id)
-      if (input.routineId && runsInTerminal(resolveModel(recipe.nodes[0]!.model, d.settings(), mode).provider)) throw new TaskError('routine_claude')
+      // Un disparador nunca arranca Claude ni Google (suscripción): deja la tarea preparada y avisa.
+      const prepared = !!input.routineId && runsInTerminal(resolveModel(recipe.nodes[0]!.model, d.settings(), mode).provider)
       const lack = missing(recipe.nodes, mode)
       if (lack.length) throw new TaskError('recipe_missing', lack.join(', '))
       const runId = randomUUID()
@@ -218,7 +214,8 @@ export function createRecipes(d: RecipesDeps) {
         recipeRunId: runId,
         // Las recetas de un bot heredan su prompt base, permisos y memoria: la tarea es del bot.
         botId: recipe.botId ?? null,
-        origin: input.routineId ? 'trigger' : 'manual'
+        origin: input.routineId ? 'trigger' : 'manual',
+        prepared
       })
       return task
     },

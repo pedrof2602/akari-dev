@@ -18,6 +18,7 @@ import { SkillsScreen } from './screens/SkillsScreen'
 import { Spinner } from './components/ui'
 import { WindowControls, useWindowState } from './components/chrome'
 import { updateSettings } from './lib'
+import { MissedDialog } from './components/MissedDialog'
 
 interface Bootstrap {
   settings: Settings
@@ -162,6 +163,7 @@ export function App() {
         {view === 'settings' ? <SettingsScreen /> : view === 'recipes' ? <RecipesScreen /> : view === 'bots' ? <BotsScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
       </main>
       <Toasts />
+      <MissedDialog />
       {paletteOpen && <CommandPalette />}
     </div>
   )

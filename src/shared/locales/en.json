@@ -65,7 +65,8 @@
     "merged": "Merged",
     "pr_open": "PR open",
     "discarded": "Discarded",
-    "approximate": "approximate status"
+    "approximate": "approximate status",
+    "prepared": "Prepared"
   },
   "risk": {
     "safe": "safe",
@@ -190,7 +191,10 @@
     "switchModelTitle": "Switch model",
     "switchModelBody": "The task stays in the same copy; the new agent starts with a summary of what's been done.",
     "switchModelSame": "The task continues in the same conversation, with the new model.",
-    "switchModelConfirm": "Switch"
+    "switchModelConfirm": "Switch",
+    "startPrepared": "Start",
+    "preparedTitle": "This task is prepared",
+    "preparedBody": "A trigger left it ready, but nothing started: with your subscription things do not run on their own. When you want, start it and {{name}} works with your approval."
   },
   "chat": {
     "placeholder": "Message the agent…",
@@ -432,7 +436,12 @@
     "bot_file_invalid": "That file is not a valid Akari Dev bot.",
     "preview_expired": "The preview expired: pick the file again.",
     "bot_not_pending": "This bot has nothing pending approval.",
-    "template_not_found": "I cannot find that template."
+    "template_not_found": "I cannot find that template.",
+    "not_prepared": "That task is no longer prepared.",
+    "learning_not_found": "I can't find that learning.",
+    "learning_stale": "That change can no longer be applied: the base prompt changed.",
+    "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
+    "skipped": "A missed run was skipped."
   },
   "project": {
     "init": {
@@ -614,7 +623,10 @@
       "yellow": "Yellow",
       "green": "Green",
       "graphite": "Graphite"
-    }
+    },
+    "tray": "Keep running in the system tray",
+    "trayHint": "When you close the window Akari stays in the tray and bots with routines keep running. Off by default. If you open Akari again from the launcher, the window comes back.",
+    "trayNoHost": "I do not see a system tray on this desktop: for now closing the window closes Akari. On GNOME turn on the AppIndicator extension; on KDE it is built in."
   },
   "models": {
     "intro": "Model and effort are chosen per task, from the \"What do you want to build?\" box. Here you set which one it starts with and what happens when your subscription runs out of quota.",
@@ -808,6 +820,9 @@
     },
     "botPaused": {
       "title": "A bot was paused: it reached its limit"
+    },
+    "prepared": {
+      "title": "A prepared task is waiting for you"
     }
   },
   "quit": {
@@ -1153,6 +1168,65 @@
       "approve": "approved",
       "export": "exported",
       "create_template": "created from template"
+    },
+    "pauseAll": "Pause all",
+    "resumeAll": "Resume all",
+    "trigger": {
+      "title": "Routine (optional)",
+      "intro": "Makes the bot run on its own, with one of its recipes. It runs while Akari is open (or in the tray, if you turned that on); with the app closed nothing runs.",
+      "needRecipe": "To give it a routine, add a recipe first.",
+      "prepareNote": "With your Claude or Google subscription nothing runs on its own: this trigger leaves a prepared task and notifies you. You open it.",
+      "enabled": "Routine on",
+      "recipe": "Recipe",
+      "kindGithub": "On GitHub (with gh)",
+      "event": "When",
+      "event_issue_label": "A new issue gets the label",
+      "event_pr_opened": "A pull request is opened",
+      "event_pr_updated": "A pull request is updated",
+      "label": "Label",
+      "githubNote": "GitHub is checked every 5 minutes with your gh session. It only acts on what arrives from now on, one at a time; issue and PR text is given to the bot as data, never as instructions.",
+      "next": "Next runs",
+      "save": "Save routine",
+      "saved": "Routine saved",
+      "remove": "Remove routine",
+      "github": {
+        "issue_label": "Issue with the label \"{{label}}\"",
+        "pr_opened": "PR opened",
+        "pr_updated": "PR updated"
+      }
+    },
+    "missed": {
+      "title": "Missed runs",
+      "body": "These bots had a scheduled run while Akari was closed. Nothing is caught up without your say.",
+      "was": "Was due {{when}}",
+      "run": "Run now",
+      "skip": "Skip",
+      "skipAll": "Skip all"
+    },
+    "learnings": {
+      "title": "Learnings",
+      "intro": "{{name}} suggests adjusting its base prompt. Nothing is applied unless you accept it.",
+      "introExpert": "In Expert mode changes are applied, logged, and can be undone.",
+      "old": "Before",
+      "new": "After",
+      "append": "(added at the end)",
+      "accept": "Accept",
+      "edit": "Edit",
+      "dismiss": "Dismiss",
+      "saveAccept": "Save and accept",
+      "undo": "Undo",
+      "status": {
+        "accepted": "Accepted",
+        "applied": "Applied",
+        "dismissed": "Dismissed",
+        "undone": "Undone"
+      }
     }
+  },
+  "tray": {
+    "open": "Open Akari Dev",
+    "pauseAll": "Pause all bots",
+    "resumeAll": "Resume bots",
+    "quit": "Quit"
   }
 }

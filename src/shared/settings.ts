@@ -21,6 +21,8 @@ export const settingsSchema = z.object({
   listWidth: z.number().int().min(240).max(480).default(300),
   sidebarCollapsed: z.boolean().default(false),
   sound: z.boolean().default(true),
+  /** Dejar la app en la bandeja del sistema al cerrar la ventana, para que los bots con disparador sigan corriendo. */
+  trayEnabled: z.boolean().default(false),
   notifications: z.boolean().default(true),
   editor: z.string().default('code'),
   /** La tarea nueva arranca con el último modelo usado. */

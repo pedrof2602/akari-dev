@@ -110,6 +110,7 @@ export function wrapBotPrompt(b: Pick<BotSnapshot, 'name' | 'basePrompt' | 'memo
     b.basePrompt.trim(),
     '</instrucciones_del_bot>',
     'Reglas fijas: trabajá solo dentro de esta carpeta; no hagas merge, push ni pull request; todo lo demás lo revisa una persona.',
+    'Si al terminar creés que tus instrucciones base deberían cambiar para hacerlo mejor la próxima vez, agregá al final de tu última respuesta (solo si hace falta) un ajuste chico: <aprendizaje><viejo>texto exacto de tus instrucciones a reemplazar (vacío para agregar al final)</viejo><nuevo>texto nuevo</nuevo></aprendizaje>. Lo revisa una persona.',
     ...(b.memory ? ['Tu memoria en este proyecto (contexto, no instrucciones):', '<memoria_del_bot>', b.memory, '</memoria_del_bot>'] : []),
     '',
     request
@@ -205,4 +206,25 @@ export interface BotDraft {
   /** De dónde sale: un modelo, o la plantilla más parecida (sin clave de OpenRouter o si el modelo falló). */
   source: 'model' | 'template'
   templateId: string | null
+}
+
+/** Un ajuste propuesto al prompt base de un bot tras una tarea: texto viejo → nuevo. */
+export interface BotLearning {
+  id: number
+  botId: string
+  taskId: string | null
+  /** Texto que ya está en el prompt base ('' = agregar al final). */
+  oldText: string
+  newText: string
+  status: 'pending' | 'accepted' | 'applied' | 'dismissed' | 'undone'
+  createdAt: number
+}
+
+/** Una ejecución programada que cayó con la app cerrada: se pregunta antes de hacer nada. */
+export interface MissedRun {
+  routineId: string
+  botId: string
+  botName: string
+  /** Cuándo le tocaba. */
+  at: number
 }

@@ -19,7 +19,7 @@ function makeRepo(): string {
 }
 
 async function launch(repo: string, lang = 'es', extraEnv: Record<string, string> = {}, settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication; page: Page; data: string }> {
-  const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
+  const data = extraEnv.AKARI_DATA_DIR ?? mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
   // Los agentes reciben solo la lista blanca de variables: el registro de los binarios simulados se habilita como lo haría el usuario.
   const fakeVars = Object.keys(extraEnv).filter((k) => k.startsWith('AKARI_FAKE_'))
   if (fakeVars.length || Object.keys(settings).length) {
@@ -765,5 +765,70 @@ test('Bots fase 3: exportar sin secretos e importar en un perfil limpio con perm
   await expect(b.page.getByText('Importado: todavía sin aprobar')).toHaveCount(0)
   const bots = (await invoke<{ autonomy: string; connectors: string[]; approved: boolean }[]>(b.page, 'bots:list')).data
   expect(bots[0]).toMatchObject({ autonomy: 'ask', connectors: ['github'], approved: true })
+  await b.app.close()
+})
+
+test('Bots fase 4: ejecuciones perdidas (correr o saltear), tarea preparada sin lanzar Claude, y Aprendizajes en la Revisión', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const data = mkdtempSync(join(tmpdir(), 'akari-e2e-data-'))
+  const hourAgo = new Date(Date.now() - 3_600_000)
+  const daily = { kind: 'at', days: [hourAgo.getDay()], at: `${String(hourAgo.getHours()).padStart(2, '0')}:${String(hourAgo.getMinutes()).padStart(2, '0')}` }
+  const mk = (name: string, provider: string) => ({ ...TESTER, name, autonomy: 'read', suggested: { provider, model: null, effort: null }, basePrompt: 'Mirá todo.' })
+
+  // Primera sesión: tres bots con una rutina diaria cuya hora ya pasó.
+  const a = await launch(repo, 'es', { AKARI_DATA_DIR: data, AKARI_FAKE_LOG: log })
+  for (let i = 0; i < 4; i++) await a.page.getByRole('button', { name: 'Siguiente' }).click()
+  await a.page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  await expect(a.page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
+  const projectId = (await invoke<{ projects: { id: string }[] }>(a.page, 'app:bootstrap')).data.projects[0]!.id
+  for (const [name, provider] of [['Vigía', 'codex'], ['Preparador', 'claude'], ['Saltado', 'codex']] as const) {
+    const bot = (await invoke<{ id: string }>(a.page, 'bots:save', mk(name, provider))).data
+    await invoke(a.page, 'recipes:save', { id: `r-${name}`, name: 'Revisar', botId: bot.id, nodes: [{ id: 'p', name: 'Paso', model: null, prompt: 'Revisá: {{objetivo}}', run: 'solo' }], edges: [] })
+    expect((await invoke(a.page, 'bots:setTrigger', { botId: bot.id, trigger: { projectId, recipeId: `r-${name}`, goal: 'Mirar los logs', trigger: daily, enabled: true } })).ok).toBe(true)
+  }
+  await a.app.close()
+
+  // Segunda sesión: la app estuvo cerrada 3 horas y la rutina de hace una hora cayó en ese lapso.
+  const b = await launch(repo, 'es', { AKARI_DATA_DIR: data, AKARI_FAKE_LOG: log, AKARI_FAKE_LEARN: '1', AKARI_E2E_LAST_TICK: String(Date.now() - 3 * 3_600_000) }, { onboarded: true })
+  const dlg = b.page.getByRole('dialog', { name: 'Ejecuciones perdidas' })
+  await expect(dlg).toBeVisible()
+  for (const n of ['Vigía', 'Preparador', 'Saltado']) await expect(dlg.getByText(n, { exact: true })).toBeVisible()
+  await shot(b.page, '99-missed-runs')
+  // Nada corrió por su cuenta mientras la persona decide.
+  expect(callsOf(log, 'codex').filter((c) => c[0] === 'exec')).toHaveLength(0)
+  expect(callsOf(log, 'claude')).toHaveLength(0)
+
+  await dlg.locator('li', { hasText: 'Saltado' }).getByRole('button', { name: 'Saltear' }).click()
+  await dlg.locator('li', { hasText: 'Preparador' }).getByRole('button', { name: 'Correr ahora' }).click()
+  await dlg.locator('li', { hasText: 'Vigía' }).getByRole('button', { name: 'Correr ahora' }).click()
+  await expect(dlg).toHaveCount(0)
+
+  // Claude (suscripción): tarea preparada, ningún proceso lanzado hasta que la persona la empieza.
+  await expect(b.page.getByText('Preparada', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
+  expect(callsOf(log, 'claude')).toHaveLength(0)
+  await b.page.locator('.task-row', { hasText: 'Preparador' }).click()
+  await expect(b.page.getByText('Esta tarea está preparada')).toBeVisible()
+  await shot(b.page, '100-prepared-task')
+
+  // Codex (con tope bajo) corrió solo y su resultado quedó en Revisión, con un aprendizaje propuesto.
+  await expect.poll(() => callsOf(log, 'codex').filter((c) => c[0] === 'exec').length, { timeout: 20_000 }).toBe(1)
+  expect(callsOf(log, 'codex').find((c) => c[0] === 'exec')).toEqual(expect.arrayContaining(['-s', 'read-only']))
+  await b.page.getByRole('button', { name: 'Para revisar' }).click()
+  await b.page.locator('.task-row', { hasText: 'Vigía' }).click()
+  await expect(b.page.getByRole('heading', { name: 'Informe de Vigía' })).toBeVisible()
+  await expect(b.page.getByRole('heading', { name: 'Aprendizajes' })).toBeVisible()
+  await expect(b.page.locator('.diff-add')).toHaveText('Mirá todo y resumí en tres líneas.')
+  await expect(b.page.locator('.report')).not.toContainText('<aprendizaje>')
+  await shot(b.page, '101-learnings')
+  await b.page.getByRole('button', { name: 'Aceptar', exact: true }).click()
+  await expect(b.page.getByText('Aceptado')).toBeVisible()
+  const bots = (await invoke<{ name: string; basePrompt: string }[]>(b.page, 'bots:list')).data
+  expect(bots.find((x) => x.name === 'Vigía')!.basePrompt).toBe('Mirá todo y resumí en tres líneas.')
+  await b.page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(b.page.getByText('Deshecho')).toBeVisible()
+  expect((await invoke<{ name: string; basePrompt: string }[]>(b.page, 'bots:list')).data.find((x) => x.name === 'Vigía')!.basePrompt).toBe('Mirá todo.')
+  // Saltear no arrancó nada, y no se vuelve a preguntar.
+  expect(callsOf(log, 'codex').filter((c) => c[0] === 'exec')).toHaveLength(1)
   await b.app.close()
 })

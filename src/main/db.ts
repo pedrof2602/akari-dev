@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import type { AuditEntry, Bot, BotPending } from '../shared/bots'
+import type { AuditEntry, Bot, BotLearning, BotPending } from '../shared/bots'
 import { migrateRoutinesToBots } from './botMigration'
 import { FINAL_STATUSES, type ChatEntry, type Project, type Provider, type Recipe, type RecipeNode, type Routine, type Task, type TaskStatus } from '../shared/types'
 
@@ -69,7 +69,14 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE tasks ADD COLUMN workdir_kind TEXT NOT NULL DEFAULT 'worktree';`,
   // v7: lo que pide un bot importado hasta que se aprueba, y el registro de auditoría de bots.
   `ALTER TABLE bots ADD COLUMN pending_json TEXT;
-   CREATE TABLE bot_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT, ts INTEGER NOT NULL, action TEXT NOT NULL, source TEXT NOT NULL, detail TEXT NOT NULL);`
+   CREATE TABLE bot_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT, ts INTEGER NOT NULL, action TEXT NOT NULL, source TEXT NOT NULL, detail TEXT NOT NULL);`,
+  // v8: estado del sondeo de GitHub por disparador, primer mensaje de las tareas "preparadas", último latido de la app
+  // (para detectar ejecuciones perdidas) y ajustes propuestos al prompt base ("Aprendizajes").
+  `ALTER TABLE routines ADD COLUMN state_json TEXT;
+   ALTER TABLE tasks ADD COLUMN first_prompt TEXT;
+   CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE bot_learnings (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE, task_id TEXT,
+     old_text TEXT NOT NULL, new_text TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL);`
 ]
 
 /** Pasos de datos que corren dentro de la transacción de una migración (índice = versión que se alcanza − 1). */
@@ -391,6 +398,55 @@ export class Store {
   deleteRoutine(id: string): void {
     this.db.prepare('DELETE FROM routines WHERE id = ?').run(id)
   }
+  routineState<T>(id: string): T | null {
+    const r = this.db.prepare('SELECT state_json FROM routines WHERE id = ?').get(id) as Row | undefined
+    return r?.state_json ? (JSON.parse(r.state_json as string) as T) : null
+  }
+  setRoutineState(id: string, state: unknown): void {
+    this.db.prepare('UPDATE routines SET state_json = ? WHERE id = ?').run(JSON.stringify(state), id)
+  }
+  /** Un error del sondeo no es una corrida: no toca `last_run_at`. */
+  setRoutineError(id: string, error: string | null): void {
+    this.db.prepare('UPDATE routines SET last_error = ? WHERE id = ?').run(error, id)
+  }
+  getKv(key: string): string | null {
+    return ((this.db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as Row | undefined)?.value as string) ?? null
+  }
+  setKv(key: string, value: string): void {
+    this.db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+  }
+  setFirstPrompt(taskId: string, text: string): void {
+    this.db.prepare('UPDATE tasks SET first_prompt = ? WHERE id = ?').run(text, taskId)
+  }
+  getFirstPrompt(taskId: string): string | null {
+    return ((this.db.prepare('SELECT first_prompt FROM tasks WHERE id = ?').get(taskId) as Row | undefined)?.first_prompt as string) ?? null
+  }
+
+  // Aprendizajes
+  addLearning(l: Pick<BotLearning, 'botId' | 'taskId' | 'oldText' | 'newText' | 'status'>): BotLearning {
+    const r = this.db
+      .prepare('INSERT INTO bot_learnings (bot_id, task_id, old_text, new_text, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(l.botId, l.taskId, l.oldText, l.newText, l.status, Date.now())
+    return this.getLearning(Number(r.lastInsertRowid))!
+  }
+  private toLearning(r: Row): BotLearning {
+    return { id: r.id as number, botId: r.bot_id as string, taskId: (r.task_id as string) ?? null, oldText: r.old_text as string, newText: r.new_text as string, status: r.status as BotLearning['status'], createdAt: r.created_at as number }
+  }
+  getLearning(id: number): BotLearning | undefined {
+    const r = this.db.prepare('SELECT * FROM bot_learnings WHERE id = ?').get(id) as Row | undefined
+    return r ? this.toLearning(r) : undefined
+  }
+  listLearnings(f: { botId?: string; taskId?: string }): BotLearning[] {
+    const where = [f.botId ? 'bot_id = @botId' : '', f.taskId ? 'task_id = @taskId' : ''].filter(Boolean).join(' AND ')
+    return (this.db.prepare(`SELECT * FROM bot_learnings ${where ? `WHERE ${where}` : ''} ORDER BY id DESC LIMIT 200`).all(f) as Row[]).map((r) => this.toLearning(r))
+  }
+  updateLearning(id: number, patch: Partial<Pick<BotLearning, 'status' | 'oldText' | 'newText'>>): void {
+    const cur = this.getLearning(id)
+    if (!cur) return
+    const n = { ...cur, ...patch }
+    this.db.prepare('UPDATE bot_learnings SET status = ?, old_text = ?, new_text = ? WHERE id = ?').run(n.status, n.oldText, n.newText, id)
+  }
+
   /** Un intento de correr: `error` null = arrancó (cuenta como última corrida). */
   markRoutineRun(id: string, at: number, error: string | null): void {
     this.db.prepare('UPDATE routines SET last_run_at = ?, last_error = ? WHERE id = ?').run(at, error, id)

@@ -25,7 +25,8 @@ const triggerSchema = z.discriminatedUnion('kind', [
     at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   }),
   z.object({ kind: z.literal('every'), hours: z.number().int().min(1).max(168) }),
-  z.object({ kind: z.literal('after'), recipeId: id })
+  z.object({ kind: z.literal('after'), recipeId: id }),
+  z.object({ kind: z.literal('github'), event: z.enum(['issue_label', 'pr_opened', 'pr_updated']), label: z.string().trim().min(1).max(100).optional() })
 ])
 
 const botSchema = z.object({
@@ -50,6 +51,7 @@ export const invokeSchemas = {
   'app:openDataDir': z.undefined(),
   'app:wipeData': z.object({ confirm: z.literal('BORRAR') }),
   'app:copyText': z.object({ text: z.string().max(200_000) }),
+  'app:trayStatus': z.undefined(),
   'app:visibleTask': z.object({ taskId: id.nullable(), focused: z.boolean() }),
   'app:retryShellEnv': z.undefined(),
   'window:control': z.object({ action: z.enum(['close', 'minimize', 'toggleMaximize']) }),
@@ -88,6 +90,7 @@ export const invokeSchemas = {
   'task:respond': z.object({ taskId: id, requestId: z.string().max(200), decision: z.enum(['allow', 'allow_always', 'deny']) }),
   'task:stop': z.object({ taskId: id }),
   'task:resume': z.object({ taskId: id }),
+  'task:startPrepared': z.object({ taskId: id }),
   'task:restartWithSummary': z.object({ taskId: id }),
   'task:reset': z.object({ taskId: id }),
   'task:switchModel': z.object({ taskId: id, model }),
@@ -148,6 +151,17 @@ export const invokeSchemas = {
   'bots:save': botSchema,
   'bots:delete': z.object({ id }),
   'bots:setPaused': z.object({ id, paused: z.boolean() }),
+  'bots:pauseAll': z.object({ paused: z.boolean() }),
+  'bots:setTrigger': z.object({
+    botId: id,
+    trigger: z.object({ projectId: id, recipeId: id, goal: z.string().trim().min(1).max(100_000), trigger: triggerSchema, enabled: z.boolean() }).nullable()
+  }),
+  'routines:missed': z.undefined(),
+  'routines:resolveMissed': z.object({ routineId: id, action: z.enum(['run', 'skip']) }),
+  'learnings:list': z.object({ botId: id.optional(), taskId: id.optional() }),
+  'learnings:accept': z.object({ id: z.number().int().positive(), newText: z.string().max(4000).optional() }),
+  'learnings:dismiss': z.object({ id: z.number().int().positive() }),
+  'learnings:undo': z.object({ id: z.number().int().positive() }),
   'bots:templates': z.undefined(),
   'bots:fromTemplate': z.object({ templateId: z.string().min(1).max(60), projectId: id.nullable() }),
   'bots:draft': z.object({ description: z.string().trim().min(3).max(2000) }),

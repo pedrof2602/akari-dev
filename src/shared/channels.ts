@@ -13,6 +13,8 @@ export const EVENT_CHANNELS = [
   'routines:changed',
   'bots:changed',
   'bots:paused',
+  'routines:missed',
+  'learnings:changed',
   'usage:changed',
   'app:budget',
   'window:state'

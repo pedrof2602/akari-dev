@@ -3115,3 +3115,11 @@ button.usage-badge:hover {
 .choice-radio > span { display: flex; flex-direction: column; }
 .template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); list-style: none; padding: 0; margin: 0; }
 .template-grid .choice { width: 100%; height: 100%; }
+.learning { padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.learning-diff { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-bottom: var(--space-2); }
+.learning-diff pre { white-space: pre-wrap; margin: 4px 0 0; }
+.diff-del { border-left: 3px solid var(--danger); }
+.diff-add { border-left: 3px solid var(--success); }
+.missed-list li { padding: var(--space-2) 0; }
+@media (max-width: 900px) { .learning-diff { grid-template-columns: 1fr; } }
+.learnings .plain-list { list-style: none; padding-left: 0; }

@@ -67,6 +67,7 @@ const STATUS_TONE: Record<TaskStatus, 'neutral' | 'active' | 'attention' | 'dang
   needs_approval: 'attention',
   waiting: 'neutral',
   ready: 'attention',
+  prepared: 'attention',
   no_quota: 'danger',
   interrupted: 'neutral',
   failed: 'danger',

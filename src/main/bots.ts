@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { randomUUID as uuid } from 'node:crypto'
 import { AUTONOMY_LEVELS, botSlug, botsFor, findMention, type Bot, type BotSnapshot } from '../shared/bots'
-import type { Provider } from '../shared/types'
+import type { Provider, Task } from '../shared/types'
 import { noMemory, type BotMemory } from './botMemory'
 import { templateById, templateRecipes } from './botTemplates'
 import type { Store } from './db'
@@ -14,6 +14,8 @@ export interface BotsDeps {
   memory?: BotMemory
   /** Un bot se pausó (tope alcanzado): la app avisa. */
   paused?: (b: Bot) => void
+  /** Después de un turno de un bot: la app puede guardar un aprendizaje propuesto. */
+  learn?: (t: Task) => void
 }
 
 /** Un nombre que no choque con otro bot (el nombre es lo que se escribe después de `@`): agrega " (2)", " (3)"… */
@@ -50,6 +52,15 @@ export function createBots(d: BotsDeps) {
 
   return {
     list: () => d.store.listBots(),
+    learn: d.learn,
+
+    /** "Pausar todos": frena todos los bots y sus disparadores; reanudar solo suelta los que se pausaron a mano. */
+    pauseAll(paused: boolean): void {
+      for (const b of d.store.listBots()) {
+        if (paused && !b.paused) d.store.saveBot({ ...b, paused: true, pausedReason: 'user' })
+        if (!paused && b.paused && b.pausedReason === 'user') d.store.saveBot({ ...b, paused: false, pausedReason: null })
+      }
+    },
 
     save(input: BotInput): Bot {
       const name = input.name.trim()
