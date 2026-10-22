@@ -172,7 +172,17 @@ function Accounts() {
   const { tools, checking, refresh } = useTools()
   return (
     <>
-      <AccountsList tools={tools} refresh={refresh} checking={checking} />
+      <AccountsList
+        tools={tools}
+        refresh={refresh}
+        checking={checking}
+        googleExtra={
+          <span className="account-opt" title={t('models.googleSkipHint')}>
+            <Toggle k="googleSkipPermissions" label={t('models.googleSkip')} />
+            <span className="small">{t('models.googleSkip')}</span>
+          </span>
+        }
+      />
       <Field label={t('accounts.openrouter.name')} hint={t('accounts.openrouter.what')}>
         <OpenRouterKey />
       </Field>
@@ -310,10 +320,6 @@ function Models() {
       <p className="muted small">{t('models.apiSkills')}</p>
       <Field label={t('models.shareMcp')} hint={t('models.shareMcpHint')}>
         <Toggle k="shareMcpWithApi" label={t('models.shareMcp')} />
-      </Field>
-      <h2 className="section-title">{t('models.section.google')}</h2>
-      <Field label={t('models.googleSkip')} hint={t('models.googleSkipHint')}>
-        <Toggle k="googleSkipPermissions" label={t('models.googleSkip')} />
       </Field>
     </>
   )

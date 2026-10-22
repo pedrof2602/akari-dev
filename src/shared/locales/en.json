@@ -680,7 +680,7 @@
     },
     "apiTitle": "Tasks with OpenRouter or an API key",
     "apiSkills": "They run with a separate Claude Code configuration that can't see your subscription session. They still use your skills from ~/.claude/skills (except the ones from your claude.ai account).",
-    "googleSkip": "Skip permissions in Antigravity",
+    "googleSkip": "Skip permissions",
     "googleSkipHint": "Google tasks start with --dangerously-skip-permissions: agy runs commands and edits files without asking. Bots keep their own level.",
     "shareMcp": "Use my MCP servers too",
     "shareMcpHint": "Passes your Claude Code MCP servers (for example Context7) to them. Whatever they return is sent to the OpenRouter or API model: turn it on only if you're fine with that.",
