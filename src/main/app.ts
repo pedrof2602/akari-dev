@@ -151,6 +151,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     hasOpenRouterKey: () => secrets.has('openrouter'),
     codexEnv: () => launcher.envFor('codex'),
     codexBin: async () => whichAll('codex', (await baseEnv()).PATH)[0] ?? null,
+    googleEnv: () => launcher.envFor('google'),
+    googleBin: async () => whichAll('agy', (await baseEnv()).PATH)[0] ?? null,
     // e2e: lista fija en lugar de pedirla a openrouter.ai.
     fetchImpl:
       process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_MODELS
@@ -330,7 +332,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'tools:check': async () => {
       await shellEnvPromise
       return checkTools(
-        { claude: await launcher.envFor('claude'), codex: await launcher.envFor('codex'), base: await baseEnv() },
+        { claude: await launcher.envFor('claude'), codex: await launcher.envFor('codex'), google: await launcher.envFor('google'), base: await baseEnv() },
         settings.get().editor
       )
     },
@@ -445,10 +447,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'login:open': async ({ tool }) => {
       const id = `login:${tool}`
-      const env = await launcher.envFor(tool === 'codex' ? 'codex' : 'claude')
+      const env = await launcher.envFor(tool === 'codex' ? 'codex' : tool === 'agy' ? 'google' : 'claude')
       const bin = whichAll(tool, env.PATH)[0]
       if (!bin) throw new TaskError('binary_missing', tool)
-      const args = tool === 'claude' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
+      const args = tool === 'claude' || tool === 'agy' ? [] : tool === 'codex' ? ['login'] : ['auth', 'login']
       const cwd = join(paths.data, 'login')
       mkdirSync(cwd, { recursive: true })
       terminals.open(id, bin, args, cwd, env)

@@ -56,6 +56,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 const shot = async (page: Page, name: string) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
 
+test('Google (Antigravity): elegir un modelo de Gemini y abrir agy en una terminal con tu cuenta', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'en', { AKARI_FAKE_LOG: log })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Pick folder' }).click()
+  await page.getByPlaceholder('What do you want to build?').fill('Add a greeting')
+  await page.getByRole('button', { name: 'Model' }).click()
+  const picker = page.getByRole('dialog', { name: 'Model' })
+  await expect(picker.getByText('Google · your account')).toBeVisible()
+  await picker.getByRole('button', { name: 'Gemini 3.8 Flash (Low)' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.locator('.terminal-wrap')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => callsOf(log, 'agy').length, { timeout: 15_000 }).toBeGreaterThan(0)
+  await app.close()
+  const call = callsOf(log, 'agy')[0]!
+  expect(call).toEqual(expect.arrayContaining(['--model', 'gemini-3.8-flash-low', '--prompt-interactive=Add a greeting']))
+  expect(call).not.toContain('-p')
+})
+
 test('primer uso → Claude con suscripción, Opus en esfuerzo alto (pty + hooks) → aprobar → revisar → integrar', async () => {
   const repo = makeRepo()
   const log = fakeLog()

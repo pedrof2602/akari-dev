@@ -36,7 +36,7 @@ export function useModels(): { catalog: ModelCatalog | null; refresh: () => void
 /** Nombre visible de un modelo; sin catálogo cae en el id. */
 export function modelLabel(t: (k: string) => string, m: Pick<ModelChoice, 'provider' | 'model'>, catalog: ModelCatalog | null = cached): string {
   if (!m.model) return t(`models.default.${m.provider}`)
-  const list = m.provider === 'codex' ? catalog?.codex : m.provider === 'openrouter' ? catalog?.openrouter : catalog?.claude
+  const list = m.provider === 'codex' ? catalog?.codex : m.provider === 'google' ? catalog?.google : m.provider === 'openrouter' ? catalog?.openrouter : catalog?.claude
   return list?.find((x) => x.id === m.model)?.name || (m.provider === 'claude' || m.provider === 'anthropic' ? m.model[0]!.toUpperCase() + m.model.slice(1) : m.model)
 }
 
@@ -84,6 +84,7 @@ export function ModelPicker({ value, onChange, label }: { value: ModelChoice; on
   if (catalog) {
     sections.push({ provider: 'claude', title: t('models.section.claude'), models: catalog.claude })
     if (catalog.codex.length) sections.push({ provider: 'codex', title: t('models.section.codex'), models: catalog.codex })
+    if (catalog.google.length) sections.push({ provider: 'google', title: t('models.section.google'), models: catalog.google })
     if (apiOn) sections.push({ provider: 'anthropic', title: t('models.section.anthropic'), models: catalog.claude.map((m) => ({ ...m, provider: 'anthropic' })) })
   }
   const q = query.trim().toLowerCase()

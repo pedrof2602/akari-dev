@@ -4,7 +4,7 @@ import { ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, RefreshCcw, 
 import { call } from '../api'
 import { attempt, updateSettings } from '../lib'
 import { setState, toast, useStore } from '../store'
-import type { ModelChoice, Task } from '../../../shared/types'
+import { runsInTerminal, type ModelChoice, type Task } from '../../../shared/types'
 import { Button, Confirm, Dialog, Menu, ModelName, RiskBadge, StatusLabel, useGuide } from './ui'
 import { ChatView } from './ChatView'
 import { TerminalView } from './TerminalView'
@@ -33,7 +33,7 @@ export function TaskDetail({ task }: { task: Task }) {
   const [newModel, setNewModel] = useState<ModelChoice>(current)
   const [diag, setDiag] = useState<string | null>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
-  const terminal = task.provider === 'claude'
+  const terminal = runsInTerminal(task.provider)
   const final = ['merged', 'pr_open', 'discarded'].includes(task.status)
 
   const act = useCallback(

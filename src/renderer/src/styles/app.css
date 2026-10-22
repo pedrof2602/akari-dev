@@ -901,6 +901,9 @@ body {
 .provider-codex {
   background: var(--provider-codex);
 }
+.provider-google {
+  background: var(--provider-google);
+}
 .provider-anthropic {
   background: var(--provider-anthropic);
 }
@@ -2310,6 +2313,9 @@ td.diff-add + .ln {
 }
 .provider-edge-codex {
   border-left: 3px solid var(--provider-codex);
+}
+.provider-edge-google {
+  border-left: 3px solid var(--provider-google);
 }
 .provider-edge-anthropic {
   border-left: 3px solid var(--provider-anthropic);

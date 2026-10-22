@@ -406,7 +406,7 @@
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
     "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
-    "routine_claude": "A routine can't start on your Claude subscription: it is only used with your approval. Pick another model for the first step."
+    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step."
   },
   "project": {
     "init": {
@@ -464,6 +464,10 @@
     "editor": {
       "name": "Editor",
       "what": "open tasks in your editor"
+    },
+    "agy": {
+      "name": "Antigravity (agy)",
+      "what": "Gemini models (Antigravity)"
     }
   },
   "accounts": {
@@ -491,12 +495,14 @@
     "loginTitle": {
       "claude": "Log in to Claude Code",
       "codex": "Log in to Codex",
-      "gh": "Log in to GitHub"
+      "gh": "Log in to GitHub",
+      "agy": "Log in to Google (Antigravity)"
     },
     "loginHint": {
       "claude": "Type /login and follow the steps. The app never sees or stores your session: it stays in Claude Code.",
       "codex": "Choose \"Sign in with ChatGPT\" and follow the steps in the browser.",
-      "gh": "Follow gh's steps. gh stores the token, not the app."
+      "gh": "Follow gh's steps. gh stores the token, not the app.",
+      "agy": "Follow agy's steps in the terminal and the browser. The app never sees or stores your session: it stays in Antigravity."
     },
     "loginDone": "Done",
     "openrouterKey": "OpenRouter key",
@@ -507,7 +513,11 @@
     "keySession": "Key active for this session only (no system keyring)",
     "keyInvalid": "OpenRouter rejected that key. Check it and try again.",
     "getKey": "Get a key at openrouter.ai",
-    "noKeyring": "No system keyring found (GNOME Keyring or KWallet). Without one the key can't be stored safely: it only lasts while the app is open."
+    "noKeyring": "No system keyring found (GNOME Keyring or KWallet). Without one the key can't be stored safely: it only lasts while the app is open.",
+    "agy": {
+      "name": "Google",
+      "what": "your Google account, for Antigravity models"
+    }
   },
   "onboarding": {
     "progress": "First-run steps",
@@ -587,13 +597,15 @@
       "claude": "Claude · your subscription",
       "codex": "ChatGPT · your account",
       "openrouter": "OpenRouter · pay per use",
-      "anthropic": "Claude · API key, pay per use"
+      "anthropic": "Claude · API key, pay per use",
+      "google": "Google · your account"
     },
     "default": {
       "claude": "Claude Code default",
       "anthropic": "Claude Code default",
       "codex": "Codex default",
-      "openrouter": "Pick a model"
+      "openrouter": "Pick a model",
+      "google": "Antigravity default"
     },
     "tier": {
       "premium": "Premium",
@@ -623,7 +635,8 @@
       "claude": "Runs in a terminal with your subscription: you approve permissions there.",
       "codex": "Runs with your ChatGPT account; you see the conversation in the app.",
       "openrouter": "Billed per use to your OpenRouter account; it asks for permissions with buttons.",
-      "anthropic": "Billed per use with your Anthropic API key."
+      "anthropic": "Billed per use with your Anthropic API key.",
+      "google": "Runs in a terminal with your Google account: you approve permissions and folder trust there. Status is inferred from terminal activity."
     },
     "apiTitle": "Tasks with OpenRouter or an API key",
     "apiSkills": "They run with a separate Claude Code configuration that can't see your subscription session. They still use your skills from ~/.claude/skills (except the ones from your claude.ai account).",
@@ -873,7 +886,8 @@
       "claude": "Your Claude subscription quota",
       "codex": "Your ChatGPT account quota",
       "openrouter": "OpenRouter spend",
-      "anthropic": "Anthropic API spend"
+      "anthropic": "Anthropic API spend",
+      "google": "Your Google account quota"
     },
     "month": "Month: US$ {{spent}}",
     "keyLeft": "US$ {{value}} left on the key",

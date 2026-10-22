@@ -5,7 +5,7 @@ import { call, on } from '../api'
 import { attempt } from '../lib'
 import { useStore } from '../store'
 import { nextAt } from '../../../shared/routines'
-import type { Recipe, Routine, RoutineTrigger } from '../../../shared/types'
+import { runsInTerminal, type Recipe, type Routine, type RoutineTrigger } from '../../../shared/types'
 import { Button, Dialog } from './ui'
 import { PopUp } from './PopUp'
 import { recipeName, useStepModel } from './recipeParts'
@@ -110,7 +110,7 @@ function RoutineDialog({ recipe, recipes, routine, onClose, onSaved }: { recipe:
   const [after, setAfter] = useState(g?.kind === 'after' ? g.recipeId : (others[0]?.id ?? ''))
   const [busy, setBusy] = useState(false)
   const firstStep = useStepModel(recipe.nodes[0]!.model)
-  const blocked = firstStep.provider === 'claude'
+  const blocked = runsInTerminal(firstStep.provider)
 
   const trigger: RoutineTrigger = kind === 'at' ? { kind, days, at } : kind === 'every' ? { kind, hours } : { kind, recipeId: after }
   const valid = !!projectId && !!goal.trim() && (kind !== 'at' || (days.length > 0 && !!at)) && (kind !== 'every' || (hours >= 1 && hours <= 168)) && (kind !== 'after' || !!after)

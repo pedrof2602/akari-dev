@@ -262,7 +262,7 @@ export class Store {
         minutes.set(m, (minutes.get(m) ?? 0) + ((b.ts as number) - (a.ts as number)) / 60000)
       }
     }
-    const providers: Provider[] = ['claude', 'codex', 'openrouter', 'anthropic']
+    const providers: Provider[] = ['claude', 'codex', 'google', 'openrouter', 'anthropic']
     return providers.map((provider) => ({
       provider,
       tasks: (tasks.find((t) => t.provider === provider)?.n as number) ?? 0,

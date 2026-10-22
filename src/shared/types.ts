@@ -1,7 +1,10 @@
 // Tipos compartidos entre el proceso principal y la interfaz.
 
-/** Quién corre la tarea. Claude y Codex usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
-export type Provider = 'claude' | 'codex' | 'openrouter' | 'anthropic'
+/** Quién corre la tarea. Claude, Codex y Google (Antigravity) usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
+export type Provider = 'claude' | 'codex' | 'google' | 'openrouter' | 'anthropic'
+
+/** Proveedores que corren en una terminal con tu suscripción: siempre con tu aprobación y sin rutinas desatendidas. */
+export const runsInTerminal = (p: Provider) => p === 'claude' || p === 'google'
 
 /** Modelo elegido para una tarea. model null = el predeterminado del agente; effort null = el del modelo. */
 export interface ModelChoice {
@@ -25,9 +28,10 @@ export interface ModelOption {
 export interface ModelCatalog {
   claude: ModelOption[]
   codex: ModelOption[]
+  google: ModelOption[]
   openrouter: ModelOption[]
   /** Por qué falta una lista: 'offline' muestra la última guardada. */
-  errors: Partial<Record<'codex' | 'openrouter', string>>
+  errors: Partial<Record<'codex' | 'google' | 'openrouter', string>>
 }
 
 export type TaskStatus =
@@ -153,7 +157,7 @@ export interface ReviewData {
 }
 
 export interface ToolCheck {
-  id: 'claude' | 'codex' | 'git' | 'gh' | 'editor'
+  id: 'claude' | 'codex' | 'agy' | 'git' | 'gh' | 'editor'
   found: boolean
   path: string | null
   version: string | null
