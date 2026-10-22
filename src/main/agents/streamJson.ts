@@ -18,7 +18,8 @@ export function streamJsonArgs(spec: LaunchSpec): string[] {
     '--permission-prompts', 'host',
     ...modelArgs(spec),
     ...(spec.policy?.args ?? []),
-    ...(spec.mcpConfig ? ['--mcp-config', spec.mcpConfig] : [])
+    ...(spec.mcpConfig ? ['--mcp-config', spec.mcpConfig] : []),
+    ...(spec.pluginDir ? ['--plugin-dir', spec.pluginDir] : [])
   ]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)

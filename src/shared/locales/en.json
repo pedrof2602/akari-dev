@@ -429,6 +429,7 @@
     "bot_name_invalid": "The bot name needs letters or numbers.",
     "multiple_bots": "A task has one bot only. Keep a single mention or create another task.",
     "bot_cap_reached": "The bot {{detail}} reached its monthly limit and is paused. Raise the limit or resume it from Bots.",
+    "bot_unapproved_agent": "The bot {{detail}} isn't approved yet and this agent loads your global connectors. Approve it from Bots or use another agent.",
     "not_git_bot_only": "This folder has no git: only a bot can work in it. Assign the task to a bot.",
     "folder_too_big": "The folder is too big to copy (maximum {{detail}}).",
     "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}",
@@ -1022,9 +1023,9 @@
     "degrade": {
       "codex_ask": "Codex can't ask live: this bot runs read-only.",
       "codex_blocks": "Codex doesn't ask: anything outside its folder is blocked instead of asking you.",
-      "skills_all_loaded": "On your Claude subscription all your skills load, not only the bot's.",
       "skills_unsupported": "This agent doesn't use skills: the bot's skills don't apply.",
-      "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply."
+      "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply.",
+      "connectors_global": "This agent loads the connectors from its global configuration and they can't be turned off for a bot."
     },
     "received": {
       "title": "What {{name}} received",

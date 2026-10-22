@@ -82,23 +82,25 @@ export function agentPolicy(b: Pick<BotSnapshot, 'autonomy' | 'skills' | 'connec
     degraded.push(b.autonomy === 'ask' ? 'codex_ask' : b.autonomy === 'auto' ? 'codex_blocks' : '')
     if (b.skills.length) degraded.push('skills_unsupported')
     if (b.connectors.length) degraded.push('connectors_unsupported')
+    // `-c mcp_servers={}` no apaga los servidores globales (se fusiona con ellos): docs/research/verified.md.
+    degraded.push('connectors_global')
     return { args: [], sandbox, degraded: degraded.filter(Boolean) }
   }
   if (provider === 'google') {
     if (b.skills.length) degraded.push('skills_unsupported')
     if (b.connectors.length) degraded.push('connectors_unsupported')
+    // `agy` no tiene opción para no cargar MCP (solo `agy mcp disable`, que toca la configuración global).
+    degraded.push('connectors_global')
     const mode = b.autonomy === 'read' ? ['--mode', 'plan'] : b.autonomy === 'auto' ? ['--mode', 'accept-edits'] : []
     return { args: mode, sandbox, degraded }
   }
   // claude (suscripción) y claude -p (OpenRouter / API)
   const denied = [...DENIED_TOOLS, ...(b.expert.web ? [] : WEB_TOOLS)]
   // `--strict-mcp-config`: solo los conectores que se le asignaron al bot (el launcher pasa ese archivo), ninguno más.
-  const args = [...(b.autonomy === 'read' ? ['--permission-mode', 'plan'] : b.autonomy === 'auto' ? ['--permission-mode', 'acceptEdits'] : []), '--disallowedTools', denied.join(','), '--strict-mcp-config']
-  // La suscripción carga todas tus habilidades: solo se puede apagarlas todas.
-  if (provider === 'claude') {
-    if (b.skills.length) degraded.push('skills_all_loaded')
-    else args.push('--disable-slash-commands')
-  }
+  // `--setting-sources ""`: ni el settings de user ni el del repo (`allow`, hooks) preaprueban nada; `--settings` de la sesión sigue valiendo.
+  const args = [...(b.autonomy === 'read' ? ['--permission-mode', 'plan'] : b.autonomy === 'auto' ? ['--permission-mode', 'acceptEdits'] : []), '--disallowedTools', denied.join(','), '--strict-mcp-config', '--setting-sources', '']
+  // Las habilidades del bot llegan por `--plugin-dir` (las pone el launcher); sin habilidades, la suscripción las apaga todas.
+  if (provider === 'claude' && !b.skills.length) args.push('--disable-slash-commands')
   return { args, sandbox, degraded }
 }
 

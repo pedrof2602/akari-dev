@@ -34,26 +34,26 @@ describe('bots: autonomía → permisos de cada agente', () => {
     expect(policy('ask', 'openrouter').args.join(' ')).not.toContain('WebFetch')
   })
 
-  it('Claude con suscripción: sin habilidades las apaga; con habilidades se degrada de forma explícita', () => {
+  it('Claude con suscripción: sin habilidades las apaga; con habilidades recibe solo las suyas (plugin), sin degradación', () => {
     expect(policy('ask', 'claude').args).toContain('--disable-slash-commands')
     const d = policy('ask', 'claude', { skills: ['x'] })
     expect(d.args).not.toContain('--disable-slash-commands')
-    expect(d.degraded).toEqual(['skills_all_loaded'])
+    expect(d.degraded).toEqual([])
     expect(policy('ask', 'openrouter', { skills: ['x'] }).degraded).toEqual([])
   })
 
   it('Codex: pregunta baja a solo lectura (degradado); autónomo = workspace-write y lo de afuera se bloquea', () => {
-    expect(policy('read', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: [] })
-    expect(policy('ask', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: ['codex_ask'] })
-    expect(policy('auto', 'codex')).toMatchObject({ sandbox: 'workspace-write', degraded: ['codex_blocks'] })
-    expect(policy('read', 'codex', { skills: ['x'], connectors: ['m'] }).degraded).toEqual(['skills_unsupported', 'connectors_unsupported'])
+    expect(policy('read', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: ['connectors_global'] })
+    expect(policy('ask', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: ['codex_ask', 'connectors_global'] })
+    expect(policy('auto', 'codex')).toMatchObject({ sandbox: 'workspace-write', degraded: ['codex_blocks', 'connectors_global'] })
+    expect(policy('read', 'codex', { skills: ['x'], connectors: ['m'] }).degraded).toEqual(['skills_unsupported', 'connectors_unsupported', 'connectors_global'])
   })
 
   it('Google (agy): plan / sin flag / accept-edits; habilidades y conectores no se pueden imponer', () => {
     expect(policy('read', 'google').args).toEqual(['--mode', 'plan'])
     expect(policy('ask', 'google').args).toEqual([])
     expect(policy('auto', 'google').args).toEqual(['--mode', 'accept-edits'])
-    expect(policy('ask', 'google', { skills: ['x'] }).degraded).toEqual(['skills_unsupported'])
+    expect(policy('ask', 'google', { skills: ['x'] }).degraded).toEqual(['skills_unsupported', 'connectors_global'])
   })
 })
 
