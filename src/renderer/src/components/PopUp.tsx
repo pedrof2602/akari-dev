@@ -47,24 +47,34 @@ export function PopUp<T extends string>({
   useLayoutEffect(() => {
     if (!open || !btn.current) return
     const r = btn.current.getBoundingClientRect()
+    const w = Math.max(r.width, 180)
     const h = Math.min(320, options.length * 28 + 12)
     const below = window.innerHeight - r.bottom - 8
     const top = below >= h || below >= r.top ? r.bottom + 4 : Math.max(8, r.top - h - 4)
-    setPlace({ top, left: Math.min(r.left, window.innerWidth - Math.max(r.width, 180) - 8), minWidth: r.width, maxHeight: h })
+    let left = r.left
+    if (r.left + w > window.innerWidth - 8 && r.right - w >= 8) {
+      left = r.right - w
+    } else if (r.left + w > window.innerWidth - 8) {
+      left = window.innerWidth - w - 8
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8))
+    setPlace({ top, left, minWidth: r.width, maxHeight: h })
   }, [open, options.length])
 
   useEffect(() => {
     if (!open) return
     const close = (e: Event) => {
-      if (e.type === 'mousedown' && (e.target as Element).closest?.(`[data-popup="${id}"]`)) return
+      if ((e.type === 'mousedown' || e.type === 'scroll') && (e.target as Element).closest?.(`[data-popup="${id}"]`)) return
       setOpen(false)
     }
     window.addEventListener('mousedown', close)
     window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
     window.addEventListener('blur', close)
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
       window.removeEventListener('blur', close)
     }
   }, [open, id])

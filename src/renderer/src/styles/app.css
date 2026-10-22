@@ -944,7 +944,7 @@ body {
 }
 .model-pop {
   position: fixed;
-  z-index: 40;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100vw - 32px));
@@ -1236,11 +1236,10 @@ body {
   color: var(--accent);
 }
 .help-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
+  position: fixed;
+  z-index: 60;
   width: 300px;
+  max-width: calc(100vw - 16px);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1254,6 +1253,7 @@ body {
   color: var(--text-2);
   text-transform: none;
   letter-spacing: 0;
+  overflow-y: auto;
   animation: rise var(--duration-fast) var(--ease);
 }
 .help-pop strong {
@@ -1314,17 +1314,17 @@ body {
   position: relative;
 }
 .menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
+  position: fixed;
+  z-index: 60;
   min-width: 240px;
-  z-index: 30;
+  max-width: calc(100vw - 16px);
   padding: var(--space-1);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   animation: rise var(--duration-fast) var(--ease);
+  overflow-y: auto;
 }
 .menu-item {
   display: flex;
@@ -2227,6 +2227,8 @@ td.diff-add + .ln {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-5);
+  min-width: 0;
+  overflow-wrap: break-word;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
