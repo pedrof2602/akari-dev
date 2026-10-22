@@ -5,7 +5,7 @@ import { Background, Handle, Position, ReactFlow, type Edge, type Node, type Nod
 import '@xyflow/react/dist/style.css'
 import { call } from '../api'
 import { attempt, newId } from '../lib'
-import { setState, toast, useStore } from '../store'
+import { toast, useStore } from '../store'
 import type { ModelChoice, Recipe, RecipeNode } from '../../../shared/types'
 import { Button, Confirm, EmptyState, Help, Menu, ProviderDot, Spinner } from '../components/ui'
 import { Toolbar } from '../components/chrome'
@@ -61,12 +61,8 @@ export function RecipesScreen() {
       ) : (
         <div className="cards">
           {recipes.map((r) => (
-            <article key={r.id} className="card card-click" onClick={() => setEditing(structuredClone(r))}>
-              <h3>
-                <button type="button" className="card-open">
-                  {recipeName(t, r)}
-                </button>
-              </h3>
+            <article key={r.id} className="card">
+              <h3>{recipeName(t, r)}</h3>
               <ol className="steps-inline" aria-label={t('recipes.stepsOf', { name: recipeName(t, r) })}>
                 {r.nodes.map((n, i) => (
                   <li key={n.id} className="row">
@@ -76,23 +72,16 @@ export function RecipesScreen() {
                   </li>
                 ))}
               </ol>
-              <div className="card-foot" onClick={(e) => e.stopPropagation()}>
+              <div className="card-foot">
                 <Menu
                   label={`${t('common.moreOptions')}: ${recipeName(t, r)}`}
                   trigger={<MoreHorizontal size={16} aria-hidden />}
                   items={[
-                    { label: t('recipes.customize'), icon: <Pencil size={15} />, onSelect: () => setEditing(structuredClone(r)) },
                     { label: t('recipes.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => setDeleting(r) }
                   ]}
                 />
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setState({ view: 'active', selectedTaskId: null, composerRecipe: r.id })
-                    setState((s) => ({ composerFocus: s.composerFocus + 1 }))
-                  }}
-                >
-                  {t('recipes.use')}
+                <Button variant="primary" icon={<Pencil size={14} aria-hidden />} onClick={() => setEditing(structuredClone(r))}>
+                  {t('recipes.edit')}
                 </Button>
               </div>
             </article>

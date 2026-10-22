@@ -759,6 +759,7 @@
     "emptyBody": "Una receta encadena pasos sobre la misma tarea, cada uno con su modelo.",
     "stepsOf": "Pasos de {{name}}",
     "customize": "Personalizar",
+    "edit": "Editar",
     "use": "Usar receta",
     "newName": "Mi receta",
     "newStep": "Nuevo paso",
