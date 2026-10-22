@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import type { Settings } from '../shared/settings'
 import type { Provider } from '../shared/types'
 import { createCodexSession } from './agents/codex'
+import { createGoogleSession } from './agents/google'
 import { createQualitySession } from './agents/quality'
 import { createStreamJsonSession } from './agents/streamJson'
 import type { AgentCallbacks, AgentSession, LaunchSpec } from './agents/types'
@@ -60,7 +61,7 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       return { ...(await envFor('claude')), ...extra }
     },
     async launch(task, prompt, resumeId, cb: AgentCallbacks, opts): Promise<AgentSession> {
-      const bin = task.provider === 'codex' ? 'codex' : 'claude'
+      const bin = task.provider === 'codex' ? 'codex' : task.provider === 'google' ? 'agy' : 'claude'
       const base = await d.baseEnv()
       const binary = whichAll(bin, base.PATH)[0]
       if (!binary) throw new TaskError('binary_missing', bin)
@@ -95,6 +96,7 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       }
       spec.env = await envFor(task.provider, { AKARI_TASK_ID: task.id }, task.model)
       if (task.provider === 'codex') return createCodexSession(spec, cb)
+      if (task.provider === 'google') return createGoogleSession(spec, cb)
       // Perfil por API: ve tus habilidades (enlaces) y, si lo activaste, tus MCP; nunca tu sesión de la suscripción.
       linkUserSkills(profileDir(d.paths, task.provider), join(claudeUserDir(base), 'skills'))
       const mcp = d.settings().shareMcpWithApi ? writeMcpConfig(d.paths.sessions, task.sessionId, claudeUserConfigFile(base)) : null

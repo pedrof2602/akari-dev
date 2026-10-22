@@ -56,7 +56,7 @@ export function Onboarding() {
           {step === 0 && (
             <>
               <p className="muted">{t('onboarding.agents.body')}</p>
-              {tools ? <ToolsList tools={tools} ids={['claude', 'codex', 'git', 'gh']} /> : null}
+              {tools ? <ToolsList tools={tools} ids={['claude', 'codex', 'agy', 'git', 'gh']} /> : null}
               <Button variant="ghost" busy={checking} onClick={() => void refresh()}>
                 {t('accounts.recheck')}
               </Button>

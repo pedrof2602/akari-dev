@@ -3,7 +3,7 @@ import type { ModelCatalog, ModelOption } from '../shared/types'
 import { run } from './exec'
 
 // Catálogo del selector de modelo. Claude: alias fijos de Claude Code (`claude --model`, `--effort`).
-// Codex: `codex debug models` (catálogo real de la cuenta). OpenRouter: /api/v1/models ordenado por programación.
+// Codex: `codex debug models` (catálogo real de la cuenta). Google: `agy models` (uno por línea: id, tab, nombre). OpenRouter: /api/v1/models ordenado por programación.
 
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -36,6 +36,16 @@ export function parseCodexCatalog(json: unknown): ModelOption[] {
       })
     )
   return [{ provider: 'codex', id: null, name: '', efforts: [], defaultEffort: null }, ...models]
+}
+
+/** `agy models`: una línea "id<TAB>nombre" por modelo (el esfuerzo ya viene en el id). Vacío = sin sesión. */
+export function parseAgyModels(stdout: string): ModelOption[] {
+  const models = stdout
+    .split('\n')
+    .map((l) => l.split('\t'))
+    .filter((p) => p.length === 2 && p[0]!.trim() && p[1]!.trim())
+    .map(([id, name]): ModelOption => ({ provider: 'google', id: id!.trim(), name: name!.trim(), efforts: [], defaultEffort: null }))
+  return models.length ? [{ provider: 'google', id: null, name: '', efforts: [], defaultEffort: null }, ...models] : []
 }
 
 /** Por precio de salida (US$ por millón): es lo que más pesa en tareas de código largas. */
@@ -71,11 +81,14 @@ export interface CatalogDeps {
   hasOpenRouterKey: () => boolean
   codexEnv: () => Promise<Record<string, string>>
   codexBin: () => Promise<string | null>
+  googleEnv: () => Promise<Record<string, string>>
+  googleBin: () => Promise<string | null>
   fetchImpl?: typeof fetch
 }
 
 export function createModelCatalog(d: CatalogDeps) {
   let codex: ModelOption[] | null = null
+  let google: ModelOption[] | null = null
   const fetchImpl = d.fetchImpl ?? fetch
 
   function readCache(): { at: number; models: ModelOption[] } | null {
@@ -119,13 +132,24 @@ export function createModelCatalog(d: CatalogDeps) {
     return { models: codex }
   }
 
+  async function googleList(refresh: boolean): Promise<{ models: ModelOption[]; error?: string }> {
+    if (google && !refresh) return { models: google }
+    const bin = await d.googleBin()
+    if (!bin) return { models: [], error: 'not_installed' }
+    const r = await run(bin, ['models'], { env: await d.googleEnv(), timeoutMs: 20_000 })
+    google = parseAgyModels(r.stdout)
+    // Sin modelos no hay forma de distinguir "sin sesión" de "sin red": se avisa lo primero y el botón de conectar abre la terminal de agy.
+    return google.length ? { models: google } : { models: [], error: 'not_logged_in' }
+  }
+
   return {
     async list(refresh = false): Promise<ModelCatalog> {
-      const [c, o] = await Promise.all([codexList(refresh), openrouter(refresh)])
+      const [c, g, o] = await Promise.all([codexList(refresh), googleList(refresh), openrouter(refresh)])
       const errors: ModelCatalog['errors'] = {}
       if (c.error) errors.codex = c.error
+      if (g.error) errors.google = g.error
       if (o.error) errors.openrouter = o.error
-      return { claude: claudeModels('claude'), codex: c.models, openrouter: o.models, errors }
+      return { claude: claudeModels('claude'), codex: c.models, google: g.models, openrouter: o.models, errors }
     }
   }
 }

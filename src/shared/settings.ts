@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // El modelo y el esfuerzo terminan como argumentos del CLI: nunca pueden empezar con "-" (no inyectan flags).
 export const modelChoiceSchema = z.object({
-  provider: z.enum(['claude', 'codex', 'openrouter', 'anthropic']),
+  provider: z.enum(['claude', 'codex', 'google', 'openrouter', 'anthropic']),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/).max(200).nullable(),
   effort: z.string().regex(/^[a-z]+$/).max(20).nullable()
 })

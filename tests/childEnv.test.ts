@@ -87,3 +87,14 @@ describe('buildChildEnv', () => {
     expect(text).toContain('ANTHROPIC_AUTH_TOKEN=••••')
   })
 })
+
+describe('buildChildEnv: Google (agy)', () => {
+  it('sin keys ni credenciales de Google/Gemini/Anthropic/OpenAI aunque se permitan desde Ajustes', () => {
+    const b = { ...base, GEMINI_API_KEY: 'g', GOOGLE_API_KEY: 'g', GOOGLE_APPLICATION_CREDENTIALS: '/c.json' }
+    const env = buildChildEnv({ id: 'google', session: { AKARI_TASK_ID: 't' }, extraAllow: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'] }, { openrouterKey: OR_KEY }, b)
+    expect(Object.keys(env).filter((k) => /^(ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_)/.test(k))).toEqual([])
+    expect(env.HOME).toBe('/home/u')
+    expect(env.AKARI_TASK_ID).toBe('t')
+    expect(Object.values(env)).not.toContain(OR_KEY)
+  })
+})

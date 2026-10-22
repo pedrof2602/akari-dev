@@ -32,7 +32,7 @@ export function Composer() {
   const [issueOpen, setIssueOpen] = useState(false)
   const [pendingId, setPendingId] = useState(newId)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const commands = useSlashCommands(projectId, model.provider !== 'codex')
+  const commands = useSlashCommands(projectId, model.provider === 'claude' || model.provider === 'openrouter' || model.provider === 'anthropic')
   const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, placement: 'below' })
   const att = useAttachments()
 

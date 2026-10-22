@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createModelCatalog, parseCodexCatalog, parseOpenRouter, tierOf } from '../src/main/models'
+import { createModelCatalog, parseAgyModels, parseCodexCatalog, parseOpenRouter, tierOf } from '../src/main/models'
 import { invokeSchemas } from '../src/shared/ipc'
 
 const or = {
@@ -39,6 +39,16 @@ describe('catálogo de modelos', () => {
     expect(m[2]!.efforts).toEqual(['low', 'high'])
   })
 
+  it('agy models: una línea "id<TAB>nombre" por modelo; sin modelos = sin sesión', () => {
+    const out = 'Fetching available models...\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-sonnet-4-6\tClaude Sonnet 4.6 (Thinking)\n'
+    expect(parseAgyModels(out).map((m) => [m.provider, m.id, m.name])).toEqual([
+      ['google', null, ''],
+      ['google', 'gemini-3.8-flash-high', 'Gemini 3.8 Flash (High)'],
+      ['google', 'claude-sonnet-4-6', 'Claude Sonnet 4.6 (Thinking)']
+    ])
+    expect(parseAgyModels('Fetching available models...\n')).toEqual([])
+  })
+
   it('sin key de OpenRouter no hace ninguna petición', async () => {
     let calls = 0
     const cat = createModelCatalog({
@@ -46,6 +56,8 @@ describe('catálogo de modelos', () => {
       hasOpenRouterKey: () => false,
       codexEnv: async () => ({}),
       codexBin: async () => null,
+      googleEnv: async () => ({}),
+      googleBin: async () => null,
       fetchImpl: (async () => {
         calls++
         return new Response('{}')
@@ -53,13 +65,13 @@ describe('catálogo de modelos', () => {
     })
     const r = await cat.list()
     expect(calls).toBe(0)
-    expect(r.errors).toEqual({ openrouter: 'no_key', codex: 'not_installed' })
+    expect(r.errors).toEqual({ openrouter: 'no_key', codex: 'not_installed', google: 'not_installed' })
     expect(r.claude.map((x) => x.id)).toEqual([null, 'fable', 'opus', 'sonnet', 'haiku'])
   })
 
   it('sin red usa la última lista guardada', async () => {
     const cacheFile = join(mkdtempSync(join(tmpdir(), 'akari-models-')), 'c.json')
-    const deps = { cacheFile, hasOpenRouterKey: () => true, codexEnv: async () => ({}), codexBin: async () => null }
+    const deps = { cacheFile, hasOpenRouterKey: () => true, codexEnv: async () => ({}), codexBin: async () => null, googleEnv: async () => ({}), googleBin: async () => null }
     await createModelCatalog({ ...deps, fetchImpl: (async () => new Response(JSON.stringify(or))) as typeof fetch }).list()
     const offline = createModelCatalog({ ...deps, fetchImpl: (async () => { throw new Error('net') }) as typeof fetch })
     const r = await offline.list(true)

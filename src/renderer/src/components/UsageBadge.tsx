@@ -8,7 +8,7 @@ import type { LimitWindow, Provider, ProviderUsage } from '../../../shared/types
 // Cupo o gasto del proveedor con el que estás trabajando: Claude y ChatGPT muestran sus ventanas de cupo,
 // OpenRouter y la API de Anthropic el gasto del mes contra tu tope.
 
-const REFRESH: Record<Provider, number> = { claude: 0, codex: 2 * 60_000, openrouter: 60_000, anthropic: 60_000 }
+const REFRESH: Record<Provider, number> = { claude: 0, codex: 2 * 60_000, google: 0, openrouter: 60_000, anthropic: 60_000 }
 
 export function useProviderUsage(provider: Provider): ProviderUsage | null {
   const [u, setU] = useState<ProviderUsage | null>(null)
@@ -89,7 +89,7 @@ export function UsageBadge({ provider, quiet }: { provider: Provider; quiet?: bo
   }
 
   // Sin datos todavía: Claude informa su cupo recién cuando corre una tarea con la suscripción.
-  const hint = u.error === 'no_session' ? t('usage.claudeLater') : u.error === 'not_logged_in' ? t('usage.codexLogin') : u.error === 'no_key' ? null : t('usage.unavailable')
+  const hint = u.error === 'no_session' ? t('usage.claudeLater') : u.error === 'not_logged_in' ? t('usage.codexLogin') : u.error === 'no_key' || u.error === 'no_quota_info' ? null : t('usage.unavailable')
   return hint && !quiet ? (
     <span className="usage-badge muted" title={hint}>
       {hint}

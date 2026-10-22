@@ -140,7 +140,7 @@ export function ChatView({ task, inputFocusTick, draft }: { task: Task; inputFoc
   }, [entries, task.pendingApproval])
 
   const groups = useMemo(() => group(entries), [entries])
-  const commands = useSlashCommands(task.projectId, task.provider !== 'codex')
+  const commands = useSlashCommands(task.projectId, task.provider !== 'codex' && task.provider !== 'google')
   const slash = useSlashMenu({ text, setText, inputRef, commands, placement: 'above' })
   const att = useAttachments()
   const working = task.status === 'working' || task.status === 'preparing'

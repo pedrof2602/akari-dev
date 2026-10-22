@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Settings } from '../shared/settings'
-import type { ModelChoice, Recipe, RecipeNode, RecipeRun, Task } from '../shared/types'
+import { runsInTerminal, type ModelChoice, type Recipe, type RecipeNode, type RecipeRun, type Task } from '../shared/types'
 import type { Store } from './db'
 import { git, worktreeTree } from './git'
 import { TaskError, type TaskManager } from './tasks'
@@ -96,7 +96,7 @@ export function resolveModel(m: ModelChoice | null, s: Pick<Settings, 'newTaskMo
  * tu suscripción de Claude (todo lo que usa la suscripción corre con tu aprobación, REGLA DURA 2).
  */
 export function waitsForApproval(done: RecipeNode, next: ModelChoice): boolean {
-  return done.run === 'interactive' || next.provider === 'claude'
+  return done.run === 'interactive' || runsInTerminal(next.provider)
 }
 
 export interface RecipesDeps {
@@ -185,13 +185,13 @@ export function createRecipes(d: RecipesDeps) {
 
     /** Una rutina no puede arrancar con tu suscripción de Claude: eso corre siempre con tu aprobación (REGLA DURA 2). */
     startsWithClaude(recipeId: string): boolean {
-      return resolveModel(mustRecipe(recipeId).nodes[0]!.model, d.settings()).provider === 'claude'
+      return runsInTerminal(resolveModel(mustRecipe(recipeId).nodes[0]!.model, d.settings()).provider)
     },
 
     /** `previous`: resultado de la receta anterior de una cadena. `routineId`/`depth`: quién la arrancó y cuántos eslabones lleva. */
     async start(input: { recipeId: string; projectId: string; goal: string; id?: string; images?: string[]; previous?: string; routineId?: string; depth?: number }): Promise<Task> {
       const recipe = mustRecipe(input.recipeId)
-      if (input.routineId && resolveModel(recipe.nodes[0]!.model, d.settings()).provider === 'claude') throw new TaskError('routine_claude')
+      if (input.routineId && runsInTerminal(resolveModel(recipe.nodes[0]!.model, d.settings()).provider)) throw new TaskError('routine_claude')
       const lack = missing(recipe.nodes)
       if (lack.length) throw new TaskError('recipe_missing', lack.join(', '))
       const runId = randomUUID()

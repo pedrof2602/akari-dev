@@ -160,6 +160,8 @@ export function createUsage(d: UsageDeps) {
     async get(provider: ProviderUsage['provider'], refresh = false): Promise<ProviderUsage> {
       if (provider === 'claude') return { provider, subscription: claude, ...(claude ? {} : { error: 'no_session' }) }
       if (provider === 'codex') return codexUsage(refresh)
+      // agy no informa su cupo por ningún canal oficial: solo se muestra el plan que declara su terminal.
+      if (provider === 'google') return { provider, subscription: null, error: 'no_quota_info' }
       if (provider === 'openrouter') return openrouterUsage(refresh)
       return { provider, spend: localSpend('anthropic') }
     },
