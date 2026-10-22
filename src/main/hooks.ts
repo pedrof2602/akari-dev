@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { dirname, join } from 'node:path'
 
@@ -103,6 +103,35 @@ export function writeSessionSettings(dir: string, sessionId: string, hookCommand
   const statusLine = { type: 'command', command: `${hookCommand} StatusLine`, padding: 0 }
   writeFileSync(file, JSON.stringify({ hooks, statusLine }, null, 2), { mode: 0o600 })
   return file
+}
+
+/**
+ * Hooks de agy en su archivo global (`~/.gemini/config/hooks.json`): agy no acepta un archivo por sesión.
+ * El filtro por tarea lo hace el script: sin `AKARI_HOOK_SOCKET` solo responde y sale. Idempotente, y no pisa un archivo ajeno que no se pueda leer.
+ */
+export function writeAgyHooks(file: string, hookCommand: string): void {
+  let cfg: Record<string, unknown> = {}
+  const before = existsSync(file) ? readFileSync(file, 'utf8') : null
+  if (before !== null) {
+    try {
+      cfg = JSON.parse(before) as Record<string, unknown>
+    } catch {
+      return
+    }
+  }
+  const h = (ev: string) => ({ type: 'command', command: `${hookCommand} ${ev} agy`, timeout: 5 })
+  const tool = (ev: string) => [{ matcher: '', hooks: [h(ev)] }]
+  cfg['akari-dev'] = {
+    SessionStart: [h('SessionStart')],
+    PreInvocation: [h('PreInvocation')],
+    PreToolUse: tool('PreToolUse'),
+    PostToolUse: tool('PostToolUse'),
+    Stop: [h('Stop')]
+  }
+  const after = JSON.stringify(cfg, null, 2)
+  if (after === before) return
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, after)
 }
 
 export function shellQuote(s: string): string {

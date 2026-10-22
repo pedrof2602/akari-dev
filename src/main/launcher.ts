@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync, rmSync } from 'node:fs'
 import { agentPolicy } from '../shared/bots'
@@ -10,7 +11,7 @@ import { createStreamJsonSession } from './agents/streamJson'
 import type { AgentCallbacks, AgentSession, LaunchSpec } from './agents/types'
 import { buildChildEnv, type ModeEnvInput } from './childEnv'
 import { run } from './exec'
-import { HookServer, shellQuote, writeSessionSettings } from './hooks'
+import { HookServer, shellQuote, writeAgyHooks, writeSessionSettings } from './hooks'
 import type { AppPaths } from './paths'
 import type { SecretStore } from './secrets'
 import { TaskError, type Launcher } from './tasks'
@@ -113,7 +114,19 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       const snap = task.botSnapshot
       spec.env = await envFor(task.provider, { AKARI_TASK_ID: task.id }, task.model, snap?.botId)
       if (task.provider === 'codex') return createCodexSession(spec, cb)
-      if (task.provider === 'google') return createGoogleSession(spec, cb)
+      if (task.provider === 'google') {
+        await d.hooks.ensureAlive()
+        const token = d.hooks.register(task.id)
+        spec.env = { ...spec.env, AKARI_HOOK_SOCKET: d.hooks.socketPath, AKARI_HOOK_TOKEN: token }
+        writeAgyHooks(join(homedir(), '.gemini', 'config', 'hooks.json'), `ELECTRON_RUN_AS_NODE=1 ${shellQuote(process.execPath)} ${shellQuote(d.hookScript)}`)
+        return createGoogleSession(spec, {
+          ...cb,
+          signal(s) {
+            if (s.type === 'exit') d.hooks.revoke(token)
+            cb.signal(s)
+          }
+        })
+      }
       // Perfil por API: ve tus habilidades (enlaces) y, si lo activaste, tus MCP; nunca tu sesión de la suscripción.
       // Un bot ve solo las habilidades y los conectores que se le asignaron.
       linkUserSkills(profileDir(d.paths, task.provider, snap?.botId), join(claudeUserDir(base), 'skills'), snap?.skills)

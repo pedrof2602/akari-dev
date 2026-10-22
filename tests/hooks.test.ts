@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { HookServer, writeSessionSettings } from '../src/main/hooks'
+import { HookServer, writeAgyHooks, writeSessionSettings } from '../src/main/hooks'
 import { createQualitySession } from '../src/main/agents/quality'
 import type { AgentSignal } from '../src/main/agents/types'
 import { tmp, waitFor } from './helpers'
@@ -39,6 +39,40 @@ describe('script del hook', () => {
     server.handleLine(JSON.stringify({ token, event: 'Stop', payload: {} }))
     expect(got).toHaveLength(1)
     await server.stop()
+  })
+})
+
+describe('hook de agy', () => {
+  const runAgy = (ev: string, env: Record<string, string>) =>
+    spawnSync(process.execPath, [HOOK, ev, 'agy'], { input: '{"conversationId":"c"}', env: { ...env, ELECTRON_RUN_AS_NODE: '1', PATH: process.env.PATH ?? '' }, encoding: 'utf8', timeout: 5000 })
+  it('responde el JSON que agy exige, también fuera de Akari', () => {
+    expect(runAgy('PreToolUse', {}).stdout).toBe('{"decision":"allow"}')
+    expect(runAgy('Stop', { AKARI_HOOK_SOCKET: join(tmp(), 'nada.sock'), AKARI_HOOK_TOKEN: 'x' }).stdout).toBe('{"decision":"allow"}')
+    expect(runAgy('PostToolUse', {}).stdout).toBe('{}')
+  })
+  it('entrega el evento por el argumento, porque el stdin de agy no lo trae', async () => {
+    const got: string[] = []
+    const sock = join(tmp(), 'a.sock')
+    const server = new HookServer(sock, (_t, m) => got.push(m.event))
+    await server.start()
+    runAgy('Stop', { AKARI_HOOK_SOCKET: sock, AKARI_HOOK_TOKEN: server.register('t1') })
+    await waitFor(() => got.length === 1)
+    expect(got).toEqual(['Stop'])
+    await server.stop()
+  })
+  it('registra sus hooks sin pisar los del usuario y no toca un archivo ilegible', () => {
+    const file = join(tmp(), 'config', 'hooks.json')
+    writeAgyHooks(file, 'CMD')
+    writeAgyHooks(file, 'CMD')
+    const cfg = JSON.parse(readFileSync(file, 'utf8'))
+    expect(cfg['akari-dev'].Stop[0].command).toBe('CMD Stop agy')
+    expect(cfg['akari-dev'].PreToolUse[0].hooks[0].command).toBe('CMD PreToolUse agy')
+    writeFileSync(file, JSON.stringify({ mio: { Stop: [] } }))
+    writeAgyHooks(file, 'CMD')
+    expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual(['mio', 'akari-dev'])
+    writeFileSync(file, '{ roto')
+    writeAgyHooks(file, 'CMD')
+    expect(readFileSync(file, 'utf8')).toBe('{ roto')
   })
 })
 
