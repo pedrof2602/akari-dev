@@ -275,7 +275,7 @@ export function Menu({ label, trigger, items }: { label: string; trigger: ReactN
     <div className="menu" ref={ref}>
       <button type="button" className="btn btn-ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {trigger}
-        <span>{label}</span>
+        <span className="sr-only">{label}</span>
       </button>
       {open && (
         <div className="menu-list" role="menu" ref={listRef} onKeyDown={onKey}>
