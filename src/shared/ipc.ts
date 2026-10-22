@@ -143,6 +143,9 @@ export const invokeSchemas = {
     edges: z.array(z.object({ from: id, to: id })).max(40)
   }),
   'recipes:delete': z.object({ id }),
+  'recipes:hide': z.object({ id }),
+  'recipes:hidden': z.undefined(),
+  'recipes:unhide': z.undefined(),
   'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000), images: images.optional() }),
   'recipes:continue': z.object({ taskId: id }),
   'recipes:stop': z.object({ taskId: id }),

@@ -95,6 +95,16 @@ describe('recetas: de punta a punta (agente simulado)', () => {
     await expect(h.recipes.continue(t.id)).rejects.toThrow('recipe_not_waiting')
   })
 
+  it('borrar desde la tarjeta: una propia se borra, una incluida se oculta y `unhide` la trae de vuelta', () => {
+    const h = harness()
+    h.recipes.save({ id: 'own', name: 'Mía', nodes: steps([OR]), edges: [] })
+    h.recipes.hide('own')
+    h.recipes.hide('fix-bug')
+    expect(h.recipes.list().map((r) => r.id)).toEqual(['plan-build-review'])
+    h.recipes.unhide()
+    expect(h.recipes.list().map((r) => r.id)).toEqual(['plan-build-review', 'fix-bug'])
+  })
+
   it('`previous` llega al primer paso y `onDone` avisa una sola vez, al terminar el último', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())

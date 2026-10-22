@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, ChevronRight, Plus, Trash2, Workflow } from 'lucide-react'
 import { Background, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
@@ -19,6 +19,10 @@ export function RecipesScreen() {
   // Las recetas de un bot se ven y se editan en el bot.
   const recipes = all?.filter((r) => !r.botId) ?? null
   const [editing, setEditing] = useState<Recipe | null>(null)
+  const [deleting, setDeleting] = useState<Recipe | null>(null)
+  const [hidden, setHidden] = useState(0)
+  const loadHidden = async () => setHidden(((await attempt(() => call<string[]>('recipes:hidden'))) ?? []).length)
+  useEffect(() => void loadHidden(), [])
 
   if (editing) return <RecipeEditor recipe={editing} onClose={() => setEditing(null)} onSaved={reload} />
 
@@ -34,6 +38,17 @@ export function RecipesScreen() {
     <div className="screen-frame">
       <Toolbar title={t('nav.recipes')}>
         <Help term="recipe" />
+        {hidden > 0 && (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              await attempt(() => call('recipes:unhide'))
+              await Promise.all([reload(), loadHidden()])
+            }}
+          >
+            {t('recipes.restoreAll')}
+          </Button>
+        )}
         <Button icon={<Plus size={15} aria-hidden />} onClick={() => setEditing(blank())}>
           {t('recipes.create')}
         </Button>
@@ -58,6 +73,7 @@ export function RecipesScreen() {
                 ))}
               </ol>
               <div className="card-foot">
+                <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} aria-label={t('recipes.delete')} title={t('recipes.delete')} onClick={() => setDeleting(r)} />
                 <Button variant="ghost" onClick={() => setEditing(structuredClone(r))}>
                   {t('recipes.customize')}
                 </Button>
@@ -74,6 +90,20 @@ export function RecipesScreen() {
             </article>
           ))}
         </div>
+      )}
+      {deleting && (
+        <Confirm
+          title={t('recipes.deleteTitle', { name: recipeName(t, deleting) })}
+          body={<p>{t(deleting.builtin ? 'recipes.deleteBuiltinBody' : 'recipes.deleteBody')}</p>}
+          confirmLabel={t('recipes.delete')}
+          danger
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await attempt(() => call('recipes:hide', { id: deleting.id }))
+            setDeleting(null)
+            await Promise.all([reload(), loadHidden()])
+          }}
+        />
       )}
       </div>
     </div>
