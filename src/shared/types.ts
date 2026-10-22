@@ -255,6 +255,10 @@ export interface SkillPreview {
   revision: string | null
   /** 'managed': se actualiza; 'unmanaged': ya hay una carpeta con ese nombre que la app no instaló. */
   exists: 'managed' | 'unmanaged' | null
+  /** Comando de dependencias (pip/npm) que el repo pide; solo corre si el usuario lo acepta al instalar. */
+  setup: string | null
+  /** Falta pipx/uv o npm para ese paso: `command` es lo que correría el botón de instalarlo (null si no hay cómo). */
+  setupMissing: { tool: 'pipx' | 'npm'; command: string | null } | null
   /** El repo tiene varias habilidades: elegir una carpeta y pedir otra vista previa. */
   candidates: string[] | null
 }
