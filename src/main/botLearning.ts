@@ -1,3 +1,4 @@
+import { hasThirdPartyData } from './github'
 import { scanSkill } from './skills'
 import type { BotLearning } from '../shared/bots'
 import type { Store } from './db'
@@ -10,9 +11,9 @@ import { TaskError } from './tasks'
 const OLD_MAX = 2000
 const NEW_MAX = 4000
 
-/** Lee el bloque `<aprendizaje><viejo>…</viejo><nuevo>…</nuevo></aprendizaje>` de la última respuesta. */
+/** Lee el ÚLTIMO bloque `<aprendizaje><viejo>…</viejo><nuevo>…</nuevo></aprendizaje>` de la última respuesta: uno citado de un issue viene antes. */
 export function parseLearning(text: string): { oldText: string; newText: string } | null {
-  const block = /<aprendizaje>([\s\S]*?)<\/aprendizaje>/i.exec(text)?.[1]
+  const block = [...text.matchAll(/<aprendizaje>([\s\S]*?)<\/aprendizaje>/gi)].at(-1)?.[1]
   if (!block) return null
   const oldText = /<viejo>([\s\S]*?)<\/viejo>/i.exec(block)?.[1]?.trim() ?? ''
   const newText = /<nuevo>([\s\S]*?)<\/nuevo>/i.exec(block)?.[1]?.trim() ?? ''
@@ -67,8 +68,10 @@ export function createLearnings(d: LearningDeps) {
       if (applyPatch(bot.basePrompt, p.oldText, p.newText) === null) return null
       if (d.store.listLearnings({ botId }).some((x) => x.status === 'pending' && x.oldText === p.oldText && x.newText === p.newText)) return null
       const l = d.store.addLearning({ botId, taskId, ...p, status: 'pending' })
-      // Experto lo aplica solo, pero nunca si el texto nuevo trae algo que el escáner marca (red, secretos, saltear reglas…).
-      if (d.guide() === 'expert' && !scanSkill([{ path: 'aprendizaje', text: p.newText }]).length) apply(l, 'applied')
+      // Experto lo aplica solo, pero nunca si la tarea recibió texto de terceros (issue, PR) ni si el texto nuevo trae algo que el escáner marca (red, secretos, saltear reglas…).
+      const task = d.store.getTask(taskId)
+      const thirdParty = !!task && (task.issueNumber != null || (task.origin === 'trigger' && hasThirdPartyData(task.goal)))
+      if (d.guide() === 'expert' && !thirdParty && !scanSkill([{ path: 'aprendizaje', text: p.newText }]).length) apply(l, 'applied')
       d.changed?.()
       return d.store.getLearning(l.id)!
     },
