@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, RefreshCcw, Search } from 'lucide-react'
 import { call } from '../api'
@@ -51,32 +52,55 @@ export function ModelPicker({ value, onChange, label }: { value: ModelChoice; on
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<CSSProperties>({})
 
   // Posición fija respecto de la ventana: ningún contenedor con scroll lo recorta. Abre hacia donde haya más lugar.
   useLayoutEffect(() => {
     if (!open || !ref.current) return
     const r = ref.current.getBoundingClientRect()
+    const w = Math.min(420, window.innerWidth - 32)
     const below = window.innerHeight - r.bottom - 12
     const above = r.top - 12
-    const left = Math.max(16, Math.min(r.left, window.innerWidth - 436))
+    let left = r.left
+    if (r.left + w > window.innerWidth - 16 && r.right - w >= 16) {
+      left = r.right - w
+    } else if (r.left + w > window.innerWidth - 16) {
+      left = window.innerWidth - w - 16
+    }
+    left = Math.max(16, Math.min(left, window.innerWidth - w - 16))
     setPlace(
       below >= 360 || below >= above
-        ? { left, top: r.bottom + 4, maxHeight: Math.min(560, below) }
-        : { left, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(560, above) }
+        ? { left, top: r.bottom + 4, maxHeight: Math.min(560, below), width: w, zIndex: 60 }
+        : { left, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(560, above), width: w, zIndex: 60 }
     )
   }, [open])
 
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false)
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Escape') setOpen(false)
+        return
+      }
+      const target = e.target as Node
+      if (!ref.current?.contains(target) && !popRef.current?.contains(target)) {
+        setOpen(false)
+      }
+    }
+    const onScrollOrResize = (e: Event) => {
+      if (popRef.current?.contains(e.target as Node)) return
+      setOpen(false)
     }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', close)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
     return () => {
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', close)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
     }
   }, [open])
 
@@ -121,8 +145,9 @@ export function ModelPicker({ value, onChange, label }: { value: ModelChoice; on
         {value.effort && <span className="model-effort">{t(`models.effort.${value.effort}`, { defaultValue: value.effort })}</span>}
         <ChevronDown size={14} aria-hidden />
       </button>
-      {open && (
-        <div className="model-pop" role="dialog" aria-label={label} style={place}>
+      {open &&
+        createPortal(
+          <div ref={popRef} className="model-pop" role="dialog" aria-label={label} style={place}>
           <label className="model-search">
             <Search size={14} aria-hidden />
             <span className="sr-only">{t('models.search')}</span>
@@ -196,7 +221,8 @@ export function ModelPicker({ value, onChange, label }: { value: ModelChoice; on
             </div>
           )}
           <p className="muted small model-foot">{t(`models.runsIn.${value.provider}`)}</p>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
