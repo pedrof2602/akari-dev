@@ -1,7 +1,7 @@
 # Avisos de terceros
 
 ## Código copiado o adaptado
-Ninguno. Akari Dev no incluye código fuente copiado ni adaptado de otros repositorios. Las ideas tomadas de proyectos MIT/Apache-2.0 (Nimbalyst, Vibe Kanban, SDK de Codex, macos_ui, macos-web, liquid-glass-react) se reimplementaron desde cero; ver `docs/research/decisiones-origen.md`.
+Ninguno. Akari Dev no incluye código fuente copiado ni adaptado de otros repositorios. Las ideas tomadas de proyectos MIT/Apache-2.0 (Nimbalyst, Vibe Kanban, SDK de Codex, macos_ui, macos-web, liquid-glass-react) se reimplementaron desde cero.
 
 ## Apple
 La interfaz sigue las Human Interface Guidelines de Apple y usa los valores de color del sistema que publican. No incluye fuentes, íconos ni recursos de Apple: SF Pro y SF Symbols solo se licencian para apps de plataformas de Apple, así que se usan Inter (OFL-1.1) y Lucide (ISC). "macOS" y "Golden Gate" se nombran solo como referencia de estilo.
