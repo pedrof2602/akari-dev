@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -77,6 +77,20 @@ describe('catálogo de modelos', () => {
     const r = await offline.list(true)
     expect(r.errors.openrouter).toBe('offline')
     expect(r.openrouter).toHaveLength(3)
+  })
+
+  it('agy sin sesión sigue avisando en cada consulta y toma la lista apenas inicies sesión', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'akari-models-'))
+    const bin = join(dir, 'agy')
+    const write = (out: string) => writeFileSync(bin, `#!/bin/sh\nprintf '${out}'\n`, { mode: 0o755 })
+    write('Fetching available models...\\n')
+    const cat = createModelCatalog({ cacheFile: join(dir, 'c.json'), hasOpenRouterKey: () => false, codexEnv: async () => ({}), codexBin: async () => null, googleEnv: async () => ({}), googleBin: async () => bin })
+    expect((await cat.list()).errors.google).toBe('not_logged_in')
+    expect((await cat.list()).errors.google).toBe('not_logged_in')
+    write('gemini-3.8-flash-high\\tGemini 3.8 Flash (High)\\n')
+    const r = await cat.list()
+    expect(r.errors.google).toBeUndefined()
+    expect(r.google.map((m) => m.id)).toEqual([null, 'gemini-3.8-flash-high'])
   })
 
   it('el IPC rechaza un modelo o esfuerzo que se pueda leer como flag', () => {

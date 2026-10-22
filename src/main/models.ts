@@ -137,9 +137,12 @@ export function createModelCatalog(d: CatalogDeps) {
     const bin = await d.googleBin()
     if (!bin) return { models: [], error: 'not_installed' }
     const r = await run(bin, ['models'], { env: await d.googleEnv(), timeoutMs: 20_000 })
-    google = parseAgyModels(r.stdout)
+    const models = parseAgyModels(r.stdout)
     // Sin modelos no hay forma de distinguir "sin sesión" de "sin red": se avisa lo primero y el botón de conectar abre la terminal de agy.
-    return google.length ? { models: google } : { models: [], error: 'not_logged_in' }
+    // Una lista vacía no se guarda: así la próxima consulta vuelve a preguntar (y sigue avisando) en lugar de devolver [] sin error.
+    if (!models.length) return { models: [], error: 'not_logged_in' }
+    google = models
+    return { models }
   }
 
   return {
