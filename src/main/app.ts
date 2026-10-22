@@ -177,7 +177,14 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
   }
 
-  const bots = createBots({ store })
+  const bots = createBots({
+    store,
+    paused: (b) => {
+      send('bots:changed', null)
+      send('bots:paused', { id: b.id, name: b.name })
+      if (Notification.isSupported()) new Notification({ title: t(lang(), 'notify.botPaused.title'), body: b.name }).show()
+    }
+  })
   const tasks: TaskManager = new TaskManager({
     store,
     bots,
@@ -356,6 +363,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.addProject(path)
     },
     'project:add': ({ path }) => tasks.addProject(path),
+    'project:addFolder': ({ path }) => tasks.addFolder(path),
     'project:relocate': async ({ projectId }) => {
       const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
       const path = r.filePaths[0]
@@ -515,6 +523,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       const saved = bots.save(b)
       send('bots:changed', null)
       return saved
+    },
+    'bots:setPaused': ({ id, paused }) => {
+      const b = bots.setPaused(id, paused)
+      send('bots:changed', null)
+      return b
     },
     'bots:delete': ({ id }) => {
       bots.remove(id)

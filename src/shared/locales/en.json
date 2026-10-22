@@ -25,7 +25,8 @@
     "skills": "Skills",
     "settings": "Settings",
     "tasks": "Tasks",
-    "library": "Library"
+    "library": "Library",
+    "bots": "Bots"
   },
   "main": {
     "noProjectTitle": "Pick a folder to start",
@@ -286,7 +287,8 @@
     "prBlocked": {
       "no_remote": "The repo has no remote: you can only merge locally.",
       "not_github": "The remote isn't on GitHub.",
-      "gh_not_logged": "GitHub isn't connected"
+      "gh_not_logged": "GitHub isn't connected",
+      "not_git": "This folder doesn't use git."
     },
     "configureGithub": "Set up GitHub",
     "noGithubBody": "Connect GitHub in Settings > Accounts to open pull requests.",
@@ -309,7 +311,15 @@
     "prFailedTitle": "Couldn't create the pull request",
     "copyCommand": "Copy command",
     "noChangesTitle": "This task has no changes",
-    "noChangesBody": "There's nothing to merge. You can keep working or close it."
+    "noChangesBody": "There's nothing to merge. You can keep working or close it.",
+    "applyAccept": "Apply to my folder",
+    "applyTitle": "Apply the changes",
+    "applyChoice": "Apply to your folder",
+    "applyBody": "Copies {{count}} files from the working copy to your folder. If any of them changed in your folder since the copy was made, nothing is touched.",
+    "applied": "Changes applied to your folder",
+    "applySkipped": "Not applied (they are symbolic links): {{files}}",
+    "copyConflictTitle": "{{count}} files changed in your folder",
+    "copyConflictBody": "These files are no longer as they were when the copy was made, so nothing was applied. Review them and ask the bot again, or discard the task."
   },
   "result": {
     "merged": "Merged into your branch · commit {{commit}}",
@@ -413,7 +423,11 @@
     "bot_not_in_project": "That bot belongs to another project.",
     "bot_name_taken": "There is already a bot with that name: pick another.",
     "bot_name_invalid": "The bot name needs letters or numbers.",
-    "multiple_bots": "A task has one bot only. Keep a single mention or create another task."
+    "multiple_bots": "A task has one bot only. Keep a single mention or create another task.",
+    "bot_cap_reached": "The bot {{detail}} reached its monthly limit and is paused. Raise the limit or resume it from Bots.",
+    "not_git_bot_only": "This folder has no git: only a bot can work in it. Assign the task to a bot.",
+    "folder_too_big": "The folder is too big to copy (maximum {{detail}}).",
+    "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}"
   },
   "project": {
     "init": {
@@ -425,7 +439,9 @@
       "gitignore": "A .gitignore with node_modules/ and .env will be created.",
       "secretsTitle": "Some files look like secrets",
       "bigTitle": "Some files are larger than 50 MB",
-      "confirm": "Initialize"
+      "confirm": "Initialize",
+      "noGit": "Use without git (bots only)",
+      "noGitNote": "Without git only a bot can work here: it works on a copy and you decide which changes to apply to your folder."
     }
   },
   "issues": {
@@ -783,6 +799,9 @@
     },
     "no_quota": {
       "title": "A task ran out of quota"
+    },
+    "botPaused": {
+      "title": "A bot was paused: it reached its limit"
     }
   },
   "quit": {
@@ -1006,6 +1025,22 @@
       "connectors": "Connectors",
       "memory": "Memory",
       "none": "None"
-    }
+    },
+    "pausedToast": "The bot {{name}} reached its limit and is paused.",
+    "pausedOpen": "See bots",
+    "errorTitle": "I couldn't load the bots",
+    "errorBody": "Try again. Your bots are still saved.",
+    "emptyTitle": "You don't have any bots yet",
+    "emptyBody": "A bot is a specialist (Tester, Reviewer, Infra…) you assign specific tasks to.",
+    "status": {
+      "paused": "Paused",
+      "pausedBudget": "Paused: reached its limit"
+    },
+    "scopeGlobal": "All projects",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The bot, its trigger and its recipes are deleted. The tasks it already did stay."
   }
 }

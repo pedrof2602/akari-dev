@@ -173,6 +173,7 @@ export function createRecipes(d: RecipesDeps) {
     list,
 
     save(r: Omit<Recipe, 'builtin'>): Recipe {
+      if (r.botId && !d.store.getBot(r.botId)) throw new TaskError('bot_not_found')
       const recipe = { ...r, builtin: BUILTIN_RECIPES.some((b) => b.id === r.id) }
       d.store.saveRecipe(recipe)
       return recipe

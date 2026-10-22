@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, GitMerge, GitPullRequest, Sparkles, BarChart3 } from 'lucide-react'
+import { ChevronRight, FolderInput, GitMerge, GitPullRequest, Sparkles, BarChart3 } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText, updateSettings } from '../lib'
 import { setState, toast, useStore } from '../store'
@@ -10,9 +10,9 @@ import { DiffView } from './DiffView'
 import { orphanToast } from './TaskDetail'
 
 type AcceptResult =
-  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[] }
+  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
   | { ok: false; reason: 'branch_mismatch'; current: string | null; base: string }
-  | { ok: false; reason: 'dirty_overlap' | 'conflict'; files: string[] }
+  | { ok: false; reason: 'dirty_overlap' | 'conflict' | 'copy_conflict'; files: string[] }
   | { ok: false; reason: 'commit_failed'; output: string }
   | { ok: false; reason: 'push_failed' | 'pr_failed'; output: string; command: string }
   | { ok: false; reason: 'no_github' }
@@ -52,7 +52,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
     if (r.ok) {
       setAccept(false)
       orphanToast(task.id, r.orphans, t)
-      toast({ kind: 'success', text: kind === 'merge' ? t('review.merged') : t('review.prCreated') })
+      toast({ kind: 'success', text: data?.kind === 'copy' ? t('review.applied') : kind === 'merge' ? t('review.merged') : t('review.prCreated'), detail: r.skipped?.length ? t('review.applySkipped', { files: r.skipped.join(', ') }) : undefined })
       if (kind === 'pr' && r.task.prUrl) void call('app:openExternal', { url: r.task.prUrl })
       setState({ detailMode: 'conversation' })
     } else {
@@ -164,7 +164,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
 
       <footer className="review-actions">
         <Button variant="primary" onClick={() => setAccept(true)}>
-          {t('review.accept')}
+          {t(data.kind === 'copy' ? 'review.applyAccept' : 'review.accept')}
         </Button>
         <Button onClick={onKeepWorking}>{t('review.keepWorking')}</Button>
         <Button variant="ghost" onClick={onDiscard}>
@@ -174,8 +174,19 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
       </footer>
 
       {accept && (
-        <Dialog title={t('review.acceptTitle')} onClose={() => setAccept(false)}>
+        <Dialog title={t(data.kind === 'copy' ? 'review.applyTitle' : 'review.acceptTitle')} onClose={() => setAccept(false)}>
           <div className="choices">
+            {data.kind === 'copy' ? (
+              <button type="button" className="choice" onClick={() => void merge()} disabled={!!busy} data-autofocus>
+                <FolderInput size={20} aria-hidden />
+                <span>
+                  <strong>{t('review.applyChoice')}</strong>
+                  <span className="muted small">{t('review.applyBody', { count: data.files.length })}</span>
+                </span>
+                {busy === 'merge' && <Spinner />}
+              </button>
+            ) : (
+              <>
             <button type="button" className="choice" onClick={() => void merge()} disabled={!!busy} data-autofocus>
               <GitMerge size={20} aria-hidden />
               <span>
@@ -198,6 +209,8 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
               <button type="button" className="link" onClick={() => setState({ view: 'settings', settingsTab: 'accounts' })}>
                 {t('review.configureGithub')}
               </button>
+            )}
+              </>
             )}
           </div>
         </Dialog>
@@ -300,6 +313,13 @@ function AcceptProblem({
           }
         >
           <pre className="code-block">{problem.output}</pre>
+        </Dialog>
+      )
+    case 'copy_conflict':
+      return (
+        <Dialog title={t('review.copyConflictTitle', { count: problem.files.length })} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('common.understood')}</Button>}>
+          <p>{t('review.copyConflictBody')}</p>
+          <pre className="code-block">{problem.files.join('\n')}</pre>
         </Dialog>
       )
     case 'no_github':

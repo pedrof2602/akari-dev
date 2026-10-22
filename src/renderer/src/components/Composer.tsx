@@ -15,6 +15,9 @@ import { PopUp } from './PopUp'
 import { AttachButton, AttachmentStrip, useAttachments } from './Attachments'
 import { BotIcon, DegradeList, degradations, useBots } from './botParts'
 
+// Errores que reintentar no arregla: hay que cambiar algo antes.
+const NO_RETRY = new Set(['no_commits', 'not_repo', 'not_git_bot_only', 'multiple_bots', 'bot_paused', 'bot_cap_reached', 'bot_not_found', 'folder_too_big'])
+
 export function Composer() {
   const { t } = useTranslation()
   const guide = useGuide()
@@ -91,7 +94,7 @@ export function Composer() {
       setPendingId(newId())
     } catch (e) {
       const err = errorText(e)
-      const action = fixAction(err.code) ?? (err.code === 'no_commits' || err.code === 'not_repo' ? undefined : { label: t('common.retry'), run: () => void start() })
+      const action = fixAction(err.code) ?? (NO_RETRY.has(err.code) ? undefined : { label: t('common.retry'), run: () => void start() })
       toast({ kind: 'error', text: err.text, detail: guide === 'expert' ? err.detail : undefined, actions: action ? [action] : undefined })
     } finally {
       setBusy(false)

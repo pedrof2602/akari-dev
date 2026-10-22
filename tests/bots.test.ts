@@ -12,7 +12,7 @@ const input = (o: Partial<BotInput> = {}): BotInput => ({
   projectId: null, name: 'Tester', icon: 'test-tube', description: 'Escribe tests', basePrompt: 'Escribí tests para lo que cambió.',
   suggested: OR, autonomy: 'auto', expert: { web: true }, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null, ...o
 })
-const bot = (name: string): Bot => ({ ...input({ name }), id: name, routine: null, paused: false, pausedReason: null, origin: 'user', approved: true, createdAt: 0, updatedAt: 0 })
+const bot = (name: string): Bot => ({ ...input({ name }), id: name, routine: null, pending: null, paused: false, pausedReason: null, origin: 'user', approved: true, createdAt: 0, updatedAt: 0 })
 const policy = (autonomy: 'read' | 'ask' | 'auto', provider: Parameters<typeof agentPolicy>[1], extra: Partial<Parameters<typeof agentPolicy>[0]> = {}) =>
   agentPolicy({ autonomy, skills: [], connectors: [], expert: { web: true }, ...extra }, provider)
 

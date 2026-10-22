@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
-import type { Bot } from '../shared/bots'
+import type { AuditEntry, Bot, BotPending } from '../shared/bots'
 import { migrateRoutinesToBots } from './botMigration'
 import { FINAL_STATUSES, type ChatEntry, type Project, type Provider, type Recipe, type RecipeNode, type Routine, type Task, type TaskStatus } from '../shared/types'
 
@@ -63,7 +63,13 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE routines ADD COLUMN bot_id TEXT;
    ALTER TABLE tasks ADD COLUMN bot_id TEXT;
    ALTER TABLE tasks ADD COLUMN bot_snapshot_json TEXT;
-   ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual';`
+   ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual';`,
+  // v6: carpetas sin git (solo bots) y tareas que trabajan sobre una copia.
+  `ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'git';
+   ALTER TABLE tasks ADD COLUMN workdir_kind TEXT NOT NULL DEFAULT 'worktree';`,
+  // v7: lo que pide un bot importado hasta que se aprueba, y el registro de auditoría de bots.
+  `ALTER TABLE bots ADD COLUMN pending_json TEXT;
+   CREATE TABLE bot_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT, ts INTEGER NOT NULL, action TEXT NOT NULL, source TEXT NOT NULL, detail TEXT NOT NULL);`
 ]
 
 /** Pasos de datos que corren dentro de la transacción de una migración (índice = versión que se alcanza − 1). */
@@ -106,6 +112,7 @@ function toTask(r: Row): Task {
     botId: (r.bot_id as string) ?? null,
     botSnapshot: r.bot_snapshot_json ? JSON.parse(r.bot_snapshot_json as string) : null,
     origin: r.origin === 'trigger' ? 'trigger' : 'manual',
+    workdirKind: r.workdir_kind === 'copy' ? 'copy' : 'worktree',
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number
   }
@@ -117,7 +124,7 @@ const TASK_COLS: Record<keyof Task, string> = {
   agentSessionId: 'agent_session_id', agentVersion: 'agent_version', recipeId: 'recipe_id', recipeStep: 'recipe_step',
   issueNumber: 'issue_number', issueUrl: 'issue_url', summary: 'summary', prUrl: 'pr_url', mergeCommit: 'merge_commit',
   error: 'error_json', pendingApproval: 'pending_json', approximate: 'approximate', costUsd: 'cost_usd',
-  botId: 'bot_id', botSnapshot: 'bot_snapshot_json', origin: 'origin',
+  botId: 'bot_id', botSnapshot: 'bot_snapshot_json', origin: 'origin', workdirKind: 'workdir_kind',
   createdAt: 'created_at', updatedAt: 'updated_at'
 }
 
@@ -165,6 +172,7 @@ export class Store {
       path: r.path as string,
       name: r.name as string,
       defaultBranch: (r.default_branch as string) ?? null,
+      kind: r.kind === 'folder' ? 'folder' : 'git',
       createdAt: r.created_at as number
     }))
   }
@@ -173,8 +181,8 @@ export class Store {
   }
   insertProject(p: Project): void {
     this.db
-      .prepare('INSERT INTO projects (id, path, name, default_branch, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(p.id, p.path, p.name, p.defaultBranch, p.createdAt)
+      .prepare('INSERT INTO projects (id, path, name, default_branch, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(p.id, p.path, p.name, p.defaultBranch, p.kind, p.createdAt)
   }
   updateProjectPath(id: string, path: string): void {
     this.db.prepare('UPDATE projects SET path = ? WHERE id = ?').run(path, id)
@@ -267,6 +275,18 @@ export class Store {
         : this.db.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS s FROM spend WHERE substr(day, 1, 7) = ?').get(month)
     ) as Row
     return r.s as number
+  }
+  /** Gasto del mes (YYYY-MM) de las tareas de un bot. */
+  botMonthSpend(botId: string, month: string): number {
+    const r = this.db.prepare('SELECT COALESCE(SUM(s.cost_usd), 0) AS s FROM spend s JOIN tasks t ON t.id = s.task_id WHERE t.bot_id = ? AND substr(s.day, 1, 7) = ?').get(botId, month) as Row
+    return r.s as number
+  }
+  /** Tareas de un bot que arrancó su disparador en el mes con ese proveedor (ejecuciones desatendidas). */
+  botTriggerRuns(botId: string, month: string, provider: Provider): number {
+    const r = this.db
+      .prepare("SELECT COUNT(*) AS n FROM tasks WHERE bot_id = ? AND provider = ? AND origin = 'trigger' AND strftime('%Y-%m', created_at / 1000, 'unixepoch') = ?")
+      .get(botId, provider, month) as Row
+    return r.n as number
   }
   usageByProvider(month: string): { provider: Provider; tasks: number; minutes: number; costUsd: number }[] {
     const tasks = this.db
@@ -398,6 +418,7 @@ export class Store {
       origin: r.origin as string,
       approved: !!r.approved,
       routine: routines.find((x) => x.botId === r.id) ?? null,
+      pending: r.pending_json ? JSON.parse(r.pending_json as string) : null,
       createdAt: r.created_at as number,
       updatedAt: r.updated_at as number
     }))
@@ -405,7 +426,7 @@ export class Store {
   getBot(id: string): Bot | undefined {
     return this.listBots().find((b) => b.id === id)
   }
-  saveBot(b: Omit<Bot, 'routine' | 'createdAt' | 'updatedAt'>): void {
+  saveBot(b: Omit<Bot, 'routine' | 'pending' | 'createdAt' | 'updatedAt'>): void {
     const now = Date.now()
     this.db
       .prepare(
@@ -424,6 +445,16 @@ export class Store {
         skills: JSON.stringify(b.skills), connectors: JSON.stringify(b.connectors), cap: b.monthlyCapUsd, runs: b.codexRunsCap,
         paused: b.paused ? 1 : 0, reason: b.pausedReason, origin: b.origin, approved: b.approved ? 1 : 0, now
       })
+  }
+  setBotPending(id: string, pending: BotPending | null): void {
+    this.db.prepare('UPDATE bots SET pending_json = ? WHERE id = ?').run(pending ? JSON.stringify(pending) : null, id)
+  }
+  addAudit(e: Omit<AuditEntry, 'id' | 'ts'>): void {
+    this.db.prepare('INSERT INTO bot_audit (bot_id, ts, action, source, detail) VALUES (?, ?, ?, ?, ?)').run(e.botId, Date.now(), e.action, e.source, e.detail)
+  }
+  listAudit(botId?: string): AuditEntry[] {
+    const rows = (botId ? this.db.prepare('SELECT * FROM bot_audit WHERE bot_id = ? ORDER BY id DESC').all(botId) : this.db.prepare('SELECT * FROM bot_audit ORDER BY id DESC LIMIT 200').all()) as Row[]
+    return rows.map((r) => ({ id: r.id as number, botId: (r.bot_id as string) ?? null, ts: r.ts as number, action: r.action as AuditEntry['action'], source: r.source as string, detail: r.detail as string }))
   }
   /** Borra el bot, su disparador y sus recetas; las tareas ya hechas quedan (con su foto de lo que recibió). */
   deleteBot(id: string): void {

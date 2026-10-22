@@ -48,6 +48,18 @@ export function useAddProject(onAdded?: (p: Project) => void) {
     }
   }
 
+  /** Carpeta sin git: solo la usan bots, que trabajan sobre una copia. */
+  const useWithoutGit = async () => {
+    if (!pending) return
+    setBusy(true)
+    const p = await attempt(() => call<Project>('project:addFolder', { path: pending.path }))
+    setBusy(false)
+    if (p) {
+      setPending(null)
+      added(p)
+    }
+  }
+
   const dialog = pending && (
     <Dialog
       title={t('project.init.title')}
@@ -57,6 +69,11 @@ export function useAddProject(onAdded?: (p: Project) => void) {
           <Button variant="ghost" onClick={() => setPending(null)}>
             {t('common.cancel')}
           </Button>
+          {!pending.repo && (
+            <Button busy={busy} onClick={useWithoutGit} title={t('project.init.noGitNote')}>
+              {t('project.init.noGit')}
+            </Button>
+          )}
           <Button variant="primary" busy={busy} onClick={confirmInit}>
             {t('project.init.confirm')}
           </Button>
@@ -65,6 +82,7 @@ export function useAddProject(onAdded?: (p: Project) => void) {
     >
       <p>{pending.repo ? t('project.init.noCommits') : t('project.init.notRepo')}</p>
       <p className="mono small">{pending.path}</p>
+      {!pending.repo && <p className="muted small">{t('project.init.noGitNote')}</p>}
       <ul className="plain-list">
         <li>{t('project.init.files', { count: pending.preview.files })}</li>
         {pending.preview.createsGitignore && <li>{t('project.init.gitignore')}</li>}

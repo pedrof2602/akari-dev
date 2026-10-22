@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { wrapBotPrompt, type BotSnapshot } from '../shared/bots'
-import type { ChatEntry, FileChange, ModelChoice, Project, ReviewData, Task, TaskStatus } from '../shared/types'
+import type { ChatEntry, FileChange, ModelChoice, Project, Provider, ReviewData, Task, TaskStatus } from '../shared/types'
 import type { Settings } from '../shared/settings'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
 import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } from './agents/types'
@@ -17,6 +17,7 @@ import {
 import { commandsHash, loadProjectCommands, runCommands, type ProjectCommands } from './projectConfig'
 import { processesInDir } from './procTree'
 import { collectDiffs, diffForSummary, diffStats } from './review'
+import { applyCopy, createCopy } from './copyFolder'
 
 // Spec: tareas-y-worktrees.md, estado-del-agente.md, revision-y-git.md, procesos-y-terminales.md.
 
@@ -59,7 +60,13 @@ export interface TaskManagerDeps {
   /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
   budget?: { check(t: Task): Promise<void> }
   /** Bots: la foto de lo que recibe el bot de una tarea (lanza si no existe, no es de ese proyecto o está pausado). */
-  bots?: { snapshot(botId: string, projectId: string): BotSnapshot }
+  bots?: {
+    snapshot(botId: string, projectId: string, ctx?: { provider: Provider; origin: 'manual' | 'trigger' }): BotSnapshot
+    /** Lanza si el bot está pausado o ya llegó a su tope de gasto con este proveedor. */
+    check(botId: string, provider: Provider): void
+    /** ¿Llegó al tope con lo gastado hasta ahora? Si sí, el bot queda pausado y se avisa. */
+    overCap(botId: string, provider: Provider): boolean
+  }
 }
 
 export class TaskError extends Error {
@@ -94,7 +101,7 @@ export interface CreateTaskInput {
 }
 
 export type AcceptResult =
-  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[] }
+  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
   | { ok: false; reason: 'branch_mismatch'; current: string | null; base: string }
   | { ok: false; reason: 'dirty_overlap'; files: string[] }
   | { ok: false; reason: 'conflict'; files: string[] }
@@ -102,6 +109,7 @@ export type AcceptResult =
   | { ok: false; reason: 'push_failed'; output: string; command: string }
   | { ok: false; reason: 'pr_failed'; output: string; command: string }
   | { ok: false; reason: 'no_github' }
+  | { ok: false; reason: 'copy_conflict'; files: string[] }
 
 const ACTIVE: TaskStatus[] = ['preparing', 'working', 'needs_approval', 'integrating']
 
@@ -144,14 +152,27 @@ export class TaskManager {
     const info = await this.inspectFolder(abs)
     if (!info.repo) throw new TaskError('not_repo')
     const top = (await git(abs, ['rev-parse', '--show-toplevel'])).stdout.trim() || abs
-    const p: Project = { id: randomUUID(), path: top, name: basename(top), defaultBranch: await currentBranch(top), createdAt: Date.now() }
+    const p: Project = { id: randomUUID(), path: top, name: basename(top), defaultBranch: await currentBranch(top), kind: 'git', createdAt: Date.now() }
     if (this.d.store.listProjects().some((x) => x.path === top)) return this.d.store.listProjects().find((x) => x.path === top)!
+    this.d.store.insertProject(p)
+    return p
+  }
+
+  /** Carpeta sin git: solo la usan bots, que trabajan sobre una copia. Si ya es un repo, se agrega como siempre. */
+  async addFolder(path: string): Promise<Project> {
+    const abs = resolve(path)
+    if (!existsSync(abs) || !statSync(abs).isDirectory()) throw new TaskError('folder_missing', abs)
+    if ((await this.inspectFolder(abs)).repo) return this.addProject(abs)
+    const existing = this.d.store.listProjects().find((p) => p.path === abs)
+    if (existing) return existing
+    const p: Project = { id: randomUUID(), path: abs, name: basename(abs), defaultBranch: null, kind: 'folder', createdAt: Date.now() }
     this.d.store.insertProject(p)
     return p
   }
 
   projectCommands(projectId: string): ProjectCommands {
     const p = this.mustProject(projectId)
+    if (p.kind === 'folder') return { setup: [], teardown: [], run: [] }
     return loadProjectCommands(p.path, join(this.d.overridesDir, `${p.id}.json`))
   }
 
@@ -164,14 +185,20 @@ export class TaskManager {
     if (existing) return existing
     const project = this.mustProject(input.projectId)
     if (!existsSync(project.path)) throw new TaskError('project_missing', project.path)
-    if (!(await isRepo(project.path))) throw new TaskError('not_repo')
-    if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
+    const folder = project.kind === 'folder'
+    if (folder) {
+      // Sin git no hay worktree ni integración: solo un bot puede trabajar acá, sobre una copia.
+      if (!input.botId) throw new TaskError('not_git_bot_only')
+    } else {
+      if (!(await isRepo(project.path))) throw new TaskError('not_repo')
+      if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
+    }
     if (input.sandbox) this.sandboxes.set(id, input.sandbox)
     // Antes de crear la copia: un bot pausado o inexistente no deja nada a medias.
     let botSnapshot: BotSnapshot | null = null
     if (input.botId) {
       if (!this.d.bots) throw new TaskError('bot_not_found')
-      botSnapshot = this.d.bots.snapshot(input.botId, project.id)
+      botSnapshot = this.d.bots.snapshot(input.botId, project.id, { provider: input.model.provider, origin: input.origin ?? 'manual' })
     }
 
     let fresh = true
@@ -181,15 +208,30 @@ export class TaskManager {
         fresh = false
         return again
       }
-      const baseRef = input.baseRef || (await currentBranch(project.path)) || 'HEAD'
-      const baseCommit = await revParse(project.path, baseRef)
       const root = join(this.d.worktreeRoot, project.id)
-      const slug = await uniqueSlug(project.path, slugify(input.goal), root)
-      const branch = `tarea/${slug}`
-      const worktreePath = join(root, slug)
-      const { warning } = await addWorktree(project.path, branch, worktreePath, baseCommit).catch((e: Error) => {
-        throw new TaskError(/No space left/i.test(e.message) ? 'disk_full' : 'worktree_failed', e.message)
-      })
+      let baseRef = 'copia'
+      let baseCommit: string
+      let branch = 'copia'
+      let worktreePath: string
+      let warning: string | null = null
+      if (folder) {
+        let n = 1
+        const base = slugify(input.goal)
+        while (existsSync(join(root, n === 1 ? base : `${base}-${n}`))) n++
+        worktreePath = join(root, n === 1 ? base : `${base}-${n}`)
+        baseCommit = await createCopy(project.path, worktreePath)
+      } else {
+        baseRef = input.baseRef || (await currentBranch(project.path)) || 'HEAD'
+        baseCommit = await revParse(project.path, baseRef)
+        const slug = await uniqueSlug(project.path, slugify(input.goal), root)
+        branch = `tarea/${slug}`
+        worktreePath = join(root, slug)
+        warning = (
+          await addWorktree(project.path, branch, worktreePath, baseCommit).catch((e: Error) => {
+            throw new TaskError(/No space left/i.test(e.message) ? 'disk_full' : 'worktree_failed', e.message)
+          })
+        ).warning
+      }
       const now = Date.now()
       const t: Task = {
         id, projectId: project.id, title: titleFromGoal(input.issue ? `#${input.issue.number} ${input.issue.title}` : input.goal),
@@ -197,14 +239,17 @@ export class TaskManager {
         sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
         recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
         summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
-        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', createdAt: now, updatedAt: now
+        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', workdirKind: folder ? 'copy' : 'worktree', createdAt: now, updatedAt: now
       }
       try {
         this.d.store.insertTask(t)
       } catch (e) {
         // Transacción (FR-004): sin registro no queda worktree ni rama.
-        await removeWorktree(project.path, worktreePath).catch(() => undefined)
-        await deleteBranch(project.path, branch, true)
+        if (folder) rmSync(worktreePath, { recursive: true, force: true })
+        else {
+          await removeWorktree(project.path, worktreePath).catch(() => undefined)
+          await deleteBranch(project.path, branch, true)
+        }
         throw new TaskError('db_failed', (e as Error).message)
       }
       return t
@@ -223,7 +268,8 @@ export class TaskManager {
   private async prepareAndStart(taskId: string, skipSetup = false): Promise<void> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
-    if (!skipSetup) {
+    // Una carpeta sin git no tiene comandos de preparación: lo que trae es de terceros hasta que se apruebe.
+    if (!skipSetup && project.kind !== 'folder') {
       const cmds = this.projectCommands(project.id)
       const setup = [...(existsSync(join(t.worktreePath, '.gitmodules')) ? ['git submodule update --init --recursive'] : []), ...cmds.setup]
       if (cmds.setup.length && this.d.store.getSetupHash(project.id) !== commandsHash(cmds)) {
@@ -388,6 +434,11 @@ export class TaskManager {
         if (s.usd > 0) {
           this.d.store.addSpend(taskId, t.provider, s.usd, s.tokens)
           this.update(taskId, { costUsd: t.costUsd + s.usd })
+          // Tope del bot: al llegar, la sesión se detiene y el bot queda pausado (con aviso).
+          if (t.botId && this.d.bots?.overCap(t.botId, t.provider)) {
+            await this.stop(taskId)
+            this.update(taskId, { status: 'interrupted', pendingApproval: null, error: { code: 'bot_cap_reached', detail: t.botSnapshot?.name } })
+          }
         }
         break
       case 'exit': {
@@ -494,6 +545,7 @@ export class TaskManager {
 
   /** Solo los proveedores que se facturan por uso cuentan para el tope. */
   private async checkBudget(t: Task): Promise<void> {
+    if (t.botId) this.d.bots?.check(t.botId, t.provider)
     if (t.provider === 'openrouter' || t.provider === 'anthropic') await this.d.budget?.check(t)
   }
 
@@ -581,11 +633,15 @@ export class TaskManager {
         if (r.costUsd > 0) this.d.store.addSpend(taskId, 'openrouter', r.costUsd, null)
       }
     }
+    if (t.workdirKind === 'copy') {
+      return { taskId, kind: 'copy', files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
+    }
     const remote = await remoteUrl(project.path)
     const ghOk = remote && /github\.com/.test(remote) ? await this.d.gh.authOk() : false
     const current = await currentBranch(project.path)
     return {
       taskId,
+      kind: 'worktree',
       files,
       summary: { bullets, source, stats },
       canPr: !!ghOk,
@@ -614,6 +670,7 @@ export class TaskManager {
   async acceptMerge(taskId: string, opts: { confirmBranch?: boolean; noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    if (t.workdirKind === 'copy') return this.applyToFolder(t, project)
     return this.lock.run(project.path, async () => {
       const prev = t.status
       const current = await currentBranch(project.path)
@@ -664,10 +721,32 @@ export class TaskManager {
     })
   }
 
+  /** Carpeta sin git: copia los cambios a la carpeta real si esta no cambió; si no, lista los conflictos y no toca nada. */
+  private applyToFolder(t: Task, project: Project): Promise<AcceptResult> {
+    return this.lock.run(project.path, async () => {
+      const prev = t.status
+      this.update(t.id, { status: 'integrating' })
+      await this.stop(t.id).catch(() => undefined)
+      try {
+        const r = await applyCopy(t.worktreePath, t.baseCommit, project.path)
+        if (!r.ok) {
+          this.update(t.id, { status: prev, error: { code: 'copy_conflict', detail: r.conflicts.join('\n') } })
+          return { ok: false, reason: 'copy_conflict', files: r.conflicts } as const
+        }
+        const orphans = await this.cleanup(this.mustTask(t.id), { deleteBranch: 'keep' })
+        return { ok: true, task: this.update(t.id, { status: 'merged', error: null }), orphans, skipped: r.skipped } as const
+      } catch (e) {
+        this.update(t.id, { status: prev })
+        throw e
+      }
+    })
+  }
+
   /** Aceptar → Abrir un pull request (FR-030..FR-033). */
   async acceptPr(taskId: string, opts: { noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    if (t.workdirKind === 'copy') return { ok: false, reason: 'no_github' }
     const remote = await remoteUrl(project.path)
     if (!remote || !/github\.com/.test(remote) || !(await this.d.gh.authOk())) return { ok: false, reason: 'no_github' }
     return this.lock.run(project.path, async () => {
@@ -758,6 +837,14 @@ export class TaskManager {
 
   private async cleanup(t: Task, opts: { deleteBranch: 'force' | 'merged' | 'keep' }): Promise<{ pid: number; cmd: string }[]> {
     const project = this.mustProject(t.projectId)
+    if (t.workdirKind === 'copy') {
+      await this.stop(t.id).catch(() => undefined)
+      this.unwatch(t.id)
+      this.unstale(t.id)
+      const orphans = existsSync(t.worktreePath) ? processesInDir(t.worktreePath) : []
+      if (this.insideRoot(t.worktreePath)) rmSync(t.worktreePath, { recursive: true, force: true })
+      return orphans
+    }
     const cmds = this.projectCommands(project.id)
     if (cmds.teardown.length && existsSync(t.worktreePath) && this.d.store.getSetupHash(project.id) === commandsHash(cmds)) {
       const env = await this.d.launcher.scriptEnv({ AKARI_REPO: project.path, AKARI_WORKTREE: t.worktreePath, AKARI_TASK: t.title })
@@ -838,6 +925,7 @@ export class TaskManager {
   /** Recrear el worktree de una tarea desde su rama (FR-011). */
   async recreateWorktree(taskId: string): Promise<void> {
     const t = this.mustTask(taskId)
+    if (t.workdirKind === 'copy') throw new TaskError('worktree_failed', 'copy')
     const project = this.mustProject(t.projectId)
     await this.lock.run(project.path, async () => {
       await git(project.path, ['worktree', 'prune'])

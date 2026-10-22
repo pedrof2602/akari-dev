@@ -205,7 +205,8 @@ export function createStreamJsonSession(spec: LaunchSpec, callbacks: AgentCallba
     send: sendUser,
     respond(requestId, decision) {
       const p = parser.pending.get(requestId)
-      if (decision === 'allow_always' && p) {
+      // Un bot nunca recibe "permitir siempre": lo que sale de su carpeta se pregunta cada vez.
+      if (decision === 'allow_always' && p && !spec.policy) {
         const r = classifyTool(p.tool, p.input, spec.cwd)
         always.add(p.tool === 'Bash' ? `${p.tool}\0${r.action}` : p.tool)
       }

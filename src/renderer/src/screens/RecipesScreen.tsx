@@ -16,7 +16,9 @@ const VARS = ['{{objetivo}}', '{{resultado_anterior}}', '{{diff}}'] as const
 
 export function RecipesScreen() {
   const { t } = useTranslation()
-  const { recipes, reload } = useRecipes()
+  const { recipes: all, reload } = useRecipes()
+  // Las recetas de un bot se ven y se editan en el bot.
+  const recipes = all?.filter((r) => !r.botId) ?? null
   const { routines, reload: reloadRoutines } = useRoutines()
   const [editing, setEditing] = useState<Recipe | null>(null)
 

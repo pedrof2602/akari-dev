@@ -63,6 +63,8 @@ export interface Project {
   path: string
   name: string
   defaultBranch: string | null
+  /** 'folder' = carpeta sin git: solo bots, trabajan sobre una copia. */
+  kind: 'git' | 'folder'
   createdAt: number
 }
 
@@ -111,6 +113,8 @@ export interface Task {
   botSnapshot: BotSnapshot | null
   /** 'trigger' = la arrancó un disparador (cuenta como desatendida). */
   origin: 'manual' | 'trigger'
+  /** 'copy' = copia de una carpeta sin git (se aplica a la carpeta real al aceptar). */
+  workdirKind: 'worktree' | 'copy'
   createdAt: number
   updatedAt: number
 }
@@ -156,6 +160,8 @@ export interface ReviewData {
   taskId: string
   files: FileDiff[]
   summary: { bullets: string[]; source: 'model' | 'stats'; stats: DiffStats }
+  /** 'copy': carpeta sin git, "Aplicar" en lugar de integrar. */
+  kind: 'worktree' | 'copy'
   canPr: boolean
   prBlockedReason: string | null
   currentBranch: string | null

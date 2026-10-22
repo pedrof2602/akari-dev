@@ -88,9 +88,12 @@ export function ApprovalCard({ task }: { task: Task }) {
         <Button variant="primary" busy={busy === 'allow'} onClick={() => void respond('allow')} data-autofocus>
           {t('chat.allow')}
         </Button>
-        <Button busy={busy === 'allow_always'} onClick={() => void respond('allow_always')}>
-          {t('chat.allowAlways')}
-        </Button>
+        {/* Un bot pregunta cada vez: sin "permitir siempre". */}
+        {!task.botSnapshot && (
+          <Button busy={busy === 'allow_always'} onClick={() => void respond('allow_always')}>
+            {t('chat.allowAlways')}
+          </Button>
+        )}
         <Button variant="ghost" busy={busy === 'deny'} onClick={() => void respond('deny')}>
           {t('chat.deny')}
         </Button>

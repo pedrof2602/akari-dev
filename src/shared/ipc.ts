@@ -65,6 +65,7 @@ export const invokeSchemas = {
   'project:inspect': z.object({ path: z.string().min(1).max(4096) }),
   'project:init': z.object({ path: z.string().min(1).max(4096) }),
   'project:add': z.object({ path: z.string().min(1).max(4096) }),
+  'project:addFolder': z.object({ path: z.string().min(1).max(4096) }),
   'project:relocate': z.object({ projectId: id }),
   'project:branches': z.object({ projectId: id }),
   'project:commands': z.object({ projectId: id }),
@@ -134,6 +135,7 @@ export const invokeSchemas = {
   'recipes:save': z.object({
     id,
     name: z.string().min(1).max(120),
+    botId: id.nullable().optional(),
     nodes: z.array(nodeSchema).min(1).max(20),
     edges: z.array(z.object({ from: id, to: id })).max(40)
   }),
@@ -145,6 +147,7 @@ export const invokeSchemas = {
   'bots:list': z.undefined(),
   'bots:save': botSchema,
   'bots:delete': z.object({ id }),
+  'bots:setPaused': z.object({ id, paused: z.boolean() }),
   'routines:list': z.undefined(),
   'routines:save': z.object({
     id: id.optional(),

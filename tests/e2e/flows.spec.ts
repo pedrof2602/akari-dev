@@ -650,3 +650,40 @@ test('Bots fase 1: @Tester asigna el bot, usa su modo sugerido y permisos, y el 
   expect(git(repo, 'log', '--oneline').split('\n')).toHaveLength(1)
   await app.close()
 })
+
+test('Bots fase 2: carpeta sin git con copia, sin "permitir siempre", aplicar a la carpeta real', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'akari-e2e-folder-'))
+  writeFileSync(join(folder, 'apuntes.md'), '# apuntes\n')
+  const { app, page } = await launch(folder)
+  await startWithKey(page)
+  // No es un repo: el diálogo ofrece iniciar git o usarla sin git (solo bots).
+  await expect(page.getByRole('dialog').getByText('Sin git, solo un bot puede trabajar acá', { exact: false }).first()).toBeVisible()
+  await shot(page, '92-folder-no-git')
+  await page.getByRole('button', { name: 'Usar sin git (solo bots)' }).click()
+  expect((await invoke(page, 'bots:save', TESTER)).ok).toBe(true)
+
+  // Una tarea común no puede trabajar en una carpeta sin git.
+  await page.getByPlaceholder('¿Qué querés construir?').fill('Ordenar los apuntes')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page.getByText('solo un bot puede trabajar en ella')).toBeVisible()
+  await expect(page.locator('.toast-error')).toHaveCount(0, { timeout: 10_000 })
+
+  await page.getByRole('combobox', { name: 'Asignar a' }).click()
+  await page.getByRole('option', { name: 'Tester' }).click()
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
+  // Un bot pregunta cada vez: no hay "permitir siempre".
+  await expect(page.getByRole('button', { name: 'Permitir siempre en esta tarea' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Listo para revisar').first()).toBeVisible()
+  expect(existsSync(join(folder, 'economico.txt'))).toBe(false)
+  await page.getByRole('button', { name: 'Revisar cambios' }).click()
+  await expect(page.getByText('economico.txt').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Aplicar a mi carpeta' }).click()
+  await shot(page, '93-apply-folder')
+  await page.getByRole('button', { name: /Aplicar a tu carpeta/ }).click()
+  await expect(page.getByText('Cambios aplicados a tu carpeta')).toBeVisible()
+  expect(readFileSync(join(folder, 'economico.txt'), 'utf8')).toBe('hecho en Económico\n')
+  expect(existsSync(join(folder, '.git'))).toBe(false)
+  await app.close()
+})

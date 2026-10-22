@@ -41,6 +41,8 @@ export interface Bot {
   approved: boolean
   /** Su disparador (rutina), si tiene. */
   routine: Routine | null
+  /** Importado: lo que pide y todavía no se le dio (null si no hay nada pendiente). */
+  pending: BotPending | null
   createdAt: number
   updatedAt: number
 }
@@ -90,7 +92,8 @@ export function agentPolicy(b: Pick<BotSnapshot, 'autonomy' | 'skills' | 'connec
   }
   // claude (suscripción) y claude -p (OpenRouter / API)
   const denied = [...DENIED_TOOLS, ...(b.expert.web ? [] : WEB_TOOLS)]
-  const args = [...(b.autonomy === 'read' ? ['--permission-mode', 'plan'] : b.autonomy === 'auto' ? ['--permission-mode', 'acceptEdits'] : []), '--disallowedTools', denied.join(',')]
+  // `--strict-mcp-config`: solo los conectores que se le asignaron al bot (el launcher pasa ese archivo), ninguno más.
+  const args = [...(b.autonomy === 'read' ? ['--permission-mode', 'plan'] : b.autonomy === 'auto' ? ['--permission-mode', 'acceptEdits'] : []), '--disallowedTools', denied.join(','), '--strict-mcp-config']
   // La suscripción carga todas tus habilidades: solo se puede apagarlas todas.
   if (provider === 'claude') {
     if (b.skills.length) degraded.push('skills_all_loaded')
@@ -145,3 +148,61 @@ export function findMention(text: string, bots: Bot[]): Mention {
 
 /** Bots que se pueden asignar a una tarea de un proyecto: los globales y los de ese proyecto. */
 export const botsFor = (bots: Bot[], projectId: string | null): Bot[] => bots.filter((b) => !b.projectId || b.projectId === projectId)
+
+/** Lo que un bot importado pide y todavía no tiene: se aplica cuando la persona lo aprueba. */
+export interface BotPending {
+  autonomy: Autonomy
+  connectors: string[]
+  /** Habilidades propias del archivo (se instalan en tu Claude solo al aprobar). */
+  ownSkills: { name: string; description: string; body: string }[]
+}
+
+export interface AuditEntry {
+  id: number
+  botId: string | null
+  ts: number
+  action: 'import' | 'approve' | 'export' | 'create_template' | 'learning_applied' | 'learning_undone'
+  source: string
+  detail: string
+}
+
+/** Vista previa de un archivo de bot de terceros: se muestra TODO antes de instalarlo. */
+export interface ImportPreview {
+  previewId: string
+  /** Dónde se leyó y su huella, para el registro de auditoría. */
+  source: string
+  name: string
+  icon: string
+  description: string
+  basePrompt: string
+  autonomy: Autonomy
+  expert: BotExpert
+  suggested: ModelChoice | null
+  skills: string[]
+  ownSkills: BotPending['ownSkills']
+  connectors: string[]
+  recipes: { name: string; steps: { name: string; run: 'interactive' | 'solo'; model: ModelChoice | null; prompt: string }[] }[]
+  /** Comandos, scripts y patrones sospechosos encontrados en cualquier parte del contenido. */
+  warnings: { severity: 'warn' | 'danger'; key: string; where: string; line: string }[]
+}
+
+export interface BotTemplateInfo {
+  id: string
+  icon: string
+  autonomy: Autonomy
+  name: string
+  description: string
+}
+
+/** Propuesta para crear un bot a partir de una descripción: se edita en el formulario antes de guardar. */
+export interface BotDraft {
+  name: string
+  icon: string
+  description: string
+  basePrompt: string
+  autonomy: Autonomy
+  expert: BotExpert
+  /** De dónde sale: un modelo, o la plantilla más parecida (sin clave de OpenRouter o si el modelo falló). */
+  source: 'model' | 'template'
+  templateId: string | null
+}

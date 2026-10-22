@@ -83,9 +83,12 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
     stale() {}
   }
   const launcher = mockLauncher(script, opts.lateExit)
+  /** Bots que se pausaron por tope (el aviso que la app muestra al usuario). */
+  const pausedLog: string[] = []
+  const bots = createBots({ store, paused: (b) => pausedLog.push(b.name) })
   const make = () => new TaskManager({
     store,
-    bots: createBots({ store }),
+    bots,
     worktreeRoot: join(data, 'worktrees'),
     overridesDir: join(data, 'overrides'),
     launcher,
@@ -96,7 +99,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   })
   const tm = make()
   /** Otra instancia sobre la misma base: simula reabrir la app. */
-  return { tm, store, seen, data, launcher, restart: make }
+  return { tm, store, seen, data, launcher, restart: make, bots, pausedLog }
 }
 
 export async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {
