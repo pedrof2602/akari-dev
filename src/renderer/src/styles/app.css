@@ -2240,6 +2240,18 @@ td.diff-add + .ln {
   font-size: var(--text-sm);
   flex: 1;
 }
+.card-click {
+  cursor: pointer;
+}
+.card-open {
+  all: unset;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.card-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .card-foot {
   display: flex;
   align-items: center;
