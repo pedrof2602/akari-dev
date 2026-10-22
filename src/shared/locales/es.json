@@ -407,7 +407,13 @@
     "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
     "attachment_size": "La imagen pesa más de 10 MB.",
     "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla.",
-    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude o de Google: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso."
+    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude o de Google: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso.",
+    "bot_not_found": "No encuentro ese bot.",
+    "bot_paused": "El bot {{detail}} está en pausa. Reanudalo desde Bots para usarlo.",
+    "bot_not_in_project": "Ese bot es de otro proyecto.",
+    "bot_name_taken": "Ya hay un bot con ese nombre: usá otro.",
+    "bot_name_invalid": "El nombre del bot necesita letras o números.",
+    "multiple_bots": "Una tarea tiene un solo bot. Dejá una sola mención o creá otra tarea."
   },
   "project": {
     "init": {
@@ -965,5 +971,41 @@
     "claudeFirst": "El primer paso de esta receta usa tu suscripción de Claude. Una rutina arranca sola, y la app nunca usa tu suscripción sin que lo veas: elegí otro modelo para ese paso en Ajustes > Recetas.",
     "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises.",
     "afterNote": "Arranca cuando termina la otra receta en el mismo proyecto, y su primer paso recibe el resultado en la variable resultado_anterior. Las cadenas se cortan a los 5 eslabones."
+  },
+  "bots": {
+    "assignTo": "Asignar a",
+    "noBot": "Sin bot",
+    "pausedTag": "en pausa",
+    "assignedTo": "Se asignará a {{name}}",
+    "recipeOf": "Recetas de {{name}}",
+    "oneBotPerTask": "Una tarea tiene un solo bot. Para encadenar bots, creá otra tarea.",
+    "mentionLabel": "Bots",
+    "receivedButton": "Qué recibió",
+    "degradeLabel": "Limitaciones de este agente",
+    "autonomy": {
+      "read": "Solo lectura",
+      "readHint": "Mira y te deja un informe; no cambia nada.",
+      "ask": "Propone y pregunta",
+      "askHint": "Antes de cada cambio o comando te pide permiso.",
+      "auto": "Autónomo dentro de su carpeta",
+      "autoHint": "Edita archivos de su carpeta solo; todo lo que sale de ella te lo pregunta."
+    },
+    "degrade": {
+      "codex_ask": "Codex no puede preguntar en vivo: este bot corre en solo lectura.",
+      "codex_blocks": "Codex no pregunta: lo que sale de su carpeta se bloquea en lugar de pedirte permiso.",
+      "skills_all_loaded": "Con tu suscripción de Claude se cargan todas tus habilidades, no solo las del bot.",
+      "skills_unsupported": "Este agente no usa habilidades: las del bot no se aplican.",
+      "connectors_unsupported": "Este agente no usa conectores: los del bot no se aplican."
+    },
+    "received": {
+      "title": "Lo que recibió {{name}}",
+      "prompt": "Prompt base",
+      "permissions": "Permisos",
+      "alwaysAsk": "Comandos en tu compu, carpetas ajenas y conectores externos te piden aprobación cada vez. Nunca hace merge, push ni pull request.",
+      "skills": "Habilidades",
+      "connectors": "Conectores",
+      "memory": "Memoria",
+      "none": "Ninguna"
+    }
   }
 }

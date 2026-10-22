@@ -10,7 +10,7 @@ import { modelArgs, type AgentCallbacks, type AgentSession, type LaunchSpec } fr
 const PASTE_LIMIT = 100 * 1024
 
 export function qualityArgs(spec: LaunchSpec): string[] {
-  const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec)]
+  const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec), ...(spec.policy?.args ?? [])]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)
   // `--` antes del texto: un mensaje que empiece con "-" nunca se lee como opción.

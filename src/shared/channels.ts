@@ -11,6 +11,7 @@ export const EVENT_CHANNELS = [
   'app:envReady',
   'recipe:changed',
   'routines:changed',
+  'bots:changed',
   'usage:changed',
   'app:budget',
   'window:state'

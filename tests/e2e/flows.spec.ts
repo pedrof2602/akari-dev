@@ -594,3 +594,59 @@ test('Golden Gate: semáforos, barra lateral plegable, acento y transparencia', 
   await expect(page.getByRole('combobox', { name: 'Receta' })).toContainText('Planificar → Construir → Revisar')
   await app.close()
 })
+
+/** Llama a un canal IPC como lo haría la interfaz (para preparar datos de prueba). */
+const invoke = <T>(page: Page, channel: string, payload?: unknown) =>
+  page.evaluate(async ([c, p]) => (window as unknown as { akari: { invoke: (c: string, p: unknown) => Promise<{ ok: boolean; data: unknown }> } }).akari.invoke(c as string, p), [channel, payload]) as Promise<{ ok: boolean; data: T }>
+
+async function startWithKey(page: Page): Promise<void> {
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+}
+
+const TESTER = {
+  projectId: null, name: 'Tester', icon: 'test-tube', description: 'Escribe tests', basePrompt: 'Escribí tests para lo que cambió.',
+  suggested: { provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null }, autonomy: 'auto', expert: { web: true }, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null
+}
+
+test('Bots fase 1: @Tester asigna el bot, usa su modo sugerido y permisos, y el resultado queda en Revisión', async () => {
+  const repo = makeRepo()
+  const log = fakeLog()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
+  await startWithKey(page)
+  expect((await invoke(page, 'bots:save', TESTER)).ok).toBe(true)
+
+  const input = page.getByPlaceholder('¿Qué querés construir?')
+  await input.fill('@te')
+  await expect(page.getByRole('option', { name: /@tester/ })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await input.press('End')
+  await input.type('Agregar tests al parser')
+  await expect(page.getByRole('note').filter({ hasText: 'Se asignará a Tester' })).toBeVisible()
+  await expect(page.getByRole('note').filter({ hasText: 'Autónomo dentro de su carpeta' })).toBeVisible()
+  await shot(page, '90-bot-composer')
+  await page.getByRole('button', { name: 'Empezar' }).click()
+
+  // Qué recibió: prompt base y permisos, desde el detalle de la tarea.
+  await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: /Tester · Qué recibió/ }).click()
+  const received = page.getByRole('dialog', { name: 'Lo que recibió Tester' })
+  await expect(received.getByText('Escribí tests para lo que cambió.')).toBeVisible()
+  await expect(received.getByText('Autónomo dentro de su carpeta')).toBeVisible()
+  await shot(page, '91-bot-received')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
+  await expect(page.getByText('Listo para revisar').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Revisar cambios' }).click()
+  await expect(page.getByText('economico.txt').first()).toBeVisible()
+
+  const call = callsOf(log, 'claude').find((a) => a.includes('-p'))!
+  expect(call).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash', '--permission-mode', 'acceptEdits', '--disallowedTools']))
+  expect(call[call.indexOf('--disallowedTools') + 1]).toContain('Bash(git push *)')
+  // Nada se integró solo: la rama del usuario sigue como estaba.
+  expect(git(repo, 'log', '--oneline').split('\n')).toHaveLength(1)
+  await app.close()
+})

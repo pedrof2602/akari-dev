@@ -407,7 +407,13 @@
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
     "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
-    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step."
+    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step.",
+    "bot_not_found": "I can't find that bot.",
+    "bot_paused": "The bot {{detail}} is paused. Resume it from Bots to use it.",
+    "bot_not_in_project": "That bot belongs to another project.",
+    "bot_name_taken": "There is already a bot with that name: pick another.",
+    "bot_name_invalid": "The bot name needs letters or numbers.",
+    "multiple_bots": "A task has one bot only. Keep a single mention or create another task."
   },
   "project": {
     "init": {
@@ -965,5 +971,41 @@
     "claudeFirst": "This recipe's first step uses your Claude subscription. A routine starts by itself, and the app never uses your subscription without you seeing it: pick another model for that step in Settings > Recipes.",
     "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review.",
     "afterNote": "Starts when the other recipe finishes in the same project, and its first step gets the result in the resultado_anterior variable. Chains stop after 5 links."
+  },
+  "bots": {
+    "assignTo": "Assign to",
+    "noBot": "No bot",
+    "pausedTag": "paused",
+    "assignedTo": "Will be assigned to {{name}}",
+    "recipeOf": "{{name}} recipes",
+    "oneBotPerTask": "A task has one bot only. To chain bots, create another task.",
+    "mentionLabel": "Bots",
+    "receivedButton": "What it received",
+    "degradeLabel": "Limits of this agent",
+    "autonomy": {
+      "read": "Read only",
+      "readHint": "Looks around and leaves a report; changes nothing.",
+      "ask": "Proposes and asks",
+      "askHint": "Asks your permission before each change or command.",
+      "auto": "Autonomous inside its folder",
+      "autoHint": "Edits files in its folder on its own; asks about anything outside it."
+    },
+    "degrade": {
+      "codex_ask": "Codex can't ask live: this bot runs read-only.",
+      "codex_blocks": "Codex doesn't ask: anything outside its folder is blocked instead of asking you.",
+      "skills_all_loaded": "On your Claude subscription all your skills load, not only the bot's.",
+      "skills_unsupported": "This agent doesn't use skills: the bot's skills don't apply.",
+      "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply."
+    },
+    "received": {
+      "title": "What {{name}} received",
+      "prompt": "Base prompt",
+      "permissions": "Permissions",
+      "alwaysAsk": "Commands on your computer, other folders and external connectors ask for your approval every time. It never merges, pushes or opens a pull request.",
+      "skills": "Skills",
+      "connectors": "Connectors",
+      "memory": "Memory",
+      "none": "None"
+    }
   }
 }

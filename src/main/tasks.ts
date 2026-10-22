@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, rmSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
+import { wrapBotPrompt, type BotSnapshot } from '../shared/bots'
 import type { ChatEntry, FileChange, ModelChoice, Project, ReviewData, Task, TaskStatus } from '../shared/types'
 import type { Settings } from '../shared/settings'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
@@ -57,6 +58,8 @@ export interface TaskManagerDeps {
   lang?: () => 'es' | 'en'
   /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
   budget?: { check(t: Task): Promise<void> }
+  /** Bots: la foto de lo que recibe el bot de una tarea (lanza si no existe, no es de ese proyecto o está pausado). */
+  bots?: { snapshot(botId: string, projectId: string): BotSnapshot }
 }
 
 export class TaskError extends Error {
@@ -85,6 +88,9 @@ export interface CreateTaskInput {
   /** Imágenes adjuntas al primer mensaje (ya en la carpeta de la tarea). */
   images?: string[]
   recipeRunId?: string
+  /** Bot al que se asigna la tarea; `origin: 'trigger'` si la arrancó su disparador. */
+  botId?: string | null
+  origin?: 'manual' | 'trigger'
 }
 
 export type AcceptResult =
@@ -161,6 +167,12 @@ export class TaskManager {
     if (!(await isRepo(project.path))) throw new TaskError('not_repo')
     if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
     if (input.sandbox) this.sandboxes.set(id, input.sandbox)
+    // Antes de crear la copia: un bot pausado o inexistente no deja nada a medias.
+    let botSnapshot: BotSnapshot | null = null
+    if (input.botId) {
+      if (!this.d.bots) throw new TaskError('bot_not_found')
+      botSnapshot = this.d.bots.snapshot(input.botId, project.id)
+    }
 
     let fresh = true
     const task = await this.lock.run(project.path, async () => {
@@ -185,7 +197,7 @@ export class TaskManager {
         sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
         recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
         summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
-        pendingApproval: null, approximate: false, costUsd: 0, createdAt: now, updatedAt: now
+        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', createdAt: now, updatedAt: now
       }
       try {
         this.d.store.insertTask(t)
@@ -281,7 +293,9 @@ export class TaskManager {
     this.stopping.delete(taskId)
     try {
       await this.checkBudget(t)
-      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId), images })
+      // Una sesión nueva de un bot arranca con sus instrucciones base; al reanudar ya están en el historial.
+      const first = t.botSnapshot && !resumeId && prompt ? wrapBotPrompt(t.botSnapshot, prompt) : prompt
+      const session = await this.d.launcher.launch(t, first, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId), images })
       this.sessions.set(taskId, session)
       // El primer mensaje se guarda hasta que el agente arranca de verdad (por ejemplo, si lo frenó el tope).
       this.firstPrompts.delete(taskId)

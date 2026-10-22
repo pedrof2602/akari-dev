@@ -17,6 +17,7 @@ import { createLauncher } from './launcher'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
+import { createBots } from './bots'
 import { createRecipes } from './recipes'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
@@ -176,8 +177,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
   }
 
+  const bots = createBots({ store })
   const tasks: TaskManager = new TaskManager({
     store,
+    bots,
     worktreeRoot: paths.worktrees,
     overridesDir: join(paths.data, 'projects'),
     launcher,
@@ -371,7 +374,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'project:commands': ({ projectId }) => tasks.projectCommands(projectId),
     'task:create': async (input) => {
       let issue: { number: number; url: string; title: string } | null = null
-      let goal = input.goal
+      // El bot sale del selector o de un `@nombre` que escribió la persona: nunca del cuerpo de un issue.
+      const assigned = bots.resolve(input.goal, input.projectId, input.botId)
+      let goal = assigned.goal
       if (input.issueNumber) {
         const p = store.getProject(input.projectId)
         if (!p) throw new TaskError('project_not_found')
@@ -382,7 +387,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       if (input.model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
       settings.update({ lastModel: input.model })
       const adopted = input.images?.length ? attachments.adopt(input.id, input.images) : []
-      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted })
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted, botId: assigned.botId })
     },
     'task:list': () => store.listTasks(),
     'task:messages': ({ taskId }) => store.listMessages(taskId),
@@ -505,6 +510,16 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'recipes:continue': ({ taskId }) => recipes.continue(taskId),
     'recipes:stop': ({ taskId }) => recipes.stop(taskId),
     'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'bots:list': () => bots.list(),
+    'bots:save': (b) => {
+      const saved = bots.save(b)
+      send('bots:changed', null)
+      return saved
+    },
+    'bots:delete': ({ id }) => {
+      bots.remove(id)
+      send('bots:changed', null)
+    },
     'routines:list': () => routines.list(),
     'routines:save': (r) => routines.save(r),
     'routines:delete': ({ id }) => routines.remove(id)

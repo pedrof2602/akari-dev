@@ -14,6 +14,7 @@ import { ModelPicker } from './ModelPicker'
 import { RecipeProgress } from './RecipeProgress'
 import { UsageBadge } from './UsageBadge'
 import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
+import { BotIcon, BotReceivedDialog } from './botParts'
 
 export function TaskDetail({ task }: { task: Task }) {
   const { t } = useTranslation()
@@ -32,6 +33,7 @@ export function TaskDetail({ task }: { task: Task }) {
   const current: ModelChoice = { provider: task.provider, model: task.model, effort: task.effort }
   const [newModel, setNewModel] = useState<ModelChoice>(current)
   const [diag, setDiag] = useState<string | null>(null)
+  const [received, setReceived] = useState(false)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
   const terminal = runsInTerminal(task.provider)
   const final = ['merged', 'pr_open', 'discarded'].includes(task.status)
@@ -133,6 +135,11 @@ export function TaskDetail({ task }: { task: Task }) {
               {task.title}
             </h1>
             <div className="detail-meta">
+              {task.botSnapshot && (
+                <button type="button" className="chip chip-bot" onClick={() => setReceived(true)} title={t('bots.receivedButton')}>
+                  <BotIcon name={task.botSnapshot.icon} size={13} /> {task.botSnapshot.name} · {t('bots.receivedButton')}
+                </button>
+              )}
               <ModelName model={current} />
               {!final && <UsageBadge provider={task.provider} />}
               <StatusLabel status={task.status} approximate={task.approximate} />
@@ -268,6 +275,7 @@ export function TaskDetail({ task }: { task: Task }) {
           <ModelPicker value={newModel} onChange={setNewModel} label={t('composer.modelLabel')} />
         </Dialog>
       )}
+      {received && task.botSnapshot && <BotReceivedDialog snapshot={task.botSnapshot} provider={task.provider} onClose={() => setReceived(false)} />}
       {diag !== null && (
         <Dialog
           title={t('detail.diagnostics')}

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOT_ICONS } from './bots'
 import { modelChoiceSchema } from './settings'
 
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
@@ -26,6 +27,22 @@ const triggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('every'), hours: z.number().int().min(1).max(168) }),
   z.object({ kind: z.literal('after'), recipeId: id })
 ])
+
+const botSchema = z.object({
+  id: id.optional(),
+  projectId: id.nullable(),
+  name: z.string().trim().min(1).max(60),
+  icon: z.enum(BOT_ICONS),
+  description: z.string().max(400),
+  basePrompt: z.string().trim().min(1).max(20_000),
+  suggested: model.nullable(),
+  autonomy: z.enum(['read', 'ask', 'auto']),
+  expert: z.object({ web: z.boolean() }),
+  skills: z.array(z.string().min(1).max(200)).max(50),
+  connectors: z.array(z.string().min(1).max(200)).max(50),
+  monthlyCapUsd: z.number().min(0).max(100_000).nullable(),
+  codexRunsCap: z.number().int().min(0).max(1000).nullable()
+})
 
 export const invokeSchemas = {
   'app:bootstrap': z.undefined(),
@@ -56,6 +73,7 @@ export const invokeSchemas = {
     projectId: id,
     goal: z.string().trim().min(1).max(100_000),
     model,
+    botId: id.optional(),
     baseRef: z.string().max(250).optional(),
     issueNumber: z.number().int().positive().optional(),
     images: images.optional()
@@ -124,6 +142,9 @@ export const invokeSchemas = {
   'recipes:continue': z.object({ taskId: id }),
   'recipes:stop': z.object({ taskId: id }),
   'recipes:status': z.object({ taskId: id }),
+  'bots:list': z.undefined(),
+  'bots:save': botSchema,
+  'bots:delete': z.object({ id }),
   'routines:list': z.undefined(),
   'routines:save': z.object({
     id: id.optional(),

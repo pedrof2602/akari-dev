@@ -207,7 +207,10 @@ export function createRecipes(d: RecipesDeps) {
         recipeId: recipe.id,
         recipeStep: 0,
         firstPrompt: prompt,
-        recipeRunId: runId
+        recipeRunId: runId,
+        // Las recetas de un bot heredan su prompt base, permisos y memoria: la tarea es del bot.
+        botId: recipe.botId ?? null,
+        origin: input.routineId ? 'trigger' : 'manual'
       })
       return task
     },

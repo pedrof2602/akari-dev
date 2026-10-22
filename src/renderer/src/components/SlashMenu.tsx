@@ -1,10 +1,13 @@
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { call } from '../api'
+import { botSlug, type Bot } from '../../../shared/bots'
 import type { SlashCommand } from '../../../shared/types'
+import { BotIcon } from './botParts'
 
 // Menú "/" para invocar habilidades a mano, como en Claude Code: se escribe `/nombre` al principio del
-// mensaje (también varias seguidas: `/a /b texto`) y Claude Code las carga en ese turno.
+// mensaje (también varias seguidas: `/a /b texto`) y Claude Code las carga en ese turno. Con `bots`, escribir `@`
+// ofrece los bots (se asigna uno por tarea).
 
 export function useSlashCommands(projectId: string | null, enabled: boolean): SlashCommand[] {
   const [list, setList] = useState<SlashCommand[]>([])
@@ -23,17 +26,27 @@ export function slashQuery(before: string): string | null {
   return m ? m[1]! : null
 }
 
+/** El "@algo" que se está escribiendo, si el cursor está en una mención. */
+export function mentionQuery(before: string): string | null {
+  const m = /(?:^|\s)@([\p{L}\p{N}_-]*)$/u.exec(before)
+  return m ? m[1]! : null
+}
+
+type Item = { kind: 'cmd'; c: SlashCommand } | { kind: 'bot'; b: Bot }
+
 export function useSlashMenu({
   text,
   setText,
   inputRef,
   commands,
+  bots = [],
   placement
 }: {
   text: string
   setText: (t: string) => void
   inputRef: RefObject<HTMLTextAreaElement | null>
   commands: SlashCommand[]
+  bots?: Bot[]
   placement: 'above' | 'below'
 }) {
   const { t } = useTranslation()
@@ -43,16 +56,23 @@ export function useSlashMenu({
   const [dismissed, setDismissed] = useState<string | null>(null)
   const before = text.slice(0, caret)
   const query = slashQuery(before)
-  const matches = query == null ? [] : commands.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8)
+  const mention = query == null ? mentionQuery(before) : null
+  const matches: Item[] =
+    query != null
+      ? commands.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8).map((c) => ({ kind: 'cmd', c }))
+      : mention != null
+        ? bots.filter((b) => !b.paused && botSlug(b.name).includes(botSlug(mention))).slice(0, 8).map((b) => ({ kind: 'bot', b }))
+        : []
   const open = matches.length > 0 && dismissed !== before
 
-  useEffect(() => setActive(0), [query])
+  useEffect(() => setActive(0), [query, mention])
 
-  const pick = (c: SlashCommand) => {
-    const start = before.length - (query?.length ?? 0) - 1
-    const next = `${text.slice(0, start)}/${c.name} ${text.slice(caret).replace(/^\S*\s?/, '')}`
+  const pick = (item: Item) => {
+    const word = item.kind === 'cmd' ? item.c.name : botSlug(item.b.name)
+    const start = before.length - (query ?? mention ?? '').length - 1
+    const next = `${text.slice(0, start)}${item.kind === 'cmd' ? '/' : '@'}${word} ${text.slice(caret).replace(/^\S*\s?/, '')}`
     setText(next)
-    const pos = start + c.name.length + 2
+    const pos = start + word.length + 2
     requestAnimationFrame(() => {
       inputRef.current?.focus()
       inputRef.current?.setSelectionRange(pos, pos)
@@ -95,24 +115,34 @@ export function useSlashMenu({
   }
 
   const menu = open ? (
-    <ul id={id} role="listbox" aria-label={t('slash.label')} className={`slash-menu slash-${placement}`}>
-      {matches.map((c, i) => (
+    <ul id={id} role="listbox" aria-label={t(query != null ? 'slash.label' : 'bots.mentionLabel')} className={`slash-menu slash-${placement}`}>
+      {matches.map((item, i) => (
         <li
-          key={c.name}
+          key={item.kind === 'cmd' ? item.c.name : item.b.id}
           id={`${id}-${i}`}
           role="option"
           aria-selected={i === active}
           className={`slash-item ${i === active ? 'active' : ''}`}
           onMouseDown={(e) => {
             e.preventDefault()
-            pick(c)
+            pick(item)
           }}
           onMouseEnter={() => setActive(i)}
         >
-          <span className="mono">/{c.name}</span>
-          {c.argumentHint && <span className="mono muted small">{c.argumentHint}</span>}
-          <span className="muted small truncate">{c.description}</span>
-          {c.scope === 'project' && <span className="chip">{t('slash.project')}</span>}
+          {item.kind === 'cmd' ? (
+            <>
+              <span className="mono">/{item.c.name}</span>
+              {item.c.argumentHint && <span className="mono muted small">{item.c.argumentHint}</span>}
+              <span className="muted small truncate">{item.c.description}</span>
+              {item.c.scope === 'project' && <span className="chip">{t('slash.project')}</span>}
+            </>
+          ) : (
+            <>
+              <BotIcon name={item.b.icon} />
+              <span className="mono">@{botSlug(item.b.name)}</span>
+              <span className="muted small truncate">{item.b.description}</span>
+            </>
+          )}
         </li>
       ))}
     </ul>

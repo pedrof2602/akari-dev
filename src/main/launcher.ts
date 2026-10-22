@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { mkdirSync, rmSync } from 'node:fs'
+import { agentPolicy } from '../shared/bots'
 import type { Settings } from '../shared/settings'
 import type { Provider } from '../shared/types'
 import { createCodexSession } from './agents/codex'
@@ -78,7 +79,9 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       cb.signal({ type: 'version', version: versions.get(binary) ?? '' })
       const shots = d.attachmentsDir(task.id)
       mkdirSync(shots, { recursive: true })
-      const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, addDirs: task.provider === 'codex' ? [] : [shots], images: opts.images, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: opts.sandbox }
+      // Un bot manda sobre lo que pida una receta: su nivel de autonomía es el techo (también el sandbox de Codex).
+      const policy = task.botSnapshot ? agentPolicy(task.botSnapshot, task.provider) : undefined
+      const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, addDirs: task.provider === 'codex' ? [] : [shots], images: opts.images, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: policy?.sandbox ?? opts.sandbox, policy }
       if (task.provider === 'claude') {
         await d.hooks.ensureAlive()
         const token = d.hooks.register(task.id)

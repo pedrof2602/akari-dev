@@ -3091,3 +3091,11 @@ button.usage-badge:hover {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
+
+/* Bots */
+.composer-bot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 2px; font-size: 13px; }
+.chip-bot { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.degrade-list { margin: 4px 0 0; padding-left: 18px; color: var(--text-2); }
+.received { display: grid; gap: 4px 16px; grid-template-columns: max-content 1fr; margin: 0; }
+.received dt { font-weight: 600; }
+.received dd { margin: 0 0 10px; min-width: 0; }

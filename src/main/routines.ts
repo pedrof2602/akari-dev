@@ -60,12 +60,13 @@ export function createRoutines(d: RoutinesDeps) {
   return {
     list: () => d.store.listRoutines(),
 
-    save(input: Omit<Routine, 'id' | 'lastRunAt' | 'lastError'> & { id?: string }): Routine {
+    save(input: Omit<Routine, 'id' | 'lastRunAt' | 'lastError' | 'botId'> & { id?: string; botId?: string | null }): Routine {
       // Apagada no corre: siempre se tiene que poder apagar, aunque el primer paso haya pasado a Claude.
       if (input.enabled && d.recipes.startsWithClaude(input.recipeId)) throw new TaskError('routine_claude')
       if (!d.store.getProject(input.projectId)) throw new TaskError('project_not_found')
       const id = input.id ?? randomUUID()
-      d.store.saveRoutine({ ...input, id })
+      // Editar el disparador no desvincula la rutina de su bot.
+      d.store.saveRoutine({ ...input, id, botId: input.botId ?? d.store.listRoutines().find((x) => x.id === id)?.botId ?? null })
       return d.store.listRoutines().find((x) => x.id === id)!
     },
 

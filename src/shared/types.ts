@@ -1,3 +1,5 @@
+import type { BotSnapshot } from './bots'
+
 // Tipos compartidos entre el proceso principal y la interfaz.
 
 /** Quién corre la tarea. Claude, Codex y Google (Antigravity) usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
@@ -104,6 +106,11 @@ export interface Task {
   pendingApproval: PendingApproval | null
   approximate: boolean
   costUsd: number
+  /** Bot al que se asignó la tarea, y lo que recibió al crearse. */
+  botId: string | null
+  botSnapshot: BotSnapshot | null
+  /** 'trigger' = la arrancó un disparador (cuenta como desatendida). */
+  origin: 'manual' | 'trigger'
   createdAt: number
   updatedAt: number
 }
@@ -170,6 +177,8 @@ export interface Recipe {
   id: string
   name: string
   builtin: boolean
+  /** Bot dueño de la receta; null = receta de la persona. */
+  botId?: string | null
   nodes: RecipeNode[]
   edges: { from: string; to: string }[]
 }
@@ -204,6 +213,8 @@ export type RoutineTrigger =
 /** Una receta programada: corre sola, en un proyecto, con la app abierta. */
 export interface Routine {
   id: string
+  /** Bot del que es disparador; null = rutina sin migrar. */
+  botId: string | null
   recipeId: string
   projectId: string
   goal: string

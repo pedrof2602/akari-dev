@@ -1,5 +1,7 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
+import type { Bot } from '../shared/bots'
+import { migrateRoutinesToBots } from './botMigration'
 import { FINAL_STATUSES, type ChatEntry, type Project, type Provider, type Recipe, type RecipeNode, type Routine, type Task, type TaskStatus } from '../shared/types'
 
 type RecipeRunState = { name: string; nodes: RecipeNode[]; results: string[] }
@@ -49,8 +51,23 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE recipe_runs ADD COLUMN routine_id TEXT;
    ALTER TABLE recipe_runs ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;`,
   // v4: cómo deshacer el paso de dependencias de una habilidad ("pipx:paquete"), para desinstalarlo con ella.
-  `ALTER TABLE skills ADD COLUMN undo TEXT;`
+  `ALTER TABLE skills ADD COLUMN undo TEXT;`,
+  // v5: bots. La rutina pasa a ser el disparador opcional de un bot; la receta puede ser de un bot.
+  `CREATE TABLE bots (
+     id TEXT PRIMARY KEY, project_id TEXT REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, icon TEXT NOT NULL,
+     description TEXT NOT NULL, base_prompt TEXT NOT NULL, suggested_json TEXT, autonomy TEXT NOT NULL, expert_json TEXT NOT NULL,
+     skills_json TEXT NOT NULL, connectors_json TEXT NOT NULL, monthly_cap_usd REAL, codex_runs_cap INTEGER,
+     paused INTEGER NOT NULL DEFAULT 0, paused_reason TEXT, origin TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+   ALTER TABLE recipes ADD COLUMN bot_id TEXT;
+   ALTER TABLE routines ADD COLUMN bot_id TEXT;
+   ALTER TABLE tasks ADD COLUMN bot_id TEXT;
+   ALTER TABLE tasks ADD COLUMN bot_snapshot_json TEXT;
+   ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual';`
 ]
+
+/** Pasos de datos que corren dentro de la transacción de una migración (índice = versión que se alcanza − 1). */
+const DATA_STEPS: Record<number, (db: Database.Database) => void> = { 4: migrateRoutinesToBots }
 
 export class FutureDatabaseError extends Error {}
 
@@ -86,6 +103,9 @@ function toTask(r: Row): Task {
     pendingApproval: r.pending_json ? JSON.parse(r.pending_json as string) : null,
     approximate: !!r.approximate,
     costUsd: (r.cost_usd as number) ?? 0,
+    botId: (r.bot_id as string) ?? null,
+    botSnapshot: r.bot_snapshot_json ? JSON.parse(r.bot_snapshot_json as string) : null,
+    origin: r.origin === 'trigger' ? 'trigger' : 'manual',
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number
   }
@@ -97,11 +117,12 @@ const TASK_COLS: Record<keyof Task, string> = {
   agentSessionId: 'agent_session_id', agentVersion: 'agent_version', recipeId: 'recipe_id', recipeStep: 'recipe_step',
   issueNumber: 'issue_number', issueUrl: 'issue_url', summary: 'summary', prUrl: 'pr_url', mergeCommit: 'merge_commit',
   error: 'error_json', pendingApproval: 'pending_json', approximate: 'approximate', costUsd: 'cost_usd',
+  botId: 'bot_id', botSnapshot: 'bot_snapshot_json', origin: 'origin',
   createdAt: 'created_at', updatedAt: 'updated_at'
 }
 
 function toColumn(key: keyof Task, value: unknown): unknown {
-  if (key === 'error' || key === 'pendingApproval') return value == null ? null : JSON.stringify(value)
+  if (key === 'error' || key === 'pendingApproval' || key === 'botSnapshot') return value == null ? null : JSON.stringify(value)
   if (key === 'approximate') return value ? 1 : 0
   return value ?? null
 }
@@ -127,6 +148,7 @@ export class Store {
     for (let v = version; v < MIGRATIONS.length; v++) {
       this.db.transaction(() => {
         this.db.exec(MIGRATIONS[v]!)
+        DATA_STEPS[v]?.(this.db)
         this.db.pragma(`user_version = ${v + 1}`)
       })()
     }
@@ -279,13 +301,14 @@ export class Store {
       id: r.id as string,
       name: r.name as string,
       builtin: !!r.builtin,
+      botId: (r.bot_id as string) ?? null,
       ...(JSON.parse(r.graph_json as string) as Pick<Recipe, 'nodes' | 'edges'>)
     }))
   }
   saveRecipe(r: Recipe): void {
     this.db
-      .prepare('INSERT INTO recipes (id, name, builtin, graph_json) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, graph_json = excluded.graph_json')
-      .run(r.id, r.name, r.builtin ? 1 : 0, JSON.stringify({ nodes: r.nodes, edges: r.edges }))
+      .prepare('INSERT INTO recipes (id, name, builtin, graph_json, bot_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, graph_json = excluded.graph_json')
+      .run(r.id, r.name, r.builtin ? 1 : 0, JSON.stringify({ nodes: r.nodes, edges: r.edges }), r.botId ?? null)
   }
   /** Borra una receta propia o la personalización de una incluida (vuelve a la original). */
   resetRecipe(id: string): void {
@@ -328,6 +351,7 @@ export class Store {
   listRoutines(): Routine[] {
     return (this.db.prepare('SELECT * FROM routines ORDER BY rowid').all() as Row[]).map((r) => ({
       id: r.id as string,
+      botId: (r.bot_id as string) ?? null,
       recipeId: r.recipe_id as string,
       projectId: r.project_id as string,
       goal: r.goal as string,
@@ -337,12 +361,12 @@ export class Store {
       lastError: (r.last_error as string) ?? null
     }))
   }
-  saveRoutine(r: Pick<Routine, 'id' | 'recipeId' | 'projectId' | 'goal' | 'trigger' | 'enabled'>): void {
+  saveRoutine(r: Pick<Routine, 'id' | 'recipeId' | 'projectId' | 'goal' | 'trigger' | 'enabled'> & { botId?: string | null }): void {
     this.db
       .prepare(
-        'INSERT INTO routines (id, recipe_id, project_id, goal, trigger_json, enabled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET recipe_id = excluded.recipe_id, project_id = excluded.project_id, goal = excluded.goal, trigger_json = excluded.trigger_json, enabled = excluded.enabled'
+        'INSERT INTO routines (id, recipe_id, project_id, goal, trigger_json, enabled, bot_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET recipe_id = excluded.recipe_id, project_id = excluded.project_id, goal = excluded.goal, trigger_json = excluded.trigger_json, enabled = excluded.enabled, bot_id = excluded.bot_id'
       )
-      .run(r.id, r.recipeId, r.projectId, r.goal, JSON.stringify(r.trigger), r.enabled ? 1 : 0)
+      .run(r.id, r.recipeId, r.projectId, r.goal, JSON.stringify(r.trigger), r.enabled ? 1 : 0, r.botId ?? null)
   }
   deleteRoutine(id: string): void {
     this.db.prepare('DELETE FROM routines WHERE id = ?').run(id)
@@ -350,6 +374,64 @@ export class Store {
   /** Un intento de correr: `error` null = arrancó (cuenta como última corrida). */
   markRoutineRun(id: string, at: number, error: string | null): void {
     this.db.prepare('UPDATE routines SET last_run_at = ?, last_error = ? WHERE id = ?').run(at, error, id)
+  }
+
+  // Bots
+  listBots(): Bot[] {
+    const routines = this.listRoutines()
+    return (this.db.prepare('SELECT * FROM bots ORDER BY created_at, rowid').all() as Row[]).map((r) => ({
+      id: r.id as string,
+      projectId: (r.project_id as string) ?? null,
+      name: r.name as string,
+      icon: r.icon as string,
+      description: r.description as string,
+      basePrompt: r.base_prompt as string,
+      suggested: r.suggested_json ? JSON.parse(r.suggested_json as string) : null,
+      autonomy: r.autonomy as Bot['autonomy'],
+      expert: JSON.parse(r.expert_json as string),
+      skills: JSON.parse(r.skills_json as string),
+      connectors: JSON.parse(r.connectors_json as string),
+      monthlyCapUsd: (r.monthly_cap_usd as number) ?? null,
+      codexRunsCap: (r.codex_runs_cap as number) ?? null,
+      paused: !!r.paused,
+      pausedReason: (r.paused_reason as Bot['pausedReason']) ?? null,
+      origin: r.origin as string,
+      approved: !!r.approved,
+      routine: routines.find((x) => x.botId === r.id) ?? null,
+      createdAt: r.created_at as number,
+      updatedAt: r.updated_at as number
+    }))
+  }
+  getBot(id: string): Bot | undefined {
+    return this.listBots().find((b) => b.id === id)
+  }
+  saveBot(b: Omit<Bot, 'routine' | 'createdAt' | 'updatedAt'>): void {
+    const now = Date.now()
+    this.db
+      .prepare(
+        `INSERT INTO bots (id, project_id, name, icon, description, base_prompt, suggested_json, autonomy, expert_json, skills_json, connectors_json,
+           monthly_cap_usd, codex_runs_cap, paused, paused_reason, origin, approved, created_at, updated_at)
+         VALUES (@id, @projectId, @name, @icon, @description, @basePrompt, @suggested, @autonomy, @expert, @skills, @connectors, @cap, @runs, @paused, @reason, @origin, @approved, @now, @now)
+         ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, name = excluded.name, icon = excluded.icon, description = excluded.description,
+           base_prompt = excluded.base_prompt, suggested_json = excluded.suggested_json, autonomy = excluded.autonomy, expert_json = excluded.expert_json,
+           skills_json = excluded.skills_json, connectors_json = excluded.connectors_json, monthly_cap_usd = excluded.monthly_cap_usd,
+           codex_runs_cap = excluded.codex_runs_cap, paused = excluded.paused, paused_reason = excluded.paused_reason, approved = excluded.approved,
+           updated_at = excluded.updated_at`
+      )
+      .run({
+        id: b.id, projectId: b.projectId, name: b.name, icon: b.icon, description: b.description, basePrompt: b.basePrompt,
+        suggested: b.suggested ? JSON.stringify(b.suggested) : null, autonomy: b.autonomy, expert: JSON.stringify(b.expert),
+        skills: JSON.stringify(b.skills), connectors: JSON.stringify(b.connectors), cap: b.monthlyCapUsd, runs: b.codexRunsCap,
+        paused: b.paused ? 1 : 0, reason: b.pausedReason, origin: b.origin, approved: b.approved ? 1 : 0, now
+      })
+  }
+  /** Borra el bot, su disparador y sus recetas; las tareas ya hechas quedan (con su foto de lo que recibió). */
+  deleteBot(id: string): void {
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM routines WHERE bot_id = ?').run(id)
+      this.db.prepare('DELETE FROM recipes WHERE bot_id = ?').run(id)
+      this.db.prepare('DELETE FROM bots WHERE id = ?').run(id)
+    })()
   }
 
   // Habilidades

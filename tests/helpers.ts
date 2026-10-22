@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createBots } from '../src/main/bots'
 import { Store } from '../src/main/db'
 import { TaskManager, type Launcher, type TaskEvents } from '../src/main/tasks'
 import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
@@ -84,6 +85,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   const launcher = mockLauncher(script, opts.lateExit)
   const make = () => new TaskManager({
     store,
+    bots: createBots({ store }),
     worktreeRoot: join(data, 'worktrees'),
     overridesDir: join(data, 'overrides'),
     launcher,
