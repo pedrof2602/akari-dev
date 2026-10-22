@@ -74,7 +74,7 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
       changed() {},
       onDone: (run, task) => void routines.onRecipeDone(run, task)
     })
-    const routines = createRoutines({ store: ctx.store, recipes, now: () => clock, failed: (_r, code) => failures.push(code) })
+    const routines = createRoutines({ store: ctx.store, recipes, now: () => clock, ran: (_r, code) => void (code && failures.push(code)) })
     ctx.tm.onTurnDone = (t) => void recipes.onTurnDone(t)
     const step = (model: RecipeNode['model'], run: RecipeNode['run'] = 'solo', id = 's'): RecipeNode => ({ id, name: id, model, run, prompt: 'Paso {{objetivo}}\n{{resultado_anterior}}' })
     return { ...ctx, recipes, routines, prompts, failures, step, setClock: (t: number) => (clock = t) }
@@ -109,6 +109,40 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
     expect(() => h.routines.save({ recipeId: 'C', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })).toThrow('routine_claude')
     await expect(h.recipes.start({ recipeId: 'C', projectId: p.id, goal: 'x', routineId: 'r' })).rejects.toThrow('routine_claude')
     expect(h.store.listTasks()).toHaveLength(0)
+  })
+
+  it('una rutina se puede apagar aunque su primer paso haya pasado a Claude', async () => {
+    const h = harness()
+    const p = await h.tm.addProject(makeRepo())
+    h.recipes.save({ id: 'E', name: 'E', nodes: [h.step(OR)], edges: [] })
+    const e = h.routines.save({ recipeId: 'E', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.recipes.save({ id: 'E', name: 'E', nodes: [h.step(null)], edges: [] })
+    expect(h.routines.save({ ...e, enabled: false }).enabled).toBe(false)
+    expect(() => h.routines.save({ ...e, enabled: true })).toThrow('routine_claude')
+  })
+
+  it('borrar una receta propia borra sus rutinas; resetear una incluida no', async () => {
+    const h = harness()
+    const p = await h.tm.addProject(makeRepo())
+    const builtin = h.recipes.list().find((x) => x.builtin && !h.recipes.startsWithClaude(x.id))
+    h.recipes.save({ id: 'F', name: 'F', nodes: [h.step(OR)], edges: [] })
+    h.routines.save({ recipeId: 'F', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    if (builtin) h.routines.save({ recipeId: builtin.id, projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    for (const id of ['F', builtin?.id].filter(Boolean) as string[]) {
+      h.recipes.remove(id)
+      h.routines.forgetRecipe(id)
+    }
+    expect(h.routines.list().map((x) => x.recipeId)).toEqual(builtin ? [builtin.id] : [])
+  })
+
+  it('dos disparos a la vez arrancan una sola corrida', async () => {
+    const h = harness()
+    const p = await h.tm.addProject(makeRepo())
+    h.recipes.save({ id: 'G', name: 'G', nodes: [h.step(OR, 'interactive')], edges: [] })
+    h.routines.save({ recipeId: 'G', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.setClock(at(9, 0, 5))
+    await Promise.all([h.routines.tick(), h.routines.tick()])
+    expect(h.store.listTasks()).toHaveLength(1)
   })
 
   it('no arranca otra corrida mientras la anterior sigue activa, y avisa si no pudo arrancar', async () => {

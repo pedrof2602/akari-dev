@@ -29,25 +29,31 @@ export interface RoutinesDeps {
   store: Store
   recipes: Recipes
   now?: () => number
-  /** Una rutina no pudo arrancar. */
-  failed?: (r: Routine, code: string) => void
+  /** Se intentó correr una rutina: `error` es el código si no pudo arrancar, null si arrancó. */
+  ran?: (r: Routine, error: string | null) => void
 }
 
 export function createRoutines(d: RoutinesDeps) {
   const now = d.now ?? Date.now
   const started = now()
   let last = started
+  // La tarea (y con ella `routineActive`) recién existe al terminar `start`: esto cubre dos disparos a la vez.
+  const starting = new Set<string>()
 
   async function fire(r: Routine, previous: string | undefined, depth: number): Promise<void> {
-    if (d.store.routineActive(r.id)) return
+    if (starting.has(r.id) || d.store.routineActive(r.id)) return
+    starting.add(r.id)
     const at = now()
     try {
       await d.recipes.start({ recipeId: r.recipeId, projectId: r.projectId, goal: r.goal, previous, routineId: r.id, depth })
       d.store.markRoutineRun(r.id, at, null)
+      d.ran?.(r, null)
     } catch (e) {
       const code = e instanceof TaskError ? e.code : 'unexpected'
       d.store.markRoutineRun(r.id, at, code)
-      d.failed?.(r, code)
+      d.ran?.(r, code)
+    } finally {
+      starting.delete(r.id)
     }
   }
 
@@ -55,7 +61,8 @@ export function createRoutines(d: RoutinesDeps) {
     list: () => d.store.listRoutines(),
 
     save(input: Omit<Routine, 'id' | 'lastRunAt' | 'lastError'> & { id?: string }): Routine {
-      if (d.recipes.startsWithClaude(input.recipeId)) throw new TaskError('routine_claude')
+      // Apagada no corre: siempre se tiene que poder apagar, aunque el primer paso haya pasado a Claude.
+      if (input.enabled && d.recipes.startsWithClaude(input.recipeId)) throw new TaskError('routine_claude')
       if (!d.store.getProject(input.projectId)) throw new TaskError('project_not_found')
       const id = input.id ?? randomUUID()
       d.store.saveRoutine({ ...input, id })
@@ -63,6 +70,12 @@ export function createRoutines(d: RoutinesDeps) {
     },
 
     remove: (id: string) => d.store.deleteRoutine(id),
+
+    /** Se borró una receta: sus rutinas quedarían invisibles en la interfaz y fallando en cada disparo. Las incluidas solo vuelven a la original. */
+    forgetRecipe(recipeId: string): void {
+      if (d.recipes.list().some((x) => x.id === recipeId)) return
+      for (const r of d.store.listRoutines()) if (r.recipeId === recipeId) d.store.deleteRoutine(r.id)
+    },
 
     /** Cada 60 s: arranca las rutinas de horario o intervalo cuyo momento cayó desde el chequeo anterior. */
     async tick(): Promise<void> {

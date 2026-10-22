@@ -213,8 +213,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   const routines = createRoutines({
     store,
     recipes,
-    failed: (r, code) => {
-      log.warn(`rutina ${r.id} no pudo arrancar: ${code}`)
+    ran: (r, error) => {
+      if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
       send('routines:changed', null)
     }
   })
@@ -485,7 +485,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
     'recipes:list': () => recipes.list(),
     'recipes:save': (r) => recipes.save(r),
-    'recipes:delete': ({ id }) => recipes.remove(id),
+    'recipes:delete': ({ id }) => {
+      recipes.remove(id)
+      routines.forgetRecipe(id)
+      send('routines:changed', null)
+    },
     'recipes:start': ({ images, ...input }) => {
       // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
       const id = randomUUID()
