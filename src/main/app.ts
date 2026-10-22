@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -18,13 +18,16 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createBots } from './bots'
+import { createBotFiles } from './botFile'
+import { draftFromTemplate, draftWithModel } from './botDraft'
+import { TEMPLATES } from './botTemplates'
 import { createRecipes } from './recipes'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
-import { claudeUserDir } from './profiles'
+import { claudeUserConfigFile, claudeUserDir } from './profiles'
 import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
@@ -147,6 +150,32 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_SKILLS
         ? async () => new Response(readFileSync(process.env.AKARI_E2E_SKILLS!, 'utf8'))
         : undefined
+  })
+  const botFiles = createBotFiles({
+    store,
+    secretValues: () => secrets.values(),
+    ownSkill: async (name) => {
+      const mine = (await skills.installed()).some((x) => x.name === name && x.mine)
+      return mine ? skills.own(name) : null
+    },
+    // Una habilidad de un archivo de terceros nunca pisa una que ya tenés.
+    installSkill: async (s) => {
+      try {
+        await skills.create({ name: s.name, description: s.description, body: s.body })
+        return 'installed'
+      } catch (e) {
+        if (e instanceof TaskError && e.code === 'skill_exists') return 'exists'
+        throw e
+      }
+    },
+    connectorNames: async () => {
+      try {
+        const cfg = JSON.parse(readFileSync(claudeUserConfigFile(await baseEnv()), 'utf8')) as { mcpServers?: Record<string, unknown> }
+        return Object.keys(cfg.mcpServers ?? {}).sort()
+      } catch {
+        return []
+      }
+    }
   })
   const models = createModelCatalog({
     cacheFile: join(paths.cache, 'openrouter-models.json'),
@@ -529,6 +558,55 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       send('bots:changed', null)
       return b
     },
+    'bots:templates': () => TEMPLATES.map((t) => ({ id: t.id, icon: t.icon, autonomy: t.autonomy, name: t[lang()].name, description: t[lang()].description })),
+    'bots:fromTemplate': ({ templateId, projectId }) => {
+      const b = bots.fromTemplate(templateId, lang(), projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:draft': async ({ description }) => {
+      const key = secrets.get('openrouter')
+      if (key) {
+        // e2e: respuesta fija en lugar de la red.
+        const fetchImpl = process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_DRAFT ? async () => new Response(readFileSync(process.env.AKARI_E2E_DRAFT!, 'utf8')) : undefined
+        const r = await draftWithModel(description, key, settings.get().summaryModel, lang(), fetchImpl as typeof fetch | undefined)
+        if (r) {
+          if (r.costUsd > 0) store.addSpend(null, 'openrouter', r.costUsd, null)
+          return r.draft
+        }
+      }
+      return draftFromTemplate(description, lang())
+    },
+    'bots:export': async ({ id }) => {
+      const out = await botFiles.export(id)
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_EXPORT
+          ? process.env.AKARI_E2E_EXPORT
+          : (await dialog.showSaveDialog(win!, { defaultPath: out.filename, filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePath
+      if (!path) return null
+      writeFileSync(path, out.markdown)
+      return { path, redactions: out.redactions }
+    },
+    'bots:importPick': async () => {
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_IMPORT
+          ? process.env.AKARI_E2E_IMPORT
+          : (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePaths[0]
+      if (!path) return null
+      return botFiles.preview(readFileSync(path, 'utf8'), path)
+    },
+    'bots:importInstall': ({ previewId, projectId }) => {
+      const b = botFiles.install(previewId, projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:approve': async ({ id, ...grant }) => {
+      const b = await botFiles.approve(id, grant)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:audit': ({ id }) => botFiles.audit(id),
+    'connectors:list': () => botFiles.connectorNames(),
     'bots:delete': ({ id }) => {
       bots.remove(id)
       send('bots:changed', null)

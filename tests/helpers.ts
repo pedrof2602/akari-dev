@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBots } from '../src/main/bots'
+import type { BotMemory } from '../src/main/botMemory'
 import { Store } from '../src/main/db'
 import { TaskManager, type Launcher, type TaskEvents } from '../src/main/tasks'
 import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
@@ -70,7 +71,7 @@ export function mockLauncher(script: MockScript, lateExit = false): Launcher & {
   }
 }
 
-export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean } = {}) {
+export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuota' | 'fallbackModel'>> & { lateExit?: boolean; memory?: BotMemory } = {}) {
   const data = tmp('akari-data-')
   const store = new Store(join(data, 'db.sqlite'))
   const seen: Task[] = []
@@ -85,7 +86,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   const launcher = mockLauncher(script, opts.lateExit)
   /** Bots que se pausaron por tope (el aviso que la app muestra al usuario). */
   const pausedLog: string[] = []
-  const bots = createBots({ store, paused: (b) => pausedLog.push(b.name) })
+  const bots = createBots({ store, memory: opts.memory, paused: (b) => pausedLog.push(b.name) })
   const make = () => new TaskManager({
     store,
     bots,

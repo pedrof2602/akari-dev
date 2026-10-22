@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { randomUUID as uuid } from 'node:crypto'
 import { AUTONOMY_LEVELS, botSlug, botsFor, findMention, type Bot, type BotSnapshot } from '../shared/bots'
 import type { Provider } from '../shared/types'
 import { noMemory, type BotMemory } from './botMemory'
+import { templateById, templateRecipes } from './botTemplates'
 import type { Store } from './db'
 import { TaskError } from './tasks'
 
@@ -12,6 +14,13 @@ export interface BotsDeps {
   memory?: BotMemory
   /** Un bot se pausó (tope alcanzado): la app avisa. */
   paused?: (b: Bot) => void
+}
+
+/** Un nombre que no choque con otro bot (el nombre es lo que se escribe después de `@`): agrega " (2)", " (3)"… */
+export function freeBotName(store: Store, name: string): string {
+  const taken = (n: string) => store.listBots().some((b) => botSlug(b.name) === botSlug(n))
+  if (!taken(name)) return name
+  for (let i = 2; ; i++) if (!taken(`${name} (${i})`)) return `${name} (${i})`
 }
 
 /** Codex no informa dólares: su tope es de ejecuciones desatendidas por mes. */
@@ -60,6 +69,22 @@ export function createBots(d: BotsDeps) {
     },
 
     remove: (id: string) => d.store.deleteBot(id),
+
+    /** Un clic: el bot de la plantilla, con sus recetas, listo para usar y editable. */
+    fromTemplate(templateId: string, lang: 'es' | 'en', projectId: string | null): Bot {
+      const t = templateById(templateId)
+      if (!t) throw new TaskError('template_not_found')
+      const x = t[lang]
+      const bot = this.save({
+        projectId, name: freeBotName(d.store, x.name), icon: t.icon, description: x.description, basePrompt: x.basePrompt, suggested: null,
+        autonomy: t.autonomy, expert: t.expert, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null, origin: `template:${t.id}`
+      })
+      for (const r of templateRecipes(t, lang)) {
+        d.store.saveRecipe({ id: uuid(), name: r.name, builtin: false, botId: bot.id, nodes: r.nodes, edges: r.nodes.slice(1).map((n, i) => ({ from: r.nodes[i]!.id, to: n.id })) })
+      }
+      d.store.addAudit({ botId: bot.id, action: 'create_template', source: `template:${t.id}`, detail: x.name })
+      return bot
+    },
 
     /** Lo que va a recibir el bot en una tarea de ese proyecto. Lanza si no existe, no es de ahí o está pausado. */
     snapshot(botId: string, projectId: string, ctx?: { provider: Provider; origin: 'manual' | 'trigger' }): BotSnapshot {

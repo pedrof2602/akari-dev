@@ -1,0 +1,1 @@
+{ "choices": [{ "message": { "content": "{\"name\":\"Vigía de logs\",\"description\":\"Mira los logs y avisa\",\"basePrompt\":\"Sos un vigía de logs. Buscá errores repetidos y explicá la causa probable.\",\"autonomy\":\"read\",\"web\":false,\"icon\":\"search\"}" } }], "usage": { "cost": 0.0002 } }

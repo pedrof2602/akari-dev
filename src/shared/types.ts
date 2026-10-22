@@ -162,6 +162,8 @@ export interface ReviewData {
   summary: { bullets: string[]; source: 'model' | 'stats'; stats: DiffStats }
   /** 'copy': carpeta sin git, "Aplicar" en lugar de integrar. */
   kind: 'worktree' | 'copy'
+  /** Última respuesta del bot (su informe); null si la tarea no es de un bot. */
+  report: string | null
   canPr: boolean
   prBlockedReason: string | null
   currentBranch: string | null

@@ -155,7 +155,7 @@ export const TEMPLATES: BotTemplate[] = [
     }
   },
   {
-    id: 'security', icon: 'shield', autonomy: 'read', expert: { web: false },
+    id: 'security', icon: 'shield', autonomy: 'read', expert: { web: true },
     es: {
       name: 'Seguridad', description: 'Solo lectura: busca claves expuestas, dependencias vulnerables y patrones inseguros, y deja un informe.',
       basePrompt: `Sos un auditor de seguridad y trabajás en SOLO LECTURA: no modifiques ni crees archivos y no ejecutes nada que cambie el estado. Buscá (1) claves, tokens y contraseñas expuestos, (2) dependencias con vulnerabilidades conocidas y (3) patrones inseguros en el código (inyección, validación faltante, secretos en logs, permisos amplios). ${NO_SECRETS_ES} Tu respuesta final es el informe: hallazgo, gravedad, dónde está y cómo arreglarlo.`,

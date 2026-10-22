@@ -415,7 +415,8 @@ export class TaskManager {
         break
       case 'turn_done': {
         if (FINAL_STATUSES.includes(t.status) || t.status === 'closing' || t.status === 'integrating') break
-        const has = await this.hasChanges(t)
+        // El resultado de un bot siempre queda en Revisión, aunque sea solo un informe sin archivos.
+        const has = (await this.hasChanges(t)) || !!t.botId
         const next = this.update(taskId, { status: has ? 'ready' : 'waiting', pendingApproval: null })
         void this.refreshChanges(taskId)
         this.onTurnDone?.(next)
@@ -633,8 +634,10 @@ export class TaskManager {
         if (r.costUsd > 0) this.d.store.addSpend(taskId, 'openrouter', r.costUsd, null)
       }
     }
+    // El informe de un bot (su última respuesta) es parte de lo que hay que revisar.
+    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text ?? null) : null
     if (t.workdirKind === 'copy') {
-      return { taskId, kind: 'copy', files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
+      return { taskId, kind: 'copy', report, files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
     }
     const remote = await remoteUrl(project.path)
     const ghOk = remote && /github\.com/.test(remote) ? await this.d.gh.authOk() : false
@@ -642,6 +645,7 @@ export class TaskManager {
     return {
       taskId,
       kind: 'worktree',
+      report,
       files,
       summary: { bullets, source, stats },
       canPr: !!ghOk,

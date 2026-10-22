@@ -3099,3 +3099,19 @@ button.usage-badge:hover {
 .received { display: grid; gap: 4px 16px; grid-template-columns: max-content 1fr; margin: 0; }
 .received dt { font-weight: 600; }
 .received dd { margin: 0 0 10px; min-width: 0; }
+.report { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.report-details { margin: 0 0 12px; }
+.report-details summary { cursor: pointer; font-weight: 600; }
+.bot-editor { display: flex; flex-direction: column; gap: var(--space-4); }
+/* Sin esto los hijos se achican para entrar en la altura (el textarea quedaba de una línea) y se centran al ancho del contenido. */
+.bot-editor > * { flex: none; width: 100%; max-width: 760px; }
+.bot-editor fieldset { border: 0; padding: 0; min-width: 0; }
+/* `.input` fija 28 px de alto: un textarea con `rows` necesita el alto de sus filas. */
+.bot-editor textarea.input, .dialog textarea.input { height: auto; }
+.bot-editor legend { font-weight: 600; margin-bottom: 4px; }
+.input.narrow { max-width: 160px; }
+.field-error { color: var(--danger); font-size: var(--text-sm); }
+.choice-radio { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.choice-radio > span { display: flex; flex-direction: column; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); list-style: none; padding: 0; margin: 0; }
+.template-grid .choice { width: 100%; height: 100%; }

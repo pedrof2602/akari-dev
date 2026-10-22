@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, FolderInput, GitMerge, GitPullRequest, Sparkles, BarChart3 } from 'lucide-react'
+import { ChevronRight, FileText, FolderInput, GitMerge, GitPullRequest, Sparkles, BarChart3 } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText, updateSettings } from '../lib'
 import { setState, toast, useStore } from '../store'
@@ -71,6 +71,26 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
 
   if (error) return <EmptyState title={t('review.errorTitle')} body={error} action={<Button onClick={load}>{t('common.retry')}</Button>} />
   if (!data) return <div className="center pad"><Spinner label={t('review.loading')} /></div>
+  if (!data.files.length && data.report) {
+    return (
+      <div className="review">
+        <div className="review-scroll">
+          <section className="summary" aria-labelledby="report-title">
+            <h2 id="report-title" className="section-title">
+              <FileText size={15} aria-hidden /> {t('review.report', { name: task.botSnapshot?.name ?? '' })}
+            </h2>
+            <div className="report">{data.report}</div>
+          </section>
+        </div>
+        <footer className="review-actions">
+          <Button variant="primary" onClick={onDiscard}>
+            {t('detail.closeTask')}
+          </Button>
+          <Button onClick={onKeepWorking}>{t('review.keepWorking')}</Button>
+        </footer>
+      </div>
+    )
+  }
   if (!data.files.length) {
     return (
       <EmptyState
@@ -112,6 +132,13 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
           {s.source === 'model' && <p className="muted small">{statBullets[0]}</p>}
           {s.source === 'stats' && guide !== 'expert' && <p className="muted small">{t('review.statsNote')}</p>}
         </section>
+
+        {data.report && (
+          <details className="report-details">
+            <summary>{t('review.report', { name: task.botSnapshot?.name ?? '' })}</summary>
+            <div className="report">{data.report}</div>
+          </details>
+        )}
 
         <div className="diff-toolbar">
           <div className="segmented small" role="radiogroup" aria-label={t('review.view')}>

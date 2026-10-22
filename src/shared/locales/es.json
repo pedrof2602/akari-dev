@@ -319,7 +319,8 @@
     "applied": "Cambios aplicados a tu carpeta",
     "applySkipped": "No se aplicaron (son enlaces simbólicos): {{files}}",
     "copyConflictTitle": "Cambiaron {{count}} archivos en tu carpeta",
-    "copyConflictBody": "Estos archivos ya no están como cuando se hizo la copia, así que no se aplicó nada. Revisalos y volvé a pedirle al bot, o descartá la tarea."
+    "copyConflictBody": "Estos archivos ya no están como cuando se hizo la copia, así que no se aplicó nada. Revisalos y volvé a pedirle al bot, o descartá la tarea.",
+    "report": "Informe de {{name}}"
   },
   "result": {
     "merged": "Integrada en tu rama · commit {{commit}}",
@@ -427,7 +428,11 @@
     "bot_cap_reached": "El bot {{detail}} llegó a su tope del mes y quedó en pausa. Subí el tope o reanudalo desde Bots.",
     "not_git_bot_only": "Esta carpeta no tiene git: solo un bot puede trabajar en ella. Asigná la tarea a un bot.",
     "folder_too_big": "La carpeta es demasiado grande para copiarla (máximo {{detail}}).",
-    "copy_conflict": "Estos archivos cambiaron en tu carpeta desde que se hizo la copia, así que no se aplicó nada:\n{{detail}}"
+    "copy_conflict": "Estos archivos cambiaron en tu carpeta desde que se hizo la copia, así que no se aplicó nada:\n{{detail}}",
+    "bot_file_invalid": "Ese archivo no es un bot de Akari Dev válido.",
+    "preview_expired": "La vista previa venció: elegí el archivo de nuevo.",
+    "bot_not_pending": "Este bot no tiene nada pendiente de aprobar.",
+    "template_not_found": "No encuentro esa plantilla."
   },
   "project": {
     "init": {
@@ -785,7 +790,8 @@
     "stopHere": "Terminar acá",
     "approveContinue": "Aprobar y continuar",
     "done": "Receta terminada: revisá los cambios.",
-    "stopped": "Receta detenida: la tarea queda para revisar."
+    "stopped": "Receta detenida: la tarea queda para revisar.",
+    "modelBotDefault": "El modo del bot ({{model}})"
   },
   "notify": {
     "needs_approval": {
@@ -1034,13 +1040,119 @@
     "emptyBody": "Un bot es un especialista (Tester, Revisor, Infra…) al que le asignás tareas concretas.",
     "status": {
       "paused": "En pausa",
-      "pausedBudget": "En pausa: llegó a su tope"
+      "pausedBudget": "En pausa: llegó a su tope",
+      "unapproved": "Sin aprobar"
     },
     "scopeGlobal": "Todos los proyectos",
     "pause": "Pausar",
     "resume": "Reanudar",
     "delete": "Borrar",
     "deleteTitle": "¿Borrar a {{name}}?",
-    "deleteBody": "Se borran el bot, su disparador y sus recetas. Las tareas que ya hizo se quedan."
+    "deleteBody": "Se borran el bot, su disparador y sus recetas. Las tareas que ya hizo se quedan.",
+    "new": "Nuevo bot",
+    "edit": "Editar",
+    "export": "Exportar",
+    "emptyAction": "Crear mi primer bot",
+    "scopeProject": "Solo en {{name}}",
+    "exported": "Bot exportado en {{path}}",
+    "exportedRedacted": "Se tacharon {{count}} cosas que parecían claves o tokens.",
+    "created": "Bot {{name}} creado. Ya lo podés usar.",
+    "create": {
+      "title": "Nuevo bot",
+      "scopeHint": "Elegí si es para todos tus proyectos o solo para uno.",
+      "fromTemplate": "Empezá desde una plantilla",
+      "templateHint": "Un clic y queda listo para usar; después lo podés editar.",
+      "describe": "O describilo con tus palabras",
+      "describePlaceholder": "Ej.: un bot que revise mis pull requests y me diga qué arreglar primero",
+      "propose": "Proponer un bot",
+      "blank": "Empezar en blanco",
+      "draftModel": "Propuesta de un modelo: revisá y ajustá antes de guardar.",
+      "draftTemplate": "Sin key de OpenRouter te propongo la plantilla más parecida: {{name}}. Ajustala antes de guardar."
+    },
+    "editor": {
+      "newTitle": "Nuevo bot",
+      "saved": "Bot guardado",
+      "name": "Nombre",
+      "nameRequired": "Poné un nombre.",
+      "nameHint": "Es lo que escribís después de @ para llamarlo.",
+      "icon": "Ícono",
+      "description": "Descripción",
+      "scope": "Dónde se usa",
+      "prompt": "Prompt base",
+      "promptRequired": "Contale al bot qué hace y cómo.",
+      "promptHint": "Quién es el bot, cómo trabaja y qué nunca debe hacer. Va al principio de cada tarea.",
+      "mode": "Modo sugerido",
+      "modeNone": "El modelo de las tareas nuevas",
+      "modeCustom": "Elegir un modelo",
+      "modeHintSubscription": "Con tu suscripción de Claude o de Google nada corre solo: si el bot tiene un disparador, deja una tarea preparada y la abrís vos.",
+      "modeHintCodex": "Codex puede correr solo con tu cuenta de ChatGPT, con un tope bajo de ejecuciones por mes. Revisá los términos de OpenAI para uso desatendido.",
+      "modeHintApi": "Con tu key puede correr solo y respeta los topes de gasto.",
+      "autonomy": "Autonomía",
+      "skills": "Habilidades",
+      "skillsNone": "Todavía no tenés habilidades instaladas.",
+      "connectors": "Conectores (MCP)",
+      "connectorsNone": "No tenés conectores MCP configurados.",
+      "connectorsHint": "Cada uso de un conector te pide aprobación.",
+      "cap": "Tope de gasto mensual (US$)",
+      "capHint": "Al llegar, el bot se pausa y te avisa. Vacío = sin tope propio (el general sigue valiendo).",
+      "codexCap": "Ejecuciones desatendidas de Codex por mes (vacío = 10)",
+      "web": "Permitir herramientas web (siguen pidiendo aprobación)",
+      "recipes": "Recetas",
+      "recipesHint": "Heredan el prompt base, las habilidades, los permisos y la memoria del bot. Cada paso puede usar otro modo.",
+      "addRecipe": "Agregar receta",
+      "saveFirst": "Guardá el bot para agregarle recetas.",
+      "stepsCount_one": "{{count}} paso",
+      "stepsCount_other": "{{count}} pasos"
+    },
+    "pending": {
+      "title": "Importado: todavía sin aprobar",
+      "body": "Corre en solo lectura y sin conectores ni habilidades hasta que lo apruebes.",
+      "review": "Revisar y aprobar"
+    },
+    "import": {
+      "button": "Importar",
+      "title": "Importar un bot",
+      "intro": "Este archivo es de terceros. Revisá todo lo que trae antes de instalarlo.",
+      "source": "Origen: {{source}}",
+      "warnTitle": "Este bot trae comandos o scripts",
+      "warnBody": "No se ejecutan al instalar, pero el bot podría intentar usarlos. Leelos con atención.",
+      "severity": {
+        "warn": "Revisá",
+        "danger": "Peligro"
+      },
+      "finding": {
+        "pipeShell": "descarga y ejecuta un script",
+        "script": "bloque de comandos",
+        "destructive": "comando destructivo",
+        "override": "intenta saltear tus reglas",
+        "secrets": "pide claves o credenciales",
+        "exfil": "podría enviar datos afuera",
+        "network": "usa la red",
+        "hidden": "texto oculto",
+        "obfuscated": "código ofuscado"
+      },
+      "installNote": "Se instala en solo lectura, sin conectores y sin habilidades, hasta que lo apruebes.",
+      "install": "Instalar (solo lectura)",
+      "installed": "Bot {{name}} instalado en solo lectura",
+      "requested": "Lo que pide",
+      "requestedLevel": "Nivel que pide: {{level}}",
+      "ownSkill": "Habilidad propia: {{name}}"
+    },
+    "approve": {
+      "title": "Aprobar {{name}}",
+      "intro": "Elegí qué le das. Podés cambiarlo después.",
+      "connectors": "Conectores que pedía",
+      "connectorMissing": "no lo tenés configurado",
+      "installSkills": "Instalar sus habilidades propias en tu Claude ({{names}})",
+      "approve": "Aprobar",
+      "done": "{{name}} aprobado"
+    },
+    "audit": {
+      "title": "Registro",
+      "import": "importado",
+      "approve": "aprobado",
+      "export": "exportado",
+      "create_template": "creado desde plantilla"
+    }
   }
 }

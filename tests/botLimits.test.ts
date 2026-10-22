@@ -43,7 +43,7 @@ describe('bots: topes de gasto', () => {
     const capped = bots.save(input({ name: 'Con tope', monthlyCapUsd: 0.1 }))
     const free = bots.save(input({ name: 'Sin tope' }))
     const a = await tm.create({ projectId: p.id, goal: 'uno', model: OR, botId: free.id })
-    await waitFor(() => store.getTask(a.id)?.status === 'waiting')
+    await waitFor(() => store.getTask(a.id)?.status === 'ready')
     expect(store.getBot(capped.id)!.paused).toBe(false)
     // Con la suscripción (Claude) el tope en dólares no aplica: no hay gasto que medir.
     const sub = await tm.create({ projectId: p.id, goal: 'dos', model: { provider: 'claude', model: null, effort: null }, botId: capped.id })

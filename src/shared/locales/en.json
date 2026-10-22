@@ -319,7 +319,8 @@
     "applied": "Changes applied to your folder",
     "applySkipped": "Not applied (they are symbolic links): {{files}}",
     "copyConflictTitle": "{{count}} files changed in your folder",
-    "copyConflictBody": "These files are no longer as they were when the copy was made, so nothing was applied. Review them and ask the bot again, or discard the task."
+    "copyConflictBody": "These files are no longer as they were when the copy was made, so nothing was applied. Review them and ask the bot again, or discard the task.",
+    "report": "Report from {{name}}"
   },
   "result": {
     "merged": "Merged into your branch · commit {{commit}}",
@@ -427,7 +428,11 @@
     "bot_cap_reached": "The bot {{detail}} reached its monthly limit and is paused. Raise the limit or resume it from Bots.",
     "not_git_bot_only": "This folder has no git: only a bot can work in it. Assign the task to a bot.",
     "folder_too_big": "The folder is too big to copy (maximum {{detail}}).",
-    "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}"
+    "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}",
+    "bot_file_invalid": "That file is not a valid Akari Dev bot.",
+    "preview_expired": "The preview expired: pick the file again.",
+    "bot_not_pending": "This bot has nothing pending approval.",
+    "template_not_found": "I cannot find that template."
   },
   "project": {
     "init": {
@@ -785,7 +790,8 @@
     "stopHere": "Stop here",
     "approveContinue": "Approve and continue",
     "done": "Recipe finished: review the changes.",
-    "stopped": "Recipe stopped: the task is left for review."
+    "stopped": "Recipe stopped: the task is left for review.",
+    "modelBotDefault": "The bot's mode ({{model}})"
   },
   "notify": {
     "needs_approval": {
@@ -1034,13 +1040,119 @@
     "emptyBody": "A bot is a specialist (Tester, Reviewer, Infra…) you assign specific tasks to.",
     "status": {
       "paused": "Paused",
-      "pausedBudget": "Paused: reached its limit"
+      "pausedBudget": "Paused: reached its limit",
+      "unapproved": "Not approved"
     },
     "scopeGlobal": "All projects",
     "pause": "Pause",
     "resume": "Resume",
     "delete": "Delete",
     "deleteTitle": "Delete {{name}}?",
-    "deleteBody": "The bot, its trigger and its recipes are deleted. The tasks it already did stay."
+    "deleteBody": "The bot, its trigger and its recipes are deleted. The tasks it already did stay.",
+    "new": "New bot",
+    "edit": "Edit",
+    "export": "Export",
+    "emptyAction": "Create my first bot",
+    "scopeProject": "Only in {{name}}",
+    "exported": "Bot exported to {{path}}",
+    "exportedRedacted": "{{count}} things that looked like keys or tokens were redacted.",
+    "created": "Bot {{name}} created. You can use it now.",
+    "create": {
+      "title": "New bot",
+      "scopeHint": "Choose whether it is for all your projects or just one.",
+      "fromTemplate": "Start from a template",
+      "templateHint": "One click and it is ready to use; you can edit it afterwards.",
+      "describe": "Or describe it in your own words",
+      "describePlaceholder": "E.g. a bot that reviews my pull requests and tells me what to fix first",
+      "propose": "Suggest a bot",
+      "blank": "Start blank",
+      "draftModel": "Suggested by a model: review and adjust before saving.",
+      "draftTemplate": "Without an OpenRouter key I suggest the closest template: {{name}}. Adjust it before saving."
+    },
+    "editor": {
+      "newTitle": "New bot",
+      "saved": "Bot saved",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "nameHint": "It is what you type after @ to call it.",
+      "icon": "Icon",
+      "description": "Description",
+      "scope": "Where it is used",
+      "prompt": "Base prompt",
+      "promptRequired": "Tell the bot what it does and how.",
+      "promptHint": "Who the bot is, how it works and what it must never do. It goes at the start of every task.",
+      "mode": "Suggested mode",
+      "modeNone": "The model for new tasks",
+      "modeCustom": "Choose a model",
+      "modeHintSubscription": "With your Claude or Google subscription nothing runs on its own: if the bot has a trigger it leaves a prepared task and you open it.",
+      "modeHintCodex": "Codex can run on its own with your ChatGPT account, with a low monthly cap of runs. Check the OpenAI terms for unattended use.",
+      "modeHintApi": "With your key it can run on its own and respects the spending limits.",
+      "autonomy": "Autonomy",
+      "skills": "Skills",
+      "skillsNone": "You have no skills installed yet.",
+      "connectors": "Connectors (MCP)",
+      "connectorsNone": "You have no MCP connectors configured.",
+      "connectorsHint": "Every use of a connector asks for your approval.",
+      "cap": "Monthly spending limit (US$)",
+      "capHint": "When reached, the bot pauses and tells you. Empty = no limit of its own (the general one still applies).",
+      "codexCap": "Unattended Codex runs per month (empty = 10)",
+      "web": "Allow web tools (they still ask for approval)",
+      "recipes": "Recipes",
+      "recipesHint": "They inherit the bot base prompt, skills, permissions and memory. Each step can use another mode.",
+      "addRecipe": "Add recipe",
+      "saveFirst": "Save the bot to add recipes.",
+      "stepsCount_one": "{{count}} step",
+      "stepsCount_other": "{{count}} steps"
+    },
+    "pending": {
+      "title": "Imported: not approved yet",
+      "body": "It runs read-only, without connectors or skills, until you approve it.",
+      "review": "Review and approve"
+    },
+    "import": {
+      "button": "Import",
+      "title": "Import a bot",
+      "intro": "This file comes from a third party. Review everything it contains before installing.",
+      "source": "Source: {{source}}",
+      "warnTitle": "This bot contains commands or scripts",
+      "warnBody": "They are not run on install, but the bot could try to use them. Read them carefully.",
+      "severity": {
+        "warn": "Check",
+        "danger": "Danger"
+      },
+      "finding": {
+        "pipeShell": "downloads and runs a script",
+        "script": "command block",
+        "destructive": "destructive command",
+        "override": "tries to bypass your rules",
+        "secrets": "asks for keys or credentials",
+        "exfil": "could send data out",
+        "network": "uses the network",
+        "hidden": "hidden text",
+        "obfuscated": "obfuscated code"
+      },
+      "installNote": "It installs read-only, without connectors or skills, until you approve it.",
+      "install": "Install (read-only)",
+      "installed": "Bot {{name}} installed read-only",
+      "requested": "What it asks for",
+      "requestedLevel": "Level it asks for: {{level}}",
+      "ownSkill": "Own skill: {{name}}"
+    },
+    "approve": {
+      "title": "Approve {{name}}",
+      "intro": "Choose what you give it. You can change it later.",
+      "connectors": "Connectors it asked for",
+      "connectorMissing": "you have not set it up",
+      "installSkills": "Install its own skills in your Claude ({{names}})",
+      "approve": "Approve",
+      "done": "{{name}} approved"
+    },
+    "audit": {
+      "title": "Log",
+      "import": "imported",
+      "approve": "approved",
+      "export": "exported",
+      "create_template": "created from template"
+    }
   }
 }
