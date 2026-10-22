@@ -405,7 +405,8 @@
     "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
-    "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again."
+    "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
+    "routine_claude": "A routine can't start on your Claude subscription: it is only used with your approval. Pick another model for the first step."
   },
   "project": {
     "init": {
@@ -900,5 +901,31 @@
     "type": "{{name}} isn't a PNG, JPEG, GIF or WebP image.",
     "size": "{{name}} is larger than 10 MB.",
     "max": "Up to {{count}} images per message."
+  },
+  "routines": {
+    "heading": "Automate",
+    "add": "Add routine",
+    "empty": "No routines: this recipe only runs when you use it.",
+    "title": "Routine for {{name}}",
+    "project": "Project",
+    "goal": "Goal of each run",
+    "when": "When",
+    "kindAt": "Days and time",
+    "kindEvery": "Every N hours",
+    "kindAfter": "After another recipe",
+    "days": "Days of the week",
+    "at": "Time",
+    "hours": "Every (hours)",
+    "afterRecipe": "After",
+    "everyDay": "Every day",
+    "everyN": "Every {{n}} h",
+    "afterName": "After {{name}}",
+    "next": "next: {{when}}",
+    "lastError": "Could not start: {{error}}",
+    "enabledNamed": "Routine {{name}} enabled",
+    "delete": "Delete routine",
+    "claudeFirst": "This recipe's first step uses your Claude subscription. A routine starts by itself, and the app never uses your subscription without you seeing it: pick another model for that step in Settings > Recipes.",
+    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review.",
+    "afterNote": "Starts when the other recipe finishes in the same project, and its first step gets the result in the resultado_anterior variable. Chains stop after 5 links."
   }
 }

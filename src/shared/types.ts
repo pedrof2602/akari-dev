@@ -191,6 +191,25 @@ export interface RecipeRun {
   results: string[]
 }
 
+/** Cuándo corre una rutina. `days`: 0 = domingo … 6 = sábado (como `Date.getDay`). */
+export type RoutineTrigger =
+  | { kind: 'at'; days: number[]; at: string }
+  | { kind: 'every'; hours: number }
+  | { kind: 'after'; recipeId: string }
+
+/** Una receta programada: corre sola, en un proyecto, con la app abierta. */
+export interface Routine {
+  id: string
+  recipeId: string
+  projectId: string
+  goal: string
+  trigger: RoutineTrigger
+  enabled: boolean
+  lastRunAt: number | null
+  /** Código del último intento que no pudo arrancar (null si salió bien). */
+  lastError: string | null
+}
+
 export interface SkillInfo {
   name: string
   description: string

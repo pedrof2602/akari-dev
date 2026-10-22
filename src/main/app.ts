@@ -18,6 +18,7 @@ import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createRecipes } from './recipes'
+import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
@@ -206,8 +207,19 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     tasks,
     settings: () => settings.get(),
     hasKey: (name) => secrets.has(name),
-    changed: (taskId, run) => send('recipe:changed', { taskId, run })
+    changed: (taskId, run) => send('recipe:changed', { taskId, run }),
+    onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
   })
+  const routines = createRoutines({
+    store,
+    recipes,
+    ran: (r, error) => {
+      if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
+      send('routines:changed', null)
+    }
+  })
+  const routineTimer = setInterval(() => void routines.tick().catch((e: Error) => log.error(`rutina: ${e.message}`)), TICK_MS)
+  routineTimer.unref()
   tasks.onTurnDone = (t) => void recipes.onTurnDone(t).catch((e: Error) => log.error(`receta: ${e.message}`))
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
@@ -473,7 +485,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
     'recipes:list': () => recipes.list(),
     'recipes:save': (r) => recipes.save(r),
-    'recipes:delete': ({ id }) => recipes.remove(id),
+    'recipes:delete': ({ id }) => {
+      recipes.remove(id)
+      routines.forgetRecipe(id)
+      send('routines:changed', null)
+    },
     'recipes:start': ({ images, ...input }) => {
       // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
       const id = randomUUID()
@@ -481,7 +497,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'recipes:continue': ({ taskId }) => recipes.continue(taskId),
     'recipes:stop': ({ taskId }) => recipes.stop(taskId),
-    'recipes:status': ({ taskId }) => recipes.status(taskId)
+    'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'routines:list': () => routines.list(),
+    'routines:save': (r) => routines.save(r),
+    'routines:delete': ({ id }) => routines.remove(id)
   }
 
   let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null
@@ -491,6 +510,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   }
 
   async function shutdown(): Promise<void> {
+    clearInterval(routineTimer)
     await tasks.shutdown()
     await terminals.closeAll()
     await hooks.stop().catch(() => undefined)

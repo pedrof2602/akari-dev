@@ -405,7 +405,8 @@
     "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
     "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
     "attachment_size": "La imagen pesa más de 10 MB.",
-    "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla."
+    "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla.",
+    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso."
   },
   "project": {
     "init": {
@@ -900,5 +901,31 @@
     "type": "{{name}} no es una imagen PNG, JPEG, GIF o WebP.",
     "size": "{{name}} pesa más de 10 MB.",
     "max": "Hasta {{count}} imágenes por mensaje."
+  },
+  "routines": {
+    "heading": "Automatizar",
+    "add": "Agregar rutina",
+    "empty": "Sin rutinas: esta receta corre solo cuando la usás vos.",
+    "title": "Rutina de {{name}}",
+    "project": "Proyecto",
+    "goal": "Objetivo de cada corrida",
+    "when": "Cuándo",
+    "kindAt": "Días y hora",
+    "kindEvery": "Cada tantas horas",
+    "kindAfter": "Después de otra receta",
+    "days": "Días de la semana",
+    "at": "Hora",
+    "hours": "Cada (horas)",
+    "afterRecipe": "Después de",
+    "everyDay": "Todos los días",
+    "everyN": "Cada {{n}} h",
+    "afterName": "Después de {{name}}",
+    "next": "próxima: {{when}}",
+    "lastError": "No pudo arrancar: {{error}}",
+    "enabledNamed": "Rutina {{name}} activada",
+    "delete": "Borrar rutina",
+    "claudeFirst": "El primer paso de esta receta usa tu suscripción de Claude. Una rutina arranca sola, y la app nunca usa tu suscripción sin que lo veas: elegí otro modelo para ese paso en Ajustes > Recetas.",
+    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises.",
+    "afterNote": "Arranca cuando termina la otra receta en el mismo proyecto, y su primer paso recibe el resultado en la variable resultado_anterior. Las cadenas se cortan a los 5 eslabones."
   }
 }
