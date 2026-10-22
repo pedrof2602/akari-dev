@@ -51,7 +51,7 @@ function Select<K extends keyof Settings>({ k, options, label }: { k: K; options
   )
 }
 
-function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' | 'shareMcpWithApi' | 'trayEnabled'; label: string }) {
+function Toggle({ k, label }: { k: 'sound' | 'notifications' | 'apiModeEnabled' | 'shareMcpWithApi' | 'trayEnabled' | 'googleSkipPermissions'; label: string }) {
   const v = useStore((s) => s.settings[k])
   return (
     <label className="switch">
@@ -310,6 +310,10 @@ function Models() {
       <p className="muted small">{t('models.apiSkills')}</p>
       <Field label={t('models.shareMcp')} hint={t('models.shareMcpHint')}>
         <Toggle k="shareMcpWithApi" label={t('models.shareMcp')} />
+      </Field>
+      <h2 className="section-title">{t('models.section.google')}</h2>
+      <Field label={t('models.googleSkip')} hint={t('models.googleSkipHint')}>
+        <Toggle k="googleSkipPermissions" label={t('models.googleSkip')} />
       </Field>
     </>
   )

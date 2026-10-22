@@ -84,6 +84,8 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       // Un bot manda sobre lo que pida una receta: su nivel de autonomía es el techo (también el sandbox de Codex).
       const policy = task.botSnapshot ? agentPolicy(task.botSnapshot, task.provider) : undefined
       const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, addDirs: task.provider === 'codex' ? [] : [shots], images: opts.images, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: policy?.sandbox ?? opts.sandbox, policy }
+      // El nivel de autonomía de un bot es su techo: el ajuste global no lo levanta.
+      if (task.provider === 'google' && !policy && d.settings().googleSkipPermissions) spec.skipPermissions = true
       // Las habilidades del bot (solo las suyas) van como plugin: su sesión de Claude no carga settings ni `<perfil>/skills`.
       const skills = task.botSnapshot?.skills ?? []
       if (skills.length && task.provider !== 'codex' && task.provider !== 'google') spec.pluginDir = writeSkillsPlugin(join(d.paths.profiles, `skills-bot-${task.botSnapshot!.botId}`), join(claudeUserDir(base), 'skills'), skills)

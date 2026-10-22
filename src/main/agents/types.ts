@@ -62,6 +62,8 @@ export interface LaunchSpec {
   sandbox?: 'read-only' | 'workspace-write'
   /** Plugin con las habilidades de un bot (`--plugin-dir`). */
   pluginDir?: string
+  /** Google (agy): aprobar todo sin preguntar (`--dangerously-skip-permissions`). */
+  skipPermissions?: boolean
   /** Permisos de un bot (su nivel de autonomía traducido a este agente). */
   policy?: AgentPolicy
 }
