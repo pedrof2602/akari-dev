@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, ArrowRight, ChevronRight, Plus, Trash2, Workflow } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, MoreHorizontal, Plus, Trash2, Workflow } from 'lucide-react'
 import { Background, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { call } from '../api'
 import { attempt, newId } from '../lib'
 import { setState, toast, useStore } from '../store'
 import type { ModelChoice, Recipe, RecipeNode } from '../../../shared/types'
-import { Button, Confirm, EmptyState, Help, ProviderDot, Spinner } from '../components/ui'
+import { Button, Confirm, EmptyState, Help, Menu, ProviderDot, Spinner } from '../components/ui'
 import { Toolbar } from '../components/chrome'
 import { RunField, StepModelField, StepModelLabel, recipeName, stepName, useRecipes, useStepModel } from '../components/recipeParts'
 
@@ -73,19 +73,25 @@ export function RecipesScreen() {
                 ))}
               </ol>
               <div className="card-foot">
-                <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} aria-label={t('recipes.delete')} title={t('recipes.delete')} onClick={() => setDeleting(r)} />
-                <Button variant="ghost" onClick={() => setEditing(structuredClone(r))}>
-                  {t('recipes.customize')}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setState({ view: 'active', selectedTaskId: null, composerRecipe: r.id })
-                    setState((s) => ({ composerFocus: s.composerFocus + 1 }))
-                  }}
-                >
-                  {t('recipes.use')}
-                </Button>
+                <Menu
+                  label={`${t('common.moreOptions')}: ${recipeName(t, r)}`}
+                  trigger={<MoreHorizontal size={16} aria-hidden />}
+                  items={[{ label: t('recipes.delete'), icon: <Trash2 size={15} />, danger: true, onSelect: () => setDeleting(r) }]}
+                />
+                <span className="row">
+                  <Button variant="ghost" onClick={() => setEditing(structuredClone(r))}>
+                    {t('recipes.customize')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setState({ view: 'active', selectedTaskId: null, composerRecipe: r.id })
+                      setState((s) => ({ composerFocus: s.composerFocus + 1 }))
+                    }}
+                  >
+                    {t('recipes.use')}
+                  </Button>
+                </span>
               </div>
             </article>
           ))}
