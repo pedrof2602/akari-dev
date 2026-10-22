@@ -44,6 +44,8 @@ export const settingsSchema = z.object({
   apiModeEnabled: z.boolean().default(false),
   /** Pasar tus MCP de Claude Code a las tareas por API (OpenRouter, Anthropic API). Lo que devuelvan va a ese modelo. */
   shareMcpWithApi: z.boolean().default(false),
+  /** Las tareas de Google (agy) arrancan con `--dangerously-skip-permissions`: nada se aprueba en su terminal. */
+  googleSkipPermissions: z.boolean().default(false),
   changesPanelOpen: z.boolean().default(true),
   lastProjectId: z.string().nullable().default(null),
   window: z

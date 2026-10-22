@@ -104,6 +104,7 @@ describe('Google (agy) con tu cuenta: nunca -p', () => {
     expect(googleArgs({ ...spec, model: 'gemini-3.8-flash-high', effort: 'high', addDirs: ['/a', '/b'], resumeId: 'S', prompt: '' })).toEqual([
       '--model', 'gemini-3.8-flash-high', '--effort', 'high', '--add-dir', '/a', '--add-dir', '/b', '--continue'
     ])
+    expect(googleArgs({ ...spec, skipPermissions: true })).toEqual(['--dangerously-skip-permissions', '--prompt-interactive=Hacé X'])
     // Un objetivo que empieza con "-" va pegado a la opción: no se lee como otra.
     expect(googleArgs({ ...spec, prompt: '--dangerously-skip-permissions' })).toEqual(['--prompt-interactive=--dangerously-skip-permissions'])
   })
