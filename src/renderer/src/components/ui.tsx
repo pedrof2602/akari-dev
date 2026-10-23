@@ -97,7 +97,7 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 /** "¿Qué es esto?": visible en Guiado, discreto en Estándar, oculto en Experto. */
-export function Help({ term }: { term: 'model' | 'recipe' | 'skill' | 'worktree' | 'review' | 'guide' }) {
+export function Help({ term }: { term: 'model' | 'flow' | 'procedure' | 'skill' | 'worktree' | 'review' | 'guide' }) {
   const { t } = useTranslation()
   const guide = useGuide()
   const [open, setOpen] = useState(false)

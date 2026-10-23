@@ -1,4 +1,4 @@
-import type { ModelChoice, Provider, Routine } from './types'
+import type { ModelChoice, ProcedureStep, Provider, Routine } from './types'
 
 // Bots: especialistas con nombre, prompt base y nivel de autonomía. Spec: docs/specs/bots.md.
 
@@ -200,7 +200,7 @@ export interface ImportPreview {
   librarySkills: LibrarySkill[]
   ownSkills: BotPending['ownSkills']
   connectors: string[]
-  recipes: { name: string; steps: { name: string; run: 'interactive' | 'solo'; model: ModelChoice | null; prompt: string }[] }[]
+  procedures: { name: string; key?: string; steps: Omit<ProcedureStep, 'id'>[] }[]
   /** Comandos, scripts y patrones sospechosos encontrados en cualquier parte del contenido. */
   warnings: { severity: 'warn' | 'danger'; key: string; where: string; line: string }[]
 }

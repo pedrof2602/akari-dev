@@ -108,10 +108,10 @@ describe('bots: permisos y alcance', () => {
   })
 })
 
-describe('bots: recetas propias', () => {
-  it('los pasos heredan el prompt base y el nivel del bot, cada uno con su modo; una receta no sube el nivel', async () => {
+describe('bots: procedimientos propios', () => {
+  it('los pasos heredan el prompt base y el nivel del bot, cada uno con su modo; un procedimiento no sube el nivel', async () => {
     const { writeFileSync } = await import('node:fs')
-    const { createRecipes } = await import('../src/main/recipes')
+    const { createProcedures } = await import('../src/main/procedures')
     const { defaultSettings } = await import('../src/shared/settings')
     const prompts: { prompt: string; model: string | null; bot: string | undefined }[] = []
     let turn = 0
@@ -122,16 +122,14 @@ describe('bots: recetas propias', () => {
       writeFileSync(join(task.worktreePath, `p${++turn}.txt`), 'x')
       setTimeout(() => cb.signal({ type: 'turn_done' }), 10)
     }) as never)
-    const recipes = createRecipes({ store: h.store, tasks: h.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {} })
-    h.tm.onTurnDone = (t) => void recipes.onTurnDone(t)
+    const procs = createProcedures({ store: h.store, tasks: h.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {} })
+    h.tm.onTurnDone = (t) => void procs.onTurnDone(t)
     const p = await h.tm.addProject(makeRepo())
     const b = h.bots.save(input({ name: 'Doble', autonomy: 'read' }))
-    const node = (id: string, model: string): { id: string; name: string; model: typeof OR | { provider: 'openrouter'; model: string; effort: null }; prompt: string; run: 'solo' } => ({
-      id, name: id, model: { provider: 'openrouter', model, effort: null }, prompt: `Paso ${id}: {{objetivo}}`, run: 'solo'
-    })
-    recipes.save({ id: 'r-bot', name: 'De Doble', botId: b.id, nodes: [node('uno', 'x/a'), node('dos', 'x/b')], edges: [{ from: 'uno', to: 'dos' }] })
-    expect(h.store.listRecipes().find((r) => r.id === 'r-bot')!.botId).toBe(b.id)
-    const t = await recipes.start({ recipeId: 'r-bot', projectId: p.id, goal: 'Meta' })
+    const node = (id: string, model: string) => ({ id, name: id, model: { provider: 'openrouter' as const, model, effort: null }, prompt: `Paso ${id}: {{objetivo}}`, pause: false })
+    procs.save({ id: 'r-bot', name: 'De Doble', botId: b.id, steps: [node('uno', 'x/a'), node('dos', 'x/b')] })
+    expect(h.store.getProcedure('r-bot')!.botId).toBe(b.id)
+    const t = await procs.start({ procedureId: 'r-bot', projectId: p.id, goal: 'Meta' })
     expect(t.botId).toBe(b.id)
     await waitFor(() => prompts.length === 2)
     expect(prompts.map((x) => x.model)).toEqual(['x/a', 'x/b'])
@@ -140,9 +138,9 @@ describe('bots: recetas propias', () => {
       expect(x.prompt).toContain('<instrucciones_del_bot>\nHacé lo tuyo.')
     }
     expect(h.store.getTask(t.id)!.botSnapshot!.autonomy).toBe('read')
-    expect(() => recipes.save({ id: 'r-x', name: 'x', botId: 'nope', nodes: [node('a', 'x/a')], edges: [] })).toThrowError('bot_not_found')
-    // Al borrar el bot se borran sus recetas y su disparador.
+    expect(() => procs.save({ id: 'r-x', name: 'x', botId: 'nope', steps: [node('a', 'x/a')] })).toThrowError('bot_not_found')
+    // Al borrar el bot se borran sus procedimientos y su disparador.
     h.bots.remove(b.id)
-    expect(h.store.listRecipes().some((r) => r.id === 'r-bot')).toBe(false)
+    expect(h.store.getProcedure('r-bot')).toBeUndefined()
   })
 })

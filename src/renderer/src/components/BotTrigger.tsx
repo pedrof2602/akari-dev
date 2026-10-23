@@ -5,7 +5,7 @@ import { call } from '../api'
 import { attempt } from '../lib'
 import { toast, useStore } from '../store'
 import { nextRuns } from '../../../shared/routines'
-import { runsInTerminal, type ModelChoice, type Recipe, type Routine, type RoutineTrigger } from '../../../shared/types'
+import { runsInTerminal, type ModelChoice, type Procedure, type Routine, type RoutineTrigger } from '../../../shared/types'
 import { Button } from './ui'
 import { PopUp } from './PopUp'
 
@@ -14,13 +14,13 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0]
 type Kind = 'at' | 'every' | 'github'
 
 /** La rutina (disparador opcional) de un bot: horario simple, cada tantas horas, o GitHub por sondeo con `gh`. */
-export function BotTrigger({ botId, projectId, recipes, routine, mode, onChanged }: { botId: string; projectId: string | null; recipes: Recipe[]; routine: Routine | null; mode: ModelChoice; onChanged: () => Promise<void> }) {
+export function BotTrigger({ botId, projectId, procedures, routine, mode, onChanged }: { botId: string; projectId: string | null; procedures: Procedure[]; routine: Routine | null; mode: ModelChoice; onChanged: () => Promise<void> }) {
   const { t, i18n } = useTranslation()
   const projects = useStore((s) => s.projects)
   const current = useStore((s) => s.projectId)
   const g = routine?.trigger
   const [project, setProject] = useState(routine?.projectId ?? projectId ?? current ?? projects[0]?.id ?? '')
-  const [recipeId, setRecipeId] = useState(routine?.recipeId ?? recipes[0]?.id ?? '')
+  const [procedureId, setProcedureId] = useState(routine?.procedureId ?? procedures[0]?.id ?? '')
   const [goal, setGoal] = useState(routine?.goal ?? '')
   const [enabled, setEnabled] = useState(routine?.enabled ?? true)
   const [kind, setKind] = useState<Kind>(g?.kind === 'every' || g?.kind === 'github' ? g.kind : 'at')
@@ -33,7 +33,7 @@ export function BotTrigger({ botId, projectId, recipes, routine, mode, onChanged
   const day = (d: number, style: 'narrow' | 'long') => new Date(2024, 0, 7 + d).toLocaleDateString(i18n.language, { weekday: style })
 
   const trigger: RoutineTrigger = kind === 'at' ? { kind, days, at } : kind === 'every' ? { kind, hours } : { kind, event, ...(event === 'issue_label' ? { label: label.trim() } : {}) }
-  const valid = !!project && !!recipeId && !!goal.trim() && (kind !== 'at' || (days.length > 0 && !!at)) && (kind !== 'every' || (hours >= 1 && hours <= 168)) && (kind !== 'github' || event !== 'issue_label' || !!label.trim())
+  const valid = !!project && !!procedureId && !!goal.trim() && (kind !== 'at' || (days.length > 0 && !!at)) && (kind !== 'every' || (hours >= 1 && hours <= 168)) && (kind !== 'github' || event !== 'issue_label' || !!label.trim())
   // Vista previa de las próximas ejecuciones (sin cron crudo).
   const preview = useMemo(() => (valid ? nextRuns(trigger, Date.now(), 5, routine?.lastRunAt ?? undefined) : []), [valid, kind, days, at, hours, routine?.lastRunAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const fmt = (ts: number) => new Date(ts).toLocaleString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -41,7 +41,7 @@ export function BotTrigger({ botId, projectId, recipes, routine, mode, onChanged
 
   const save = async () => {
     setBusy(true)
-    const ok = await attempt(() => call('bots:setTrigger', { botId, trigger: { projectId: project, recipeId, goal, trigger, enabled } }), { retry: false })
+    const ok = await attempt(() => call('bots:setTrigger', { botId, trigger: { projectId: project, procedureId, goal, trigger, enabled } }), { retry: false })
     setBusy(false)
     if (ok !== undefined) {
       toast({ kind: 'success', text: t('bots.trigger.saved') })
@@ -53,11 +53,11 @@ export function BotTrigger({ botId, projectId, recipes, routine, mode, onChanged
     await onChanged()
   }
 
-  if (recipes.length === 0) {
+  if (procedures.length === 0) {
     return (
       <section className="stack" aria-label={t('bots.trigger.title')}>
         <h2 className="section-title">{t('bots.trigger.title')}</h2>
-        <p className="muted small">{t('bots.trigger.needRecipe')}</p>
+        <p className="muted small">{t('bots.trigger.needProcedure')}</p>
       </section>
     )
   }
@@ -87,8 +87,8 @@ export function BotTrigger({ botId, projectId, recipes, routine, mode, onChanged
         <PopUp label={t('routines.project')} value={project} onChange={setProject} options={projects.filter((p) => !projectId || p.id === projectId).map((p) => ({ value: p.id, label: p.name }))} />
       </div>
       <div className="field-inline">
-        <span>{t('bots.trigger.recipe')}</span>
-        <PopUp label={t('bots.trigger.recipe')} value={recipeId} onChange={setRecipeId} options={recipes.map((r) => ({ value: r.id, label: r.name }))} />
+        <span>{t('bots.trigger.procedure')}</span>
+        <PopUp label={t('bots.trigger.procedure')} value={procedureId} onChange={setProcedureId} options={procedures.map((r) => ({ value: r.id, label: r.name }))} />
       </div>
       <label className="stack">
         <span>{t('routines.goal')}</span>

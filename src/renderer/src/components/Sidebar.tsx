@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bot, BookOpen, CircleDot, Eye, FolderGit2, Plus, Settings as SettingsIcon, Sparkles } from 'lucide-react'
+import { Archive, Bot, CircleDot, Eye, FolderGit2, Plus, Settings as SettingsIcon, Sparkles, Workflow } from 'lucide-react'
 import { FINAL_STATUSES, ATTENTION_STATUSES } from '../../../shared/types'
 import { updateSettings } from '../lib'
 import { setState, useStore, type View } from '../store'
@@ -16,7 +16,7 @@ export function Sidebar() {
   const add = useAddProject()
 
   const counts = useMemo(() => {
-    const list = Object.values(tasks).filter((x) => x.projectId === projectId)
+    const list = Object.values(tasks).filter((x) => x.projectId === projectId && x.flowStage == null)
     return {
       active: list.filter((x) => !FINAL_STATUSES.includes(x.status)).length,
       review: list.filter((x) => x.status === 'ready').length
@@ -24,7 +24,7 @@ export function Sidebar() {
   }, [tasks, projectId])
   const attentionByProject = useMemo(() => {
     const m: Record<string, number> = {}
-    for (const x of Object.values(tasks)) if (ATTENTION_STATUSES.includes(x.status)) m[x.projectId] = (m[x.projectId] ?? 0) + 1
+    for (const x of Object.values(tasks)) if (x.flowStage == null && ATTENTION_STATUSES.includes(x.status)) m[x.projectId] = (m[x.projectId] ?? 0) + 1
     return m
   }, [tasks])
 
@@ -60,7 +60,7 @@ export function Sidebar() {
                   type="button"
                   className={`nav-item ${p.id === projectId && view !== 'settings' ? 'active-project' : ''}`}
                   onClick={() => {
-                    setState({ projectId: p.id, selectedTaskId: null, view: view === 'settings' || view === 'skills' || view === 'recipes' || view === 'bots' ? 'active' : view })
+                    setState({ projectId: p.id, selectedTaskId: null, view: view === 'settings' || view === 'skills' || view === 'flows' || view === 'bots' ? 'active' : view })
                     void updateSettings({ lastProjectId: p.id })
                   }}
                   title={p.path}
@@ -101,7 +101,7 @@ export function Sidebar() {
           </div>
           <ul className="nav-list">
             {item('bots', <Bot size={16} aria-hidden />, t('nav.bots'))}
-            {item('recipes', <BookOpen size={16} aria-hidden />, t('nav.recipes'))}
+            {item('flows', <Workflow size={16} aria-hidden />, t('nav.flows'))}
             {item('skills', <Sparkles size={16} aria-hidden />, t('nav.skills'))}
           </ul>
         </div>

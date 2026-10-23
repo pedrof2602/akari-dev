@@ -83,11 +83,11 @@ export function BotReceivedDialog({ snapshot, provider, onClose }: { snapshot: B
 export const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
 /** Resumen corto de un disparador: "lun mar mié · 09:00", "Cada 6 h", "Issue con la etiqueta «bug»"… */
-export function useTriggerSummary(recipeName?: (id: string) => string) {
+export function useTriggerSummary(procedureName?: (id: string) => string) {
   const { t, i18n } = useTranslation()
   return (g: Routine['trigger']): string => {
     if (g.kind === 'every') return t('routines.everyN', { n: g.hours })
-    if (g.kind === 'after') return t('routines.afterName', { name: recipeName?.(g.recipeId) ?? '—' })
+    if (g.kind === 'after') return t('routines.afterName', { name: procedureName?.(g.procedureId) ?? '—' })
     if (g.kind === 'github') return t(`bots.trigger.github.${g.event}`, { label: g.label ?? '' })
     const day = (d: number) => new Date(2024, 0, 7 + d).toLocaleDateString(i18n.language, { weekday: 'short' })
     return `${g.days.length === 7 ? t('routines.everyDay') : WEEK.filter((d) => g.days.includes(d)).map(day).join(' ')} · ${g.at}`

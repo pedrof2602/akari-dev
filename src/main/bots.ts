@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { AUTONOMY_LEVELS, botSlug, botsFor, findMention, type Bot, type BotSnapshot } from '../shared/bots'
 import type { Provider, Task } from '../shared/types'
 import { noMemory, type BotMemory } from './botMemory'
-import { templateById, templateRecipes } from './botTemplates'
+import { templateById, templateProcedures } from './botTemplates'
 import type { Store } from './db'
 import { TaskError } from './tasks'
 
@@ -85,7 +85,7 @@ export function createBots(d: BotsDeps) {
 
     remove: (id: string) => d.store.deleteBot(id),
 
-    /** Un clic: el bot de la plantilla, con sus recetas, listo para usar y editable. */
+    /** Un clic: el bot de la plantilla, con sus procedimientos, listo para usar y editable. */
     fromTemplate(templateId: string, lang: 'es' | 'en', projectId: string | null): Bot {
       const t = templateById(templateId)
       if (!t) throw new TaskError('template_not_found')
@@ -94,9 +94,7 @@ export function createBots(d: BotsDeps) {
         projectId, name: freeBotName(d.store, x.name), icon: t.icon, description: x.description, basePrompt: x.basePrompt, suggested: null,
         autonomy: t.autonomy, expert: t.expert, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null, origin: `template:${t.id}`
       })
-      for (const r of templateRecipes(t, lang)) {
-        d.store.saveRecipe({ id: randomUUID(), name: r.name, builtin: false, botId: bot.id, nodes: r.nodes, edges: r.nodes.slice(1).map((n, i) => ({ from: r.nodes[i]!.id, to: n.id })) })
-      }
+      for (const p of templateProcedures(t, lang, randomUUID)) d.store.saveProcedure({ id: randomUUID(), botId: bot.id, ...p })
       d.store.addAudit({ botId: bot.id, action: 'create_template', source: `template:${t.id}`, detail: x.name })
       return bot
     },

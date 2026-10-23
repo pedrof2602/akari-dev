@@ -10,7 +10,8 @@ export function useVisibleTasks(): Task[] {
   const projectId = useStore((s) => s.projectId)
   const view = useStore((s) => s.view)
   return useMemo(() => {
-    const list = Object.values(tasks).filter((x) => x.projectId === projectId)
+    // Las etapas de un flujo se ven dentro de su flujo.
+    const list = Object.values(tasks).filter((x) => x.projectId === projectId && x.flowStage == null)
     const filtered =
       view === 'history' ? list.filter((x) => FINAL_STATUSES.includes(x.status)) : view === 'review' ? list.filter((x) => x.status === 'ready') : list.filter((x) => !FINAL_STATUSES.includes(x.status))
     return filtered.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -59,6 +60,7 @@ export function TaskList({ compact }: { compact?: boolean }) {
             <span className="task-title truncate">{x.title}</span>
             <span className="task-meta">
               {x.botSnapshot && <span className="chip">{x.botSnapshot.name}</span>}
+              {x.flowRunId && x.flowStage == null && <span className="chip">{t('flows.chip')}</span>}
               <StatusLabel status={x.status} approximate={x.approximate} />
               {stale[x.id] && <span className="chip chip-warning">{t('detail.staleShort')}</span>}
               <time className="muted small" dateTime={new Date(x.updatedAt).toISOString()}>

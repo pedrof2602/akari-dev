@@ -82,7 +82,7 @@ export function createLauncher(d: LauncherDeps): Launcher & { envFor(provider: P
       cb.signal({ type: 'version', version: versions.get(binary) ?? '' })
       const shots = d.attachmentsDir(task.id)
       mkdirSync(shots, { recursive: true })
-      // Un bot manda sobre lo que pida una receta: su nivel de autonomía es el techo (también el sandbox de Codex).
+      // Un bot manda sobre lo que pida un procedimiento: su nivel de autonomía es el techo (también el sandbox de Codex).
       const policy = task.botSnapshot ? agentPolicy(task.botSnapshot, task.provider) : undefined
       const spec: LaunchSpec = { taskId: task.id, provider: task.provider, model: task.model, effort: task.effort, addDirs: task.provider === 'codex' ? [] : [shots], images: opts.images, cwd: task.worktreePath, env: {}, binary, sessionId: task.sessionId, resumeId, prompt, sandbox: policy?.sandbox ?? opts.sandbox, policy }
       // El nivel de autonomía de un bot es su techo: el ajuste global no lo levanta.

@@ -4,28 +4,26 @@ import { MoreHorizontal, Trash2 } from 'lucide-react'
 import { call, on } from '../api'
 import { attempt } from '../lib'
 import { useStore } from '../store'
-import type { Recipe, Routine } from '../../../shared/types'
+import type { Procedure, Routine } from '../../../shared/types'
 import { Menu } from './ui'
-import { recipeName } from './recipeParts'
 import { useTriggerSummary } from './botParts'
 
-/** Rutinas de la versión anterior que no pasaron a ser bots (por ejemplo las que encadenan recetas): se listan y siguen como estaban. */
+/** Rutinas de la versión anterior que no pasaron a ser bots (por ejemplo las encadenadas): se listan y siguen como estaban. */
 export function LegacyRoutines() {
   const { t } = useTranslation()
   const projects = useStore((s) => s.projects)
   const [routines, setRoutines] = useState<Routine[]>([])
-  const [recipes, setRecipes] = useState<Recipe[]>([])
+  const [procedures, setProcedures] = useState<Procedure[]>([])
   const load = useCallback(async () => {
     setRoutines(((await attempt(() => call<Routine[]>('routines:list'), { retry: false })) ?? []).filter((r) => !r.botId))
-    setRecipes((await attempt(() => call<Recipe[]>('recipes:list'), { retry: false })) ?? [])
+    setProcedures((await attempt(() => call<Procedure[]>('procedures:list', {}), { retry: false })) ?? [])
   }, [])
   useEffect(() => {
     void load()
     return on('routines:changed', () => void load())
   }, [load])
   const name = (id: string) => {
-    const r = recipes.find((x) => x.id === id)
-    return r ? recipeName(t, r) : '—'
+    return procedures.find((x) => x.id === id)?.name ?? '—'
   }
   const summary = useTriggerSummary(name)
   if (!routines.length) return null
@@ -41,7 +39,7 @@ export function LegacyRoutines() {
           <li key={r.id} className="history-row">
             <span className="stack tight">
               <strong>
-                {name(r.recipeId)} · {summary(r.trigger)}
+                {name(r.procedureId)} · {summary(r.trigger)}
               </strong>
               <span className="muted small">
                 {projects.find((p) => p.id === r.projectId)?.name ?? '—'} · {t(r.trigger.kind === 'after' ? 'bots.legacy.reasonAfter' : 'bots.legacy.reasonOther')}
@@ -54,7 +52,7 @@ export function LegacyRoutines() {
                   type="checkbox"
                   role="switch"
                   checked={r.enabled}
-                  onChange={(e) => void attempt(() => call('routines:save', { id: r.id, recipeId: r.recipeId, projectId: r.projectId, goal: r.goal, trigger: r.trigger, enabled: e.target.checked })).then(load)}
+                  onChange={(e) => void attempt(() => call('routines:save', { id: r.id, procedureId: r.procedureId, projectId: r.projectId, goal: r.goal, trigger: r.trigger, enabled: e.target.checked })).then(load)}
                 />
                 <span className="switch-track" aria-hidden />
                 <span className="sr-only">{t('routines.enabledNamed', { name: summary(r.trigger) })}</span>

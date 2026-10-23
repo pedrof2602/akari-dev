@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { BOT_ICONS } from './bots'
+import { SPECKIT_COMMANDS } from './types'
+import { STAGE_INPUTS, VERDICTS } from './flows'
 import { modelChoiceSchema } from './settings'
 
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
@@ -8,12 +10,14 @@ const id = z.string().min(1).max(200)
 const model = modelChoiceSchema
 // Rutas que devolvió `attachments:save`; el principal verifica que sean suyas antes de usarlas.
 const images = z.array(z.string().min(1).max(4096)).max(6)
-const nodeSchema = z.object({
+const stepSchema = z.object({
   id,
   name: z.string().min(1).max(120),
   model: model.nullable(),
   prompt: z.string().max(20_000),
-  run: z.enum(['interactive', 'solo'])
+  pause: z.boolean(),
+  plan: z.boolean().optional(),
+  speckit: z.enum(SPECKIT_COMMANDS).optional()
 })
 
 const skillDraft = z.object({ name: z.string().min(1).max(64), description: z.string().min(1).max(400), body: z.string().min(1).max(100_000) })
@@ -25,9 +29,21 @@ const triggerSchema = z.discriminatedUnion('kind', [
     at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
   }),
   z.object({ kind: z.literal('every'), hours: z.number().int().min(1).max(168) }),
-  z.object({ kind: z.literal('after'), recipeId: id }),
+  z.object({ kind: z.literal('after'), procedureId: id }),
   z.object({ kind: z.literal('github'), event: z.enum(['issue_label', 'pr_opened', 'pr_updated']), label: z.string().trim().min(1).max(100).optional() })
 ])
+
+const flowSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(120),
+  key: z.string().max(40).optional(),
+  maxLoops: z.number().int().min(0).max(10),
+  capUsd: z.number().positive().max(100_000).nullable(),
+  stages: z
+    .array(z.object({ id, botId: id, procedureId: id, inputs: z.array(z.enum(STAGE_INPUTS)).max(3), pauseAfter: z.boolean(), backTo: id.nullable(), readOnly: z.boolean() }))
+    .min(1)
+    .max(20)
+})
 
 const botSchema = z.object({
   id: id.optional(),
@@ -76,7 +92,6 @@ export const invokeSchemas = {
     projectId: id,
     goal: z.string().trim().min(1).max(100_000),
     model,
-    botId: id.optional(),
     baseRef: z.string().max(250).optional(),
     issueNumber: z.number().int().positive().optional(),
     images: images.optional()
@@ -134,22 +149,29 @@ export const invokeSchemas = {
   'skills:own': z.object({ name: z.string().min(1).max(64) }),
   'skills:edit': skillDraft,
   'skills:toggle': z.object({ name: z.string().min(1).max(200), enabled: z.boolean() }),
-  'recipes:list': z.undefined(),
-  'recipes:save': z.object({
-    id,
-    name: z.string().min(1).max(120),
-    botId: id.nullable().optional(),
-    nodes: z.array(nodeSchema).min(1).max(20),
-    edges: z.array(z.object({ from: id, to: id })).max(40)
-  }),
-  'recipes:delete': z.object({ id }),
-  'recipes:hide': z.object({ id }),
-  'recipes:hidden': z.undefined(),
-  'recipes:unhide': z.undefined(),
-  'recipes:start': z.object({ recipeId: id, projectId: id, goal: z.string().trim().min(1).max(100_000), images: images.optional() }),
-  'recipes:continue': z.object({ taskId: id }),
-  'recipes:stop': z.object({ taskId: id }),
-  'recipes:status': z.object({ taskId: id }),
+  'procedures:list': z.object({ botId: id.optional() }),
+  'procedures:save': z.object({ id, botId: id, name: z.string().trim().min(1).max(120), key: z.string().max(40).optional(), steps: z.array(stepSchema).min(1).max(20) }),
+  'procedures:delete': z.object({ id }),
+  'procedures:start': z.object({ id, procedureId: id, projectId: id, goal: z.string().trim().min(1).max(100_000), images: images.optional() }),
+  'procedures:continue': z.object({ taskId: id }),
+  'procedures:stop': z.object({ taskId: id }),
+  'procedures:status': z.object({ taskId: id }),
+  'migration:report': z.undefined(),
+  'flows:list': z.undefined(),
+  'flows:save': flowSchema,
+  'flows:delete': z.object({ id }),
+  'flows:run': z.object({ id, flowId: id, projectId: id, goal: z.string().trim().min(1).max(100_000) }),
+  'flows:status': z.object({ taskId: id }),
+  'flows:act': z.discriminatedUnion('action', [
+    z.object({ taskId: id, action: z.enum(['approve', 'retry', 'cancel']), carry: z.string().max(50_000).optional() }),
+    z.object({ taskId: id, action: z.literal('verdict'), verdict: z.enum(VERDICTS) })
+  ]),
+  'flows:switchModel': z.object({ taskId: id, model }),
+  'flows:factory': z.undefined(),
+  'flows:addFactory': z.object({ key: z.string().min(1).max(40) }),
+  'flows:export': z.object({ id }),
+  'flows:importPick': z.undefined(),
+  'flows:importInstall': z.object({ previewId: id, projectId: id.nullable() }),
   'bots:list': z.undefined(),
   'bots:save': botSchema,
   'bots:delete': z.object({ id }),
@@ -158,7 +180,7 @@ export const invokeSchemas = {
   'bots:test': z.object({ id, projectId: id }),
   'bots:setTrigger': z.object({
     botId: id,
-    trigger: z.object({ projectId: id, recipeId: id, goal: z.string().trim().min(1).max(100_000), trigger: triggerSchema, enabled: z.boolean() }).nullable()
+    trigger: z.object({ projectId: id, procedureId: id, goal: z.string().trim().min(1).max(100_000), trigger: triggerSchema, enabled: z.boolean() }).nullable()
   }),
   'routines:missed': z.undefined(),
   'routines:resolveMissed': z.object({ routineId: id, action: z.enum(['run', 'skip']) }),
@@ -178,7 +200,7 @@ export const invokeSchemas = {
   'routines:list': z.undefined(),
   'routines:save': z.object({
     id: id.optional(),
-    recipeId: id,
+    procedureId: id,
     projectId: id,
     goal: z.string().trim().min(1).max(100_000),
     trigger: triggerSchema,

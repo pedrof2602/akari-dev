@@ -53,6 +53,7 @@ if (!args.includes('-p')) {
   const rl = require('node:readline').createInterface({ input: process.stdin })
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
   let turn = 0
+  let pendingVerdict = ''
   rl.on('line', (line) => {
     const msg = JSON.parse(line)
     if (msg.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } })
@@ -60,12 +61,23 @@ if (!args.includes('-p')) {
       const ok = msg.response?.response?.behavior === 'allow'
       if (ok) fs.writeFileSync(path.join(process.cwd(), 'economico.txt'), 'hecho en Económico\n')
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu' + turn, content: ok ? 'ok' : 'denied by user', is_error: !ok } ] } })
-      out({ type: 'assistant', message: { id: 'm2-' + turn, content: [{ type: 'text', text: ok ? 'Creé economico.txt.' : 'No lo creé.' }] } })
+      out({ type: 'assistant', message: { id: 'm2-' + turn, content: [{ type: 'text', text: (ok ? 'Creé economico.txt.' : 'No lo creé.') + pendingVerdict }] } })
       return out({ type: 'result', subtype: 'success', total_cost_usd: 0.0042, usage: { input_tokens: 100, output_tokens: 20 } })
     }
     if (msg.type === 'user') {
       turn++
       out({ type: 'system', subtype: 'init', session_id: flag('--session-id') || 's' })
+      const text = JSON.stringify(msg.message ?? '')
+      // Una etapa de un flujo pide el bloque de resultado al final.
+      const verdict = text.includes('resultado_etapa') ? '\n<resultado_etapa>\nveredicto: listo\nresumen: paso ' + turn + ' hecho\n</resultado_etapa>' : ''
+      // AKARI_FAKE_AUTO: como Claude real con --permission-mode acceptEdits (escribe sin preguntar) o plan (no escribe).
+      const mode = flag('--permission-mode')
+      if (process.env.AKARI_FAKE_AUTO && (mode === 'acceptEdits' || mode === 'plan')) {
+        if (mode === 'acceptEdits') fs.writeFileSync(path.join(process.cwd(), `paso-${turn}-${process.pid}.txt`), 'hecho\n')
+        out({ type: 'assistant', message: { id: 'm-auto-' + turn, content: [{ type: 'text', text: (mode === 'plan' ? 'Revisé sin cambiar nada.' : 'Hice el paso ' + turn + '.') + verdict }] } })
+        return out({ type: 'result', subtype: 'success', total_cost_usd: 0.001, usage: { input_tokens: 10, output_tokens: 5 } })
+      }
+      pendingVerdict = verdict
       out({ type: 'assistant', message: { id: 'm1-' + turn, content: [{ type: 'text', text: 'Voy a leer y escribir.' }, { type: 'tool_use', id: 'r' + turn, name: 'Read', input: { file_path: 'README.md' } }] } })
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r' + turn, content: '# demo' }] } })
       out({ type: 'assistant', message: { id: 'm1b-' + turn, content: [{ type: 'tool_use', id: 'tu' + turn, name: 'Write', input: { file_path: path.join(process.cwd(), 'economico.txt') } }] } })

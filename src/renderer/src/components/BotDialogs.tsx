@@ -12,7 +12,7 @@ import { PopUp } from './PopUp'
 import { BotIcon } from './botParts'
 
 /** Dónde se usa el bot: todos los proyectos o uno. */
-function ScopeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function ScopeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { t } = useTranslation()
   const projects = useStore((s) => s.projects)
   return (
@@ -124,62 +124,7 @@ export function BotImportDialog({ preview, onInstalled, onClose }: { preview: Im
       <div className="stack">
         <p>{t('bots.import.intro')}</p>
         <p className="muted small">{t('bots.import.source', { source: preview.source })}</p>
-        {preview.warnings.length > 0 && (
-          <div className={`callout ${danger ? 'callout-danger' : 'callout-warning'}`} role="alert">
-            <AlertTriangle size={16} aria-hidden />
-            <div>
-              <strong>{t('bots.import.warnTitle')}</strong>
-              <p>{t('bots.import.warnBody')}</p>
-              <ul className="plain-list small">
-                {preview.warnings.map((w, i) => (
-                  <li key={i}>
-                    <span className="chip">{t(`bots.import.severity.${w.severity}`)}</span> {t(`bots.import.finding.${w.key}`, { defaultValue: w.key })} — {w.where}: <code>{w.line}</code>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-        <p className="callout callout-info">{t('bots.import.installNote')}</p>
-        <h3 className="section-title">
-          <BotIcon name={preview.icon} /> {preview.name}
-        </h3>
-        <p>{preview.description}</p>
-        <ScopeField value={scope} onChange={setScope} />
-        <h3 className="section-title">{t('bots.received.prompt')}</h3>
-        <pre className="code-block">{preview.basePrompt}</pre>
-        <h3 className="section-title">{t('bots.import.requested')}</h3>
-        <p>{t('bots.import.requestedLevel', { level: t(`bots.autonomy.${preview.autonomy}`) })}</p>
-        <p>
-          <strong>{t('bots.received.connectors')}:</strong> {preview.connectors.length ? preview.connectors.join(', ') : t('bots.received.none')}
-        </p>
-        {preview.ownSkills.length === 0 && preview.librarySkills.length === 0 && (
-          <p>
-            <strong>{t('bots.received.skills')}:</strong> {t('bots.received.none')}
-          </p>
-        )}
-        <LibrarySkills items={preview.librarySkills} />
-        {preview.ownSkills.map((s) => (
-          <details key={s.name} open>
-            <summary>{t('bots.import.ownSkill', { name: s.name })}</summary>
-            <p className="muted small">{s.description}</p>
-            <pre className="code-block">{s.body}</pre>
-          </details>
-        ))}
-        <h3 className="section-title">{t('bots.editor.recipes')}</h3>
-        {preview.recipes.map((r) => (
-          <details key={r.name} open>
-            <summary>{r.name}</summary>
-            <ol>
-              {r.steps.map((s, i) => (
-                <li key={i}>
-                  <strong>{s.name}</strong> <span className="muted small">({s.run === 'solo' ? t('recipes.runSolo') : t('recipes.runInteractive')})</span>
-                  <pre className="code-block">{s.prompt}</pre>
-                </li>
-              ))}
-            </ol>
-          </details>
-        ))}
+        <BotPreviewContent preview={preview} scope={<ScopeField value={scope} onChange={setScope} />} />
       </div>
     </Dialog>
   )
@@ -331,5 +276,71 @@ function LibrarySkills({ items, note }: { items: Omit<LibrarySkill, 'installed'>
         />
       )}
     </section>
+  )
+}
+
+/** Todo lo que trae un bot de terceros (avisos, prompt, permisos pedidos, habilidades y procedimientos), para verlo antes de instalar. */
+export function BotPreviewContent({ preview, scope }: { preview: ImportPreview; scope?: React.ReactNode }) {
+  const { t } = useTranslation()
+  const danger = preview.warnings.some((w) => w.severity === 'danger')
+  return (
+    <>
+      {preview.warnings.length > 0 && (
+        <div className={`callout ${danger ? 'callout-danger' : 'callout-warning'}`} role="alert">
+          <AlertTriangle size={16} aria-hidden />
+          <div>
+            <strong>{t('bots.import.warnTitle')}</strong>
+            <p>{t('bots.import.warnBody')}</p>
+            <ul className="plain-list small">
+              {preview.warnings.map((w, i) => (
+                <li key={i}>
+                  <span className="chip">{t(`bots.import.severity.${w.severity}`)}</span> {t(`bots.import.finding.${w.key}`, { defaultValue: w.key })} — {w.where}: <code>{w.line}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      <p className="callout callout-info">{t('bots.import.installNote')}</p>
+      <h3 className="section-title">
+        <BotIcon name={preview.icon} /> {preview.name}
+      </h3>
+      <p>{preview.description}</p>
+      {scope}
+      <h3 className="section-title">{t('bots.received.prompt')}</h3>
+      <pre className="code-block">{preview.basePrompt}</pre>
+      <h3 className="section-title">{t('bots.import.requested')}</h3>
+      <p>{t('bots.import.requestedLevel', { level: t(`bots.autonomy.${preview.autonomy}`) })}</p>
+      <p>
+        <strong>{t('bots.received.connectors')}:</strong> {preview.connectors.length ? preview.connectors.join(', ') : t('bots.received.none')}
+      </p>
+      {preview.ownSkills.length === 0 && preview.librarySkills.length === 0 && (
+        <p>
+          <strong>{t('bots.received.skills')}:</strong> {t('bots.received.none')}
+        </p>
+      )}
+      <LibrarySkills items={preview.librarySkills} />
+      {preview.ownSkills.map((s) => (
+        <details key={s.name} open>
+          <summary>{t('bots.import.ownSkill', { name: s.name })}</summary>
+          <p className="muted small">{s.description}</p>
+          <pre className="code-block">{s.body}</pre>
+        </details>
+      ))}
+      <h3 className="section-title">{t('bots.editor.procedures')}</h3>
+      {preview.procedures.map((r, ri) => (
+        <details key={ri} open>
+          <summary>{r.name}</summary>
+          <ol>
+            {r.steps.map((s, i) => (
+              <li key={i}>
+                <strong>{s.name}</strong> {s.pause && <span className="muted small">({t('procedures.pausesTag')})</span>}
+                <pre className="code-block">{s.prompt}</pre>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
+    </>
   )
 }

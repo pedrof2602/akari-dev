@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { agentPolicy, botSlug, findMention, wrapBotPrompt, type Bot } from '../src/shared/bots'
 import { createBots, type BotInput } from '../src/main/bots'
 import { MIGRATIONS, Store } from '../src/main/db'
-import { BUILTIN_RECIPES } from '../src/main/recipes'
+import { LEGACY_BUILTINS } from '../src/main/botMigration'
 import { OR, makeRepo, setup, sh, tmp, waitFor } from './helpers'
 
 const input = (o: Partial<BotInput> = {}): BotInput => ({
@@ -115,20 +115,22 @@ describe('bots: migración de las rutinas actuales (v4 → v5)', () => {
     const store = new Store(file)
     expect(existsSync(`${file}.v4.bak`)).toBe(true)
     const bots = store.listBots()
-    expect(bots.map((b) => b.name).sort()).toEqual(['Arreglar bug · Demo', 'Mi receta · Demo'])
+    // v10: la receta de la persona que quedó sin bot pasa al bot General.
+    expect(bots.map((b) => b.name).sort()).toEqual(['Arreglar bug · Demo', 'General', 'Mi receta · Demo'])
     const mine = bots.find((b) => b.name.startsWith('Mi receta'))!
     expect(mine).toMatchObject({ projectId: 'p1', autonomy: 'ask', suggested: OR, paused: false, origin: 'migrated' })
     expect(mine.basePrompt).toContain('Mirar los logs')
-    // La rutina conserva su disparador y su historial; apunta a la receta propia del bot.
+    // La rutina conserva su disparador y su historial; apunta al procedimiento propio del bot.
     expect(mine.routine).toMatchObject({ id: 'r1', trigger: { kind: 'every', hours: 6 }, enabled: true, lastRunAt: 123 })
-    const copy = store.listRecipes().find((r) => r.botId === mine.id)!
-    expect(copy.nodes).toHaveLength(1)
-    expect(mine.routine!.recipeId).toBe(copy.id)
-    expect(store.listRecipes().some((r) => r.id === 'mia' && !r.botId)).toBe(true)
-    expect(store.getRecipeRunRow('run1')?.recipeId).toBe('mia')
+    const copy = store.listProcedures().find((r) => r.botId === mine.id)!
+    expect(copy.steps).toHaveLength(1)
+    expect(mine.routine!.procedureId).toBe(copy.id)
+    const general = bots.find((b) => b.name === 'General')!
+    expect(store.getProcedure('mia')?.botId).toBe(general.id)
+    expect(store.getProcedureRunRow('run1')?.procedureId).toBe('mia')
     // Una receta incluida (sin personalizar) también se copia.
     const fix = bots.find((b) => b.name.startsWith('Arreglar'))!
-    expect(store.listRecipes().find((r) => r.botId === fix.id)!.nodes).toHaveLength(BUILTIN_RECIPES.find((r) => r.id === 'fix-bug')!.nodes.length)
+    expect(store.listProcedures().find((r) => r.botId === fix.id)!.steps).toHaveLength(LEGACY_BUILTINS.find((r) => r.id === 'fix-bug')!.nodes.length)
     store.close()
   })
 
@@ -139,8 +141,9 @@ describe('bots: migración de las rutinas actuales (v4 → v5)', () => {
     routine(db, 'lost', 'borrada', { kind: 'every', hours: 2 })
     db.close()
     const store = new Store(file)
-    expect(store.listBots()).toHaveLength(0)
-    expect(store.listRoutines().map((r) => [r.id, r.botId, r.recipeId])).toEqual([
+    // v5 no las toca; v10 pasa las incluidas que usan al bot General (mismo id) y las rutinas siguen sin bot.
+    expect(store.listBots().map((b) => b.name)).toEqual(['General'])
+    expect(store.listRoutines().map((r) => [r.id, r.botId, r.procedureId])).toEqual([
       ['chain', null, 'plan-build-review'], ['after', null, 'fix-bug'], ['lost', null, 'borrada']
     ])
     store.close()
@@ -156,7 +159,7 @@ describe('bots: migración de las rutinas actuales (v4 → v5)', () => {
     store.close()
   })
 
-  it('una base nueva arranca en v5 sin bots', () => {
+  it('una base nueva arranca en la última versión sin bots', () => {
     const { store } = setup((() => undefined) as never)
     expect(store.listBots()).toEqual([])
     expect(store.db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length)

@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { lastOccurrence } from '../shared/routines'
 import type { MissedRun } from '../shared/bots'
-import type { RecipeRun, Routine, Task } from '../shared/types'
+import type { ProcedureRun, Routine, Task } from '../shared/types'
 import type { Store } from './db'
 import { issueData, prData, type PrSummary } from './github'
-import type { Recipes } from './recipes'
+import type { Procedures } from './procedures'
 import { TaskError } from './tasks'
 
-// Rutinas: el disparador opcional de un bot (una receta que corre sola, en un proyecto). Spec: docs/specs/bots.md §4.
+// Rutinas: el disparador opcional de un bot (uno de sus procedimientos, que corre solo en un proyecto). Spec: docs/specs/bots.md §4.
 // - Con la app cerrada no corre nada. Al abrirla (o al despertar la compu) lo que se perdió se pregunta: nunca se pone al día en silencio.
-// - Claude y Google nunca corren solos: el disparador deja una tarea "preparada" (lo decide `recipes.start`).
+// - Claude y Google nunca corren solos: el disparador deja una tarea "preparada" (lo decide `procedures.start`).
 
 /** Eslabones máximos de una cadena "después de" (corta los ciclos A → B → A). */
 export const MAX_DEPTH = 5
@@ -49,7 +49,7 @@ interface PollState {
 
 export interface RoutinesDeps {
   store: Store
-  recipes: Recipes
+  procedures: Procedures
   now?: () => number
   gh?: RoutineGh
   /** Se intentó correr una rutina: `error` es el código si no pudo arrancar, null si arrancó. */
@@ -76,7 +76,7 @@ export function createRoutines(d: RoutinesDeps) {
     starting.add(r.id)
     const at = now()
     try {
-      await d.recipes.start({ recipeId: r.recipeId, projectId: r.projectId, goal: opts.data ? `${r.goal}\n\n${opts.data}` : r.goal, previous, routineId: r.id, depth })
+      await d.procedures.start({ procedureId: r.procedureId, projectId: r.projectId, goal: opts.data ? `${r.goal}\n\n${opts.data}` : r.goal, previous, routineId: r.id, depth })
       d.store.markRoutineRun(r.id, at, null)
       d.ran?.(r, null)
       return true
@@ -170,7 +170,7 @@ export function createRoutines(d: RoutinesDeps) {
     },
 
     /** El disparador de un bot (a lo sumo uno); `null` lo quita. */
-    setBotTrigger(botId: string, t: { projectId: string; recipeId: string; goal: string; trigger: Routine['trigger']; enabled: boolean } | null): Routine | null {
+    setBotTrigger(botId: string, t: { projectId: string; procedureId: string; goal: string; trigger: Routine['trigger']; enabled: boolean } | null): Routine | null {
       const bot = d.store.getBot(botId)
       if (!bot) throw new TaskError('bot_not_found')
       const old = d.store.listRoutines().find((x) => x.botId === botId)
@@ -178,7 +178,7 @@ export function createRoutines(d: RoutinesDeps) {
         if (old) d.store.deleteRoutine(old.id)
         return null
       }
-      if (!d.store.listRecipes().some((r) => r.id === t.recipeId && r.botId === botId)) throw new TaskError('recipe_not_found')
+      if (d.store.getProcedure(t.procedureId)?.botId !== botId) throw new TaskError('procedure_not_found')
       if (t.trigger.kind === 'github' && t.trigger.event === 'issue_label' && !t.trigger.label) throw new TaskError('invalid_input')
       if (bot.projectId && bot.projectId !== t.projectId) throw new TaskError('bot_not_in_project')
       // Un disparador nuevo arranca de cero: el sondeo de GitHub vuelve a tomar la foto de lo que ya existe.
@@ -189,10 +189,10 @@ export function createRoutines(d: RoutinesDeps) {
 
     remove: (id: string) => d.store.deleteRoutine(id),
 
-    /** Se borró una receta: sus rutinas quedarían invisibles en la interfaz y fallando en cada disparo. Las incluidas solo vuelven a la original. */
-    forgetRecipe(recipeId: string): void {
-      if (d.recipes.list().some((x) => x.id === recipeId)) return
-      for (const r of d.store.listRoutines()) if (r.recipeId === recipeId) d.store.deleteRoutine(r.id)
+    /** Se borró un procedimiento: sus rutinas quedarían invisibles en la interfaz y fallando en cada disparo. */
+    forgetProcedure(procedureId: string): void {
+      if (d.store.getProcedure(procedureId)) return
+      for (const r of d.store.listRoutines()) if (r.procedureId === procedureId) d.store.deleteRoutine(r.id)
     },
 
     /** Cada 60 s: arranca las rutinas de horario o intervalo cuyo momento cayó, y cada 5 min sondea GitHub. */
@@ -227,12 +227,13 @@ export function createRoutines(d: RoutinesDeps) {
       await fire(r, undefined, 0, { manual: true })
     },
 
-    /** Una receta terminó: arranca las rutinas "después de" ella en el mismo proyecto. */
-    async onRecipeDone(run: RecipeRun, task: Task): Promise<void> {
-      const depth = (d.store.getRecipeRunRow(run.id)?.depth ?? 0) + 1
+    /** Un procedimiento terminó: arranca las rutinas "después de" él en el mismo proyecto. */
+    async onProcedureDone(run: ProcedureRun, task: Task): Promise<void> {
+      if (run.status !== 'done') return
+      const depth = (d.store.getProcedureRunRow(run.id)?.depth ?? 0) + 1
       if (depth > MAX_DEPTH) return
       for (const r of d.store.listRoutines()) {
-        if (r.enabled && r.projectId === task.projectId && r.trigger.kind === 'after' && r.trigger.recipeId === run.recipeId) {
+        if (r.enabled && r.projectId === task.projectId && r.trigger.kind === 'after' && r.trigger.procedureId === run.procedureId) {
           await fire(r, run.results.at(-1), depth)
         }
       }

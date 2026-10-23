@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyPatch, parseLearning } from '../src/main/botLearning'
 import type { BotInput } from '../src/main/bots'
-import { createRecipes } from '../src/main/recipes'
+import { createProcedures } from '../src/main/procedures'
 import { createRoutines, type RoutineGh } from '../src/main/routines'
 import { agentPolicy, type MissedRun } from '../src/shared/bots'
 import { lastOccurrence, nextRuns } from '../src/shared/routines'
 import { defaultSettings } from '../src/shared/settings'
-import type { RecipeNode, RoutineTrigger, Task } from '../src/shared/types'
+import type { ProcedureStep, RoutineTrigger, Task } from '../src/shared/types'
 import { TaskError } from '../src/main/tasks'
 import { OR, makeRepo, setup, waitFor } from './helpers'
 
@@ -18,7 +18,7 @@ const botInput = (o: Partial<BotInput> = {}): BotInput => ({
   projectId: null, name: 'Vigía', icon: 'bot', description: '', basePrompt: 'Mirá todo.', suggested: OR, autonomy: 'read', expert: { web: true },
   skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null, ...o
 })
-const step = (model: RecipeNode['model'] = null): RecipeNode => ({ id: 's', name: 'Paso', model, run: 'solo', prompt: 'Hacé: {{objetivo}}' })
+const step = (model: ProcedureStep['model'] = null): ProcedureStep => ({ id: 's', name: 'Paso', model, pause: false, prompt: 'Hacé: {{objetivo}}' })
 
 describe('próximas ejecuciones', () => {
   it('días y hora: las próximas cinco, saltando los días no marcados', () => {
@@ -41,7 +41,7 @@ describe('próximas ejecuciones', () => {
 
   it('los disparadores de GitHub y "después de" no tienen horario', () => {
     expect(nextRuns({ kind: 'github', event: 'pr_opened' }, at(10), 5)).toEqual([])
-    expect(nextRuns({ kind: 'after', recipeId: 'x' }, at(10), 5)).toEqual([])
+    expect(nextRuns({ kind: 'after', procedureId: 'x' }, at(10), 5)).toEqual([])
   })
 
   it('la ejecución perdida más reciente de una ventana', () => {
@@ -65,20 +65,20 @@ function harness(over: { gh?: RoutineGh; now?: number; guide?: 'guided' | 'stand
     setTimeout(() => cb.signal({ type: 'turn_done' }), 10)
   }) as never, { guide: over.guide, budget: over.budget })
   let clock = over.now ?? at(8)
-  const recipes = createRecipes({ store: ctx.store, tasks: ctx.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {} })
-  ctx.tm.onTurnDone = (t) => void recipes.onTurnDone(t)
+  const procs = createProcedures({ store: ctx.store, tasks: ctx.tm, settings: () => defaultSettings(), hasKey: () => true, changed() {} })
+  ctx.tm.onTurnDone = (t) => void procs.onTurnDone(t)
   const missedLog: MissedRun[][] = []
-  const make = () => createRoutines({ store: ctx.store, recipes, gh: over.gh, now: () => clock, missedChanged: (l) => missedLog.push(l) })
+  const make = () => createRoutines({ store: ctx.store, procedures: procs, gh: over.gh, now: () => clock, missedChanged: (l) => missedLog.push(l) })
   const routines = make()
-  /** Un bot con una receta propia y su disparador. */
+  /** Un bot con un procedimiento propio y su disparador. */
   const botWithTrigger = async (b: Partial<BotInput>, trigger: RoutineTrigger, node = step(null)) => {
     const p = ctx.store.listProjects()[0] ?? (await ctx.tm.addProject(makeRepo()))
     const bot = ctx.bots.save(botInput({ ...b, projectId: p.id }))
-    recipes.save({ id: `r-${bot.id}`, name: 'R', botId: bot.id, nodes: [node], edges: [] })
-    const r = routines.setBotTrigger(bot.id, { projectId: p.id, recipeId: `r-${bot.id}`, goal: 'Revisá', trigger, enabled: true })!
+    procs.save({ id: `r-${bot.id}`, name: 'R', botId: bot.id, steps: [node] })
+    const r = routines.setBotTrigger(bot.id, { projectId: p.id, procedureId: `r-${bot.id}`, goal: 'Revisá', trigger, enabled: true })!
     return { bot, r, p }
   }
-  return { ...ctx, recipes, routines, prompts, missedLog, make, botWithTrigger, setClock: (t: number) => (clock = t) }
+  return { ...ctx, procs, routines, prompts, missedLog, make, botWithTrigger, setClock: (t: number) => (clock = t) }
 }
 
 describe('ejecuciones perdidas', () => {
@@ -180,9 +180,9 @@ describe('regla 2: nada con suscripción corre solo', () => {
   it('un bot con disparador y paso a Claude en el medio espera la aprobación de la persona', async () => {
     const h = harness({ now: at(8) })
     const { bot, p } = await h.botWithTrigger({}, every)
-    h.recipes.save({ id: 'dos-pasos', name: 'Dos', botId: bot.id, nodes: [{ ...step(OR), id: 'a' }, { ...step({ provider: 'claude', model: null, effort: null }), id: 'b' }], edges: [{ from: 'a', to: 'b' }] })
-    const t = await h.recipes.start({ recipeId: 'dos-pasos', projectId: p.id, goal: 'x', routineId: 'r' })
-    await waitFor(() => h.recipes.status(t.id)?.status === 'approval')
+    h.procs.save({ id: 'dos-pasos', name: 'Dos', botId: bot.id, steps: [{ ...step(OR), id: 'a' }, { ...step({ provider: 'claude', model: null, effort: null }), id: 'b' }] })
+    const t = await h.procs.start({ procedureId: 'dos-pasos', projectId: p.id, goal: 'x', routineId: 'r' })
+    await waitFor(() => h.procs.status(t.id)?.status === 'approval')
     expect(h.launcher.launched).toHaveLength(1)
     expect(h.prompts).toHaveLength(1)
   })
@@ -418,7 +418,7 @@ describe('GitHub por sondeo', () => {
   it('un disparador de GitHub sin etiqueta no se guarda; cambiar el disparador reinicia la foto', async () => {
     const h = harness({ gh: fakeGh().gh })
     const { bot, p, r } = await h.botWithTrigger({}, { kind: 'github', event: 'pr_opened' })
-    expect(() => h.routines.setBotTrigger(bot.id, { projectId: p.id, recipeId: r.recipeId, goal: 'x', trigger: { kind: 'github', event: 'issue_label' }, enabled: true })).toThrow('invalid_input')
+    expect(() => h.routines.setBotTrigger(bot.id, { projectId: p.id, procedureId: r.procedureId, goal: 'x', trigger: { kind: 'github', event: 'issue_label' }, enabled: true })).toThrow('invalid_input')
     expect(h.routines.setBotTrigger(bot.id, null)).toBeNull()
     expect(h.store.listRoutines()).toHaveLength(0)
   })

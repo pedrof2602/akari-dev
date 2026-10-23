@@ -382,108 +382,139 @@ test('Fase 5: habilidades desde el catálogo y desde GitHub, con vista previa, c
   await app.close()
 })
 
-test('Fase 6: receta Planificar → Construir → Revisar con modelos elegidos en Ajustes', async () => {
+test('Flujos: "Funcionalidad completa" de fábrica con un objetivo, pausa tras el plan, una sola revisión e integrar', async () => {
   const repo = makeRepo()
   const log = fakeLog()
-  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log })
-  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
-  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
-  await page.getByRole('button', { name: 'Guardar' }).click()
-  await page.getByRole('button', { name: 'Siguiente' }).click()
-  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  // Los bots de fábrica no traen modo: usan el de tareas nuevas (OpenRouter). Con AKARI_FAKE_AUTO el agente simulado
+  // escribe sin preguntar en acceptEdits y no escribe en plan, como Claude real.
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log, AKARI_FAKE_AUTO: '1' }, { newTaskModel: 'fixed', defaultModel: { provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null } })
+  await startWithKey(page)
+  await page.getByRole('button', { name: 'Flujos de trabajo' }).click()
+  await expect(page.getByText('Todavía no hay flujos')).toBeVisible()
+  await shot(page, '60-flows-empty')
+  const factory = page.locator('.factory .card', { hasText: 'Funcionalidad completa' })
+  await factory.getByRole('button', { name: 'Agregar' }).click()
+  await expect(factory.getByText('Ya agregado')).toBeVisible()
+  const card = page.locator('.cards .card', { has: page.getByRole('heading', { name: 'Funcionalidad completa', exact: true }) }).first()
+  await expect(card.getByRole('list', { name: 'Etapas de Funcionalidad completa' })).toContainText('Desarrollador')
+  await shot(page, '61-flows-gallery')
 
-  // Ajustes > Recetas: Planificar con la suscripción (por defecto), Construir y Revisar con OpenRouter.
-  await page.getByRole('button', { name: 'Ajustes' }).click()
-  await page.getByRole('tab', { name: 'Recetas' }).click()
-  for (const step of ['Construir', 'Revisar']) {
-    await page.getByRole('combobox', { name: `Modelo de ${step}` }).first().click()
-    await page.getByRole('option', { name: 'Elegir uno…' }).click()
-    await page.getByRole('button', { name: `Modelo de ${step}` }).first().click()
-    await page.getByRole('dialog', { name: `Modelo de ${step}` }).getByRole('button', { name: /GLM 5.3 Flash/ }).click()
-    await page.keyboard.press('Escape')
-  }
-  await shot(page, '60-settings-recipes')
-
-  await page.getByRole('button', { name: 'Recetas' }).click()
-  const card = page.locator('.card', { hasText: 'Planificar → Construir → Revisar' })
-  await shot(page, '61-recipes-gallery')
-  await card.getByRole('button', { name: 'Editar' }).click()
-  await expect(page.locator('.flow-node')).toHaveCount(3)
-  await shot(page, '62-recipe-editor')
+  // El lienzo: cuatro etapas y tres aristas de vuelta al Desarrollador.
+  await card.getByRole('button', { name: /Más opciones/ }).click()
+  await page.getByRole('menuitem', { name: 'Editar' }).click()
+  await expect(page.locator('.flow-node')).toHaveCount(4)
+  await expect(page.locator('.react-flow__edge.back-edge')).toHaveCount(3)
+  await shot(page, '62-flow-editor')
   await page.getByRole('button', { name: 'Volver' }).click()
-  await page.getByRole('button', { name: 'Tareas activas' }).click()
-  await page.getByRole('combobox', { name: 'Receta' }).click()
-  await page.getByRole('option', { name: 'Planificar → Construir → Revisar' }).click()
-  await page.getByPlaceholder('¿Qué querés construir?').fill('Agregar un saludo')
+
+  await card.getByRole('button', { name: 'Ejecutar' }).click()
+  await shot(page, '62b-run-dialog')
+  await page.getByLabel('Objetivo').fill('Agregar un saludo')
   await page.getByRole('button', { name: 'Empezar' }).click()
 
-  // Paso 1 (suscripción, en la terminal): aprobar ahí; al terminar, la receta espera.
-  await expect(page.getByText('Paso 1 de 3')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('Necesita tu aprobación').first()).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Aprobar en la terminal' }).click()
-  await page.keyboard.press('y')
-  await expect(page.getByRole('button', { name: 'Aprobar y continuar' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('Sigue: Construir con')).toBeVisible()
-  await shot(page, '63-recipe-approval')
+  // Estándar: el procedimiento del Desarrollador se detiene después del Plan; la vista del flujo lo dice.
+  await expect(page.getByText('Esta etapa espera tu aprobación dentro de su procedimiento.')).toBeVisible({ timeout: 20_000 })
+  await shot(page, '63-flow-running')
+  await page.getByRole('button', { name: 'Abrir la etapa' }).first().click()
+  await expect(page.getByText('Sigue: Implementar con')).toBeVisible()
   await page.getByRole('button', { name: 'Aprobar y continuar' }).click()
+  await page.getByRole('button', { name: 'Abrir el flujo' }).click()
+  await expect(page.getByText('Todas las etapas terminaron. Revisá los cambios juntos.')).toBeVisible({ timeout: 30_000 })
+  await shot(page, '64-flow-done')
 
-  // Pasos 2 y 3 (OpenRouter, solos): cada uno pide permiso con botones y la receta avanza sola.
-  await expect(page.getByText('Paso 2 de 3')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
-  await expect(page.getByText('Paso 3 de 3')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Permitir', exact: true }).click()
-  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
-  await shot(page, '64-recipe-done')
-
-  const claude = callsOf(log, 'claude')
-  expect(claude.find((a) => a.includes('--settings'))).not.toContain('--model')
-  const headless = claude.filter((a) => a.includes('-p'))
-  // Construir y Revisar usan el mismo modelo: una sola sesión, el paso 3 es otro mensaje.
-  expect(headless).toHaveLength(1)
-  expect(headless[0]).toEqual(expect.arrayContaining(['--model', 'z-ai/glm-5.3-flash']))
+  await page.getByRole('button', { name: 'Revisar cambios' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Qué hizo cada etapa' })).toBeVisible()
+  for (const name of ['Desarrollador', 'Tester', 'Revisor', 'Seguridad']) await expect(page.locator('.summary .flow-stage', { hasText: name }).first()).toBeVisible()
+  await shot(page, '65-flow-review')
+  // Las etapas no aparecen sueltas en la lista: solo la tarea del flujo.
+  await expect(page.locator('.task-row')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Aceptar' }).click()
+  await page.getByRole('button', { name: /Integrar en mi rama actual/ }).click()
+  await expect(page.getByText('Cambios integrados en tu rama')).toBeVisible({ timeout: 15_000 })
+  // Un commit por etapa que escribió (Desarrollador y Tester), todo en una sola integración.
+  const subjects = git(repo, 'log', '--format=%s', 'HEAD^2', '^HEAD^1')
+  expect(subjects).toContain('Etapa 1 · Desarrollador · Implementar funcionalidad')
+  expect(subjects).toContain('Etapa 2 · Tester · Escribir tests')
+  // Revisor y Seguridad corrieron en solo lectura; nadie hizo push ni PR.
+  const calls = callsOf(log, 'claude').filter((a) => a.includes('-p'))
+  expect(calls.filter((a) => a[a.indexOf('--permission-mode') + 1] === 'plan')).toHaveLength(2)
+  for (const c of calls) expect(c[c.indexOf('--disallowedTools') + 1]).toContain('Bash(git push *)')
+  // La revisión consulta `gh auth status`; ningún pull request.
+  expect(callsOf(log, 'gh').filter((a) => a[0] === 'pr')).toHaveLength(0)
   await app.close()
 })
 
-test('Rutinas: una receta "después de" otra arranca sola con su propia tarea', async () => {
+test('Flujos: exportar sin secretos e importar en un perfil limpio, con todo a la vista y bots con permisos mínimos', async () => {
+  const repo = makeRepo()
+  const out = join(mkdtempSync(join(tmpdir(), 'akari-e2e-flow-')), 'auditoria.akari-flow.md')
+  const a = await launch(repo, 'es', { AKARI_E2E_EXPORT: out })
+  await startWithKey(a.page)
+  expect((await invoke(a.page, 'flows:addFactory', { key: 'full-audit' })).ok).toBe(true)
+  const flows = (await invoke<{ id: string; stages: { botId: string }[] }[]>(a.page, 'flows:list')).data
+  const bots = (await invoke<{ id: string; name: string; basePrompt: string }[]>(a.page, 'bots:list')).data
+  const sec = bots.find((b) => b.name === 'Seguridad')!
+  await invoke(a.page, 'bots:save', { ...TESTER, id: sec.id, name: 'Seguridad', icon: 'shield', autonomy: 'read', basePrompt: `${sec.basePrompt} Token: ghp_abcdefghijklmnopqrstuvwxyz0123`, connectors: ['github'] })
+  await a.page.getByRole('button', { name: 'Flujos de trabajo' }).click()
+  const card = a.page.locator('.cards .card', { has: a.page.getByRole('heading', { name: 'Auditoría completa', exact: true }) }).first()
+  await card.getByRole('button', { name: /Más opciones/ }).click()
+  await a.page.getByRole('menuitem', { name: 'Exportar' }).click()
+  await expect(a.page.getByText(`Guardado en ${out}`)).toBeVisible()
+  expect(flows).toHaveLength(1)
+  await a.app.close()
+  const md = readFileSync(out, 'utf8')
+  expect(md).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123')
+  expect(md).toContain('[REDACTADO]')
+  expect(md).toContain('```json akari-flow')
+
+  // Perfil limpio: otro directorio de datos.
+  const b = await launch(repo, 'es', { AKARI_E2E_IMPORT: out })
+  await startWithKey(b.page)
+  await b.page.getByRole('button', { name: 'Flujos de trabajo' }).click()
+  await b.page.getByRole('button', { name: 'Importar' }).click()
+  const dlg = b.page.getByRole('dialog', { name: 'Importar flujo' })
+  await expect(dlg.getByText('Los bots quedan en solo lectura y sin conectores hasta que los apruebes', { exact: false })).toBeVisible()
+  for (const n of ['Seguridad', 'Revisor', 'Documentador']) await expect(dlg.locator('summary', { hasText: n }).first()).toBeVisible()
+  await shot(b.page, '66-flow-import')
+  // Nada se instaló todavía.
+  expect((await invoke<unknown[]>(b.page, 'bots:list')).data).toHaveLength(0)
+  await dlg.getByRole('button', { name: 'Instalar' }).click()
+  await expect(b.page.locator('.cards .card', { has: b.page.getByRole('heading', { name: 'Auditoría completa', exact: true }) }).first()).toBeVisible()
+  const imported = (await invoke<{ name: string; autonomy: string; connectors: string[]; approved: boolean }[]>(b.page, 'bots:list')).data
+  expect(imported.map((x) => x.name).sort()).toEqual(['Documentador', 'Revisor', 'Seguridad'])
+  for (const x of imported) expect(x).toMatchObject({ autonomy: 'read', connectors: [], approved: false })
+  await b.app.close()
+})
+
+test('Rutinas: un procedimiento "después de" otro arranca solo con su propia tarea', async () => {
   const repo = makeRepo()
   const log = fakeLog()
-  // Los pasos sin modelo propio usan el de tareas nuevas: acá, OpenRouter (una rutina no puede arrancar con la suscripción).
+  // Los pasos sin modo propio usan el de tareas nuevas: acá, OpenRouter (una rutina no puede arrancar con la suscripción).
   const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log }, { newTaskModel: 'fixed', defaultModel: { provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null } })
-  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
-  await page.getByLabel('Key de OpenRouter').fill('sk-or-v1-clave-de-prueba-e2e')
-  await page.getByRole('button', { name: 'Guardar' }).click()
-  await page.getByRole('button', { name: 'Siguiente' }).click()
-  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
-
-  await page.getByRole('button', { name: 'Recetas' }).click()
-  for (const name of ['Alfa', 'Beta']) {
-    await page.getByRole('button', { name: 'Nueva receta' }).click()
-    await page.getByLabel('Nombre de la receta').fill(name)
-    await page.getByRole('button', { name: 'Guardar', exact: true }).click()
-  }
-  // Encadenar recetas ya no se arma desde la pantalla Recetas (ahora las rutinas son de los bots): la rutina "después de" de la
-  // versión anterior se conserva intacta, se lista como "sin migrar" y sigue funcionando.
+  await startWithKey(page)
+  await expect(page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
   const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
-  const recipes = (await invoke<{ id: string; name: string }[]>(page, 'recipes:list')).data
-  const idOf = (n: string) => recipes.find((r) => r.name === n)!.id
-  expect((await invoke(page, 'routines:save', { recipeId: idOf('Beta'), projectId, goal: 'Segunda parte', trigger: { kind: 'after', recipeId: idOf('Alfa') }, enabled: true })).ok).toBe(true)
-  await expect(page.locator('.card', { has: page.getByRole('heading', { name: 'Beta', exact: true }) }).getByRole('button', { name: 'Agregar rutina' })).toHaveCount(0)
+  const bot = (await invoke<{ id: string }>(page, 'bots:save', { ...TESTER, name: 'Encadenado', suggested: null })).data
+  for (const name of ['Alfa', 'Beta'])
+    expect((await invoke(page, 'procedures:save', { id: `p-${name}`, botId: bot.id, name, steps: [{ id: 's', name: 'Paso', model: null, prompt: 'Hacé: {{objetivo}}\n{{resultado_anterior}}', pause: false }] })).ok).toBe(true)
+  // Una rutina "después de" de la versión anterior sigue funcionando y se lista como sin migrar.
+  expect((await invoke(page, 'routines:save', { procedureId: 'p-Beta', projectId, goal: 'Segunda parte', trigger: { kind: 'after', procedureId: 'p-Alfa' }, enabled: true })).ok).toBe(true)
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const legacy = page.getByRole('region', { name: 'Rutinas sin migrar' })
   await expect(legacy.getByText('Beta · Después de Alfa')).toBeVisible()
   await shot(page, '81-routine-card')
   await page.getByRole('button', { name: 'Tareas activas' }).click()
-  await page.getByRole('combobox', { name: 'Receta' }).click()
+  // El bot se nombra con @; su procedimiento se elige al lado.
+  await page.getByPlaceholder('¿Qué querés construir?').fill('@encadenado Primera parte')
+  await page.getByRole('combobox', { name: 'Procedimiento' }).click()
   await page.getByRole('option', { name: 'Alfa' }).click()
-  await page.getByPlaceholder('¿Qué querés construir?').fill('Primera parte')
   await page.getByRole('button', { name: 'Empezar' }).click()
   await page.getByRole('button', { name: 'Permitir', exact: true }).click()
-  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Procedimiento terminado: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
 
   // La segunda arranca sola, con su objetivo y el resultado de la primera.
   await page.getByText('Segunda parte').first().click()
   await page.getByRole('button', { name: 'Permitir', exact: true }).click()
-  await expect(page.getByText('Receta terminada: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Procedimiento terminado: revisá los cambios.')).toBeVisible({ timeout: 15_000 })
   expect(callsOf(log, 'claude').filter((a) => a.includes('-p'))).toHaveLength(2)
   await app.close()
 })
@@ -588,12 +619,10 @@ test('Golden Gate: semáforos, barra lateral plegable, acento y transparencia', 
   await shot(page, '82-popup-light')
   await page.getByRole('option', { name: 'Oscuro' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.getByRole('button', { name: 'Tareas activas' }).click()
-  await page.getByRole('combobox', { name: 'Receta' }).click()
-  await page.keyboard.press('ArrowDown')
+  await page.getByRole('combobox', { name: 'Tema' }).click()
   await shot(page, '83-popup-dark')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('combobox', { name: 'Receta' })).toContainText('Planificar → Construir → Revisar')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('combobox', { name: 'Tema' })).toContainText('Oscuro')
   await app.close()
 })
 
@@ -670,8 +699,7 @@ test('Bots fase 2: carpeta sin git con copia, sin "permitir siempre", aplicar a 
   await expect(page.getByText('solo un bot puede trabajar en ella')).toBeVisible()
   await expect(page.locator('.toast-error')).toHaveCount(0, { timeout: 10_000 })
 
-  await page.getByRole('combobox', { name: 'Asignar a' }).click()
-  await page.getByRole('option', { name: 'Tester' }).click()
+  await page.getByPlaceholder('¿Qué querés construir?').fill('@tester Ordenar los apuntes')
   await page.getByRole('button', { name: 'Empezar' }).click()
   await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
   // Un bot pregunta cada vez: no hay "permitir siempre".
@@ -786,8 +814,8 @@ test('Bots fase 4: ejecuciones perdidas (correr o saltear), tarea preparada sin 
   const projectId = (await invoke<{ projects: { id: string }[] }>(a.page, 'app:bootstrap')).data.projects[0]!.id
   for (const [name, provider] of [['Vigía', 'codex'], ['Preparador', 'claude'], ['Saltado', 'codex']] as const) {
     const bot = (await invoke<{ id: string }>(a.page, 'bots:save', mk(name, provider))).data
-    await invoke(a.page, 'recipes:save', { id: `r-${name}`, name: 'Revisar', botId: bot.id, nodes: [{ id: 'p', name: 'Paso', model: null, prompt: 'Revisá: {{objetivo}}', run: 'solo' }], edges: [] })
-    expect((await invoke(a.page, 'bots:setTrigger', { botId: bot.id, trigger: { projectId, recipeId: `r-${name}`, goal: 'Mirar los logs', trigger: daily, enabled: true } })).ok).toBe(true)
+    await invoke(a.page, 'procedures:save', { id: `r-${name}`, name: 'Revisar', botId: bot.id, steps: [{ id: 'p', name: 'Paso', model: null, prompt: 'Revisá: {{objetivo}}', pause: false }] })
+    expect((await invoke(a.page, 'bots:setTrigger', { botId: bot.id, trigger: { projectId, procedureId: `r-${name}`, goal: 'Mirar los logs', trigger: daily, enabled: true } })).ok).toBe(true)
   }
   await a.app.close()
 

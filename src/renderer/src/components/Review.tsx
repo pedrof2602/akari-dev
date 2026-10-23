@@ -9,6 +9,7 @@ import { Button, Dialog, EmptyState, Help, Spinner, useGuide } from './ui'
 import { DiffView } from './DiffView'
 import { orphanToast } from './TaskDetail'
 import { Learnings } from './Learnings'
+import { FlowReviewSummary } from './FlowRunView'
 
 type AcceptResult =
   | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
@@ -72,16 +73,20 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
 
   if (error) return <EmptyState title={t('review.errorTitle')} body={error} action={<Button onClick={load}>{t('common.retry')}</Button>} />
   if (!data) return <div className="center pad"><Spinner label={t('review.loading')} /></div>
-  if (!data.files.length && data.report) {
+  const flowTask = !!task.flowRunId && task.flowStage == null
+  if (!data.files.length && (data.report || flowTask)) {
     return (
       <div className="review">
         <div className="review-scroll">
-          <section className="summary" aria-labelledby="report-title">
-            <h2 id="report-title" className="section-title">
-              <FileText size={15} aria-hidden /> {t('review.report', { name: task.botSnapshot?.name ?? '' })}
-            </h2>
-            <div className="report">{data.report}</div>
-          </section>
+          {data.report && (
+            <section className="summary" aria-labelledby="report-title">
+              <h2 id="report-title" className="section-title">
+                <FileText size={15} aria-hidden /> {t('review.report', { name: task.botSnapshot?.name ?? '' })}
+              </h2>
+              <div className="report">{data.report}</div>
+            </section>
+          )}
+          {flowTask && <FlowReviewSummary task={task} />}
           <Learnings task={task} />
         </div>
         <footer className="review-actions">
@@ -135,6 +140,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
           {s.source === 'stats' && guide !== 'expert' && <p className="muted small">{t('review.statsNote')}</p>}
         </section>
 
+        {flowTask && <FlowReviewSummary task={task} />}
         <Learnings task={task} />
         {data.report && (
           <details className="report-details">
