@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
 import type { z } from 'zod'
@@ -14,16 +13,25 @@ import { createGh, goalFromIssue } from './github'
 import { HookServer } from './hooks'
 import { resolveLang, t } from './i18n'
 import { createLauncher } from './launcher'
+import { hasTrayHost } from './tray'
 import { Logger } from './logger'
 import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
-import { createRecipes } from './recipes'
+import { createBots } from './bots'
+import { createLearnings } from './botLearning'
+import { createBotFiles } from './botFile'
+import { draftFromTemplate, draftWithModel } from './botDraft'
+import { TEMPLATES } from './botTemplates'
+import { createProcedures } from './procedures'
+import { createFlows, type Flows } from './flows'
+import { createFlowFiles } from './flowFile'
+import { REPORT_KEY } from './flowMigration'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
 import { noticeFor } from './notices'
 import { claudeTarget, createSkills, listSlashCommands } from './skills'
-import { claudeUserDir } from './profiles'
+import { claudeUserConfigFile, claudeUserDir } from './profiles'
 import skillIndex from './skills-index.json'
 import { modelSummary } from './review'
 import { SecretStore } from './secrets'
@@ -48,6 +56,10 @@ export interface AppContext {
   send(channel: EventChannel, payload: unknown): void
   setWindow(w: BrowserWindow | null): void
   lang(): 'es' | 'en'
+  /** Se avisa cada vez que cambian los ajustes (la bandeja del sistema depende de uno). */
+  onSettings(cb: () => void): void
+  /** Pausar o reanudar todos los bots (menú de la bandeja). */
+  pauseAllBots(paused: boolean): void
   shutdown(): Promise<void>
 }
 
@@ -139,12 +151,42 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     store,
     target: claudeTarget(async () => claudeUserDir(await baseEnv()), paths.data),
     cacheDir: paths.cache,
+    env: baseEnv,
     index: skillIndex,
     // e2e: catálogo fijo en lugar de claudeskills.info.
     fetchImpl:
       process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_SKILLS
         ? async () => new Response(readFileSync(process.env.AKARI_E2E_SKILLS!, 'utf8'))
         : undefined
+  })
+  const botFiles = createBotFiles({
+    store,
+    secretValues: () => secrets.values(),
+    ownSkill: async (name) => {
+      const mine = (await skills.installed()).some((x) => x.name === name && x.mine)
+      return mine ? skills.own(name) : null
+    },
+    // Una habilidad de un archivo de terceros nunca pisa una que ya tenés.
+    installSkill: async (s) => {
+      try {
+        await skills.create({ name: s.name, description: s.description, body: s.body })
+        return 'installed'
+      } catch (e) {
+        if (e instanceof TaskError && e.code === 'skill_exists') return 'exists'
+        throw e
+      }
+    },
+    skillSource: (name) => store.listSkills().find((x) => x.name === name)?.source ?? null,
+    findSkill: async (name) => (await skills.catalog(name)).items.find((x) => x.name === name)?.source ?? null,
+    installedSkills: async () => (await skills.installed()).map((x) => x.name),
+    connectorNames: async () => {
+      try {
+        const cfg = JSON.parse(readFileSync(claudeUserConfigFile(await baseEnv()), 'utf8')) as { mcpServers?: Record<string, unknown> }
+        return Object.keys(cfg.mcpServers ?? {}).sort()
+      } catch {
+        return []
+      }
+    }
   })
   const models = createModelCatalog({
     cacheFile: join(paths.cache, 'openrouter-models.json'),
@@ -162,9 +204,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   const ghEnv = () => ({ ...(shellEnv?.env ?? (process.env as Record<string, string>)) })
   const gh = createGh(ghEnv)
 
+  const settingsListeners: (() => void)[] = []
   let visibleTask: string | null = null
   let windowFocused = false
-  const attentionCount = () => store.listTasks().filter((x) => ATTENTION_STATUSES.includes(x.status)).length
+  // Las etapas de un flujo avisan por su flujo: no se cuentan dos veces.
+  const attentionCount = () => store.listTasks().filter((x) => x.flowStage == null && ATTENTION_STATUSES.includes(x.status)).length
   const updateBadge = () => {
     const n = attentionCount()
     try {
@@ -175,8 +219,24 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     if (win && !win.isDestroyed()) win.setTitle(n ? `(${n}) Akari Dev` : 'Akari Dev')
   }
 
+  const learnings = createLearnings({ store, guide: () => settings.get().guide, changed: () => send('learnings:changed', null) })
+  const bots = createBots({
+    store,
+    learn: (t) => {
+      const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
+      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+    },
+    paused: (b) => {
+      send('bots:changed', null)
+      send('bots:paused', { id: b.id, name: b.name })
+      if (Notification.isSupported()) new Notification({ title: t(lang(), 'notify.botPaused.title'), body: b.name }).show()
+    }
+  })
+  // Se crea después de las tareas; los avisos de las tareas le llegan desde que existe.
+  let flows: Flows | null = null
   const tasks: TaskManager = new TaskManager({
     store,
+    bots,
     worktreeRoot: paths.worktrees,
     overridesDir: join(paths.data, 'projects'),
     launcher,
@@ -195,26 +255,45 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       task: (x) => {
         send('task:changed', x)
         updateBadge()
+        flows?.onTask(x)
       },
       entry: (taskId, entry) => send('task:entry', { taskId, entry }),
       data: (id, data) => send('term:data', { id, data }),
       changes: (taskId, files) => send('task:changes', { taskId, files }),
-      stale: (taskId, stale) => send('task:stale', { taskId, stale }),
-      attention: (x) => notify(x)
+      stale: (taskId, stale) => {
+        send('task:stale', { taskId, stale })
+        if (stale) flows?.onStale(taskId)
+      },
+      // Una etapa solo avisa cuando pide permiso para algo; lo demás lo avisa su flujo.
+      attention: (x) => (x.flowStage == null || x.status === 'needs_approval') && notify(x)
     }
   })
   tasks.startInactivityWatch()
-  const recipes = createRecipes({
+  const procedures = createProcedures({
     store,
     tasks,
     settings: () => settings.get(),
     hasKey: (name) => secrets.has(name),
-    changed: (taskId, run) => send('recipe:changed', { taskId, run }),
-    onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
+    changed: (taskId, run) => send('procedure:changed', { taskId, run }),
+    onDone: (run, task) => {
+      void routines.onProcedureDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
+      void flows?.onProcedureDone(run, task).catch((e: Error) => log.error(`flujo: ${e.message}`))
+    }
   })
+  flows = createFlows({
+    store, tasks, procedures, settings: () => settings.get(), changed: (run) => send('flow:changed', run), lang,
+    fromTemplate: (id) => bots.fromTemplate(id, lang(), null)
+  })
+  const flowFiles = createFlowFiles({ store, botFiles, flows })
+  tasks.onFlowReady = (t) => flows?.onReady(t)
+  tasks.onCost = (t) => flows?.onCost(t)
+  // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
+  if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_LAST_TICK) store.setKv('lastTickAt', process.env.AKARI_E2E_LAST_TICK)
   const routines = createRoutines({
     store,
-    recipes,
+    procedures,
+    gh,
+    missedChanged: (list) => send('routines:missed', list),
     ran: (r, error) => {
       if (error) log.warn(`rutina ${r.id} no pudo arrancar: ${error}`)
       send('routines:changed', null)
@@ -222,7 +301,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   })
   const routineTimer = setInterval(() => void routines.tick().catch((e: Error) => log.error(`rutina: ${e.message}`)), TICK_MS)
   routineTimer.unref()
-  tasks.onTurnDone = (t) => void recipes.onTurnDone(t).catch((e: Error) => log.error(`receta: ${e.message}`))
+  tasks.onTurnDone = (t) => {
+    void procedures.onTurnDone(t).catch((e: Error) => log.error(`procedimiento: ${e.message}`))
+    void flows?.onTurnDone(t).catch((e: Error) => log.error(`flujo: ${e.message}`))
+  }
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
   const notices = new Set<Notification>()
@@ -291,6 +373,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       app.exit(0)
     },
     'app:copyText': ({ text }) => clipboard.writeText(text),
+    'app:trayStatus': async () => ({ host: await hasTrayHost() }),
     'app:visibleTask': ({ taskId, focused }) => {
       visibleTask = taskId
       windowFocused = focused
@@ -311,7 +394,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     },
     'settings:update': (patch) => {
       try {
-        return settings.update(patch as Partial<Settings>)
+        const next = settings.update(patch as Partial<Settings>)
+        for (const cb of settingsListeners) cb()
+        return next
       } catch {
         throw new TaskError('invalid_input')
       }
@@ -352,6 +437,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.addProject(path)
     },
     'project:add': ({ path }) => tasks.addProject(path),
+    'project:addFolder': ({ path }) => tasks.addFolder(path),
     'project:relocate': async ({ projectId }) => {
       const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
       const path = r.filePaths[0]
@@ -370,7 +456,9 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'project:commands': ({ projectId }) => tasks.projectCommands(projectId),
     'task:create': async (input) => {
       let issue: { number: number; url: string; title: string } | null = null
-      let goal = input.goal
+      // El bot sale de un `@nombre` que escribió la persona: nunca del cuerpo de un issue.
+      const assigned = bots.resolve(input.goal, input.projectId)
+      let goal = assigned.goal
       if (input.issueNumber) {
         const p = store.getProject(input.projectId)
         if (!p) throw new TaskError('project_not_found')
@@ -381,7 +469,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       if (input.model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
       settings.update({ lastModel: input.model })
       const adopted = input.images?.length ? attachments.adopt(input.id, input.images) : []
-      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted })
+      return tasks.create({ id: input.id, projectId: input.projectId, goal, model: input.model, baseRef: input.baseRef, issue, images: adopted, botId: assigned.botId })
     },
     'task:list': () => store.listTasks(),
     'task:messages': ({ taskId }) => store.listMessages(taskId),
@@ -395,6 +483,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'task:respond': ({ taskId, requestId, decision }) => tasks.respond(taskId, requestId, decision),
     'task:stop': ({ taskId }) => tasks.stop(taskId),
     'task:resume': ({ taskId }) => tasks.resume(taskId),
+    'task:startPrepared': ({ taskId }) => tasks.startPrepared(taskId),
     'task:restartWithSummary': ({ taskId }) => tasks.restartWithSummary(taskId),
     'task:reset': ({ taskId }) => tasks.resetStatus(taskId),
     'task:switchModel': ({ taskId, model }) => {
@@ -402,8 +491,14 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.switchModel(taskId, model)
     },
     'task:review': ({ taskId, ignoreWs }) => tasks.review(taskId, ignoreWs),
-    'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => tasks.acceptMerge(taskId, { confirmBranch, noVerify }),
-    'task:acceptPr': ({ taskId, noVerify }) => tasks.acceptPr(taskId, { noVerify }),
+    'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => {
+      flows?.mustBeSettled(taskId)
+      return tasks.acceptMerge(taskId, { confirmBranch, noVerify })
+    },
+    'task:acceptPr': ({ taskId, noVerify }) => {
+      flows?.mustBeSettled(taskId)
+      return tasks.acceptPr(taskId, { noVerify })
+    },
     'task:discardInfo': ({ taskId }) => tasks.discardInfo(taskId),
     'task:discard': ({ taskId }) => tasks.discard(taskId),
     'task:resolveConflicts': ({ taskId }) => tasks.resolveConflictsWithAgent(taskId),
@@ -482,24 +577,170 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return listSlashCommands([...(p ? [{ dir: join(p.path, '.claude'), scope: 'project' as const }] : []), { dir: claudeUserDir(await baseEnv()), scope: 'user' }])
     },
     'skills:previewBundle': ({ source }) => skills.previewBundle(source),
-    'skills:install': ({ previewId }) => skills.install(previewId),
+    'skills:install': ({ previewId, setup }) => skills.install(previewId, setup),
+    'skills:installTool': ({ tool }) => skills.installTool(tool),
     'skills:uninstall': ({ name }) => skills.uninstall(name),
+    'skills:create': (a) => skills.create(a),
+    'skills:own': ({ name }) => skills.own(name),
+    'skills:edit': (a) => skills.edit(a),
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
-    'recipes:list': () => recipes.list(),
-    'recipes:save': (r) => recipes.save(r),
-    'recipes:delete': ({ id }) => {
-      recipes.remove(id)
-      routines.forgetRecipe(id)
+    'procedures:list': ({ botId }) => procedures.list(botId),
+    'procedures:save': (p) => {
+      const saved = procedures.save(p)
+      send('bots:changed', null)
+      return saved
+    },
+    'procedures:delete': ({ id }) => {
+      procedures.remove(id)
+      routines.forgetProcedure(id)
       send('routines:changed', null)
+      send('bots:changed', null)
     },
-    'recipes:start': ({ images, ...input }) => {
-      // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
-      const id = randomUUID()
-      return recipes.start({ ...input, id, images: images?.length ? attachments.adopt(id, images) : [] })
+    'procedures:start': ({ images, id, ...input }) => {
+      // Idempotente por id de cliente; las imágenes del primer paso van a la carpeta de la tarea.
+      const existing = store.getTask(id)
+      if (existing) return existing
+      return procedures.start({ ...input, id, images: images?.length ? attachments.adopt(id, images) : [] })
     },
-    'recipes:continue': ({ taskId }) => recipes.continue(taskId),
-    'recipes:stop': ({ taskId }) => recipes.stop(taskId),
-    'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'procedures:continue': ({ taskId }) => procedures.continue(taskId),
+    'procedures:stop': ({ taskId }) => procedures.stop(taskId),
+    'procedures:status': ({ taskId }) => procedures.status(taskId),
+    'migration:report': () => JSON.parse(store.getKv(REPORT_KEY) ?? 'null'),
+    'flows:list': () => flows!.list(),
+    'flows:save': (f) => flows!.save(f),
+    'flows:delete': ({ id }) => flows!.remove(id),
+    'flows:run': ({ id, flowId, projectId, goal }) => flows!.run({ id, flowId, projectId, goal }),
+    'flows:status': ({ taskId }) => flows!.status(taskId),
+    'flows:act': ({ taskId, ...a }) => flows!.act(taskId, a),
+    'flows:factory': () => flows!.factory(),
+    'flows:addFactory': ({ key }) => {
+      const f = flows!.addFactory(key)
+      send('bots:changed', null)
+      return f
+    },
+    'flows:export': async ({ id }) => {
+      const out = await flowFiles.export(id)
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_EXPORT
+          ? process.env.AKARI_E2E_EXPORT
+          : (await dialog.showSaveDialog(win!, { defaultPath: out.filename, filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePath
+      if (!path) return null
+      writeFileSync(path, out.markdown)
+      return { path, redactions: out.redactions }
+    },
+    'flows:importPick': async () => {
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_IMPORT
+          ? process.env.AKARI_E2E_IMPORT
+          : (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePaths[0]
+      if (!path) return null
+      return flowFiles.preview(readFileSync(path, 'utf8'), path)
+    },
+    'flows:importInstall': ({ previewId, projectId }) => {
+      const f = flowFiles.install(previewId, projectId)
+      send('bots:changed', null)
+      return f
+    },
+    'flows:switchModel': ({ taskId, model }) => {
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return flows!.switchModel(taskId, model)
+    },
+    'bots:list': () => bots.list(),
+    'bots:save': (b) => {
+      const saved = bots.save(b)
+      send('bots:changed', null)
+      return saved
+    },
+    'bots:setPaused': ({ id, paused }) => {
+      const b = bots.setPaused(id, paused)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:templates': () => TEMPLATES.map((t) => ({ id: t.id, icon: t.icon, autonomy: t.autonomy, name: t[lang()].name, description: t[lang()].description })),
+    'bots:fromTemplate': ({ templateId, projectId }) => {
+      const b = bots.fromTemplate(templateId, lang(), projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:draft': async ({ description }) => {
+      const key = secrets.get('openrouter')
+      if (key) {
+        // e2e: respuesta fija en lugar de la red.
+        const fetchImpl = process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_DRAFT ? async () => new Response(readFileSync(process.env.AKARI_E2E_DRAFT!, 'utf8')) : undefined
+        const r = await draftWithModel(description, key, settings.get().summaryModel, lang(), fetchImpl as typeof fetch | undefined)
+        if (r) {
+          if (r.costUsd > 0) store.addSpend(null, 'openrouter', r.costUsd, null)
+          return r.draft
+        }
+      }
+      return draftFromTemplate(description, lang())
+    },
+    'bots:export': async ({ id }) => {
+      const out = await botFiles.export(id)
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_EXPORT
+          ? process.env.AKARI_E2E_EXPORT
+          : (await dialog.showSaveDialog(win!, { defaultPath: out.filename, filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePath
+      if (!path) return null
+      writeFileSync(path, out.markdown)
+      return { path, redactions: out.redactions }
+    },
+    'bots:importPick': async () => {
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_IMPORT
+          ? process.env.AKARI_E2E_IMPORT
+          : (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePaths[0]
+      if (!path) return null
+      return botFiles.preview(readFileSync(path, 'utf8'), path)
+    },
+    'bots:importInstall': ({ previewId, projectId }) => {
+      const b = botFiles.install(previewId, projectId)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:approve': async ({ id, ...grant }) => {
+      const b = await botFiles.approve(id, grant)
+      send('bots:changed', null)
+      return b
+    },
+    'bots:audit': ({ id }) => botFiles.audit(id),
+    'connectors:list': () => botFiles.connectorNames(),
+    // "Probar ahora": una tarea de prueba en solo lectura; no cambia nada y deja un informe en la Revisión.
+    'bots:test': ({ id, projectId }) => {
+      const b = bots.list().find((x) => x.id === id)
+      if (!b) throw new TaskError('bot_not_found')
+      const s = settings.get()
+      const model = b.suggested ?? (s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel)
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return tasks.create({ projectId, goal: t(lang(), 'bots.testGoal'), model, botId: id, readOnly: true })
+    },
+    'bots:pauseAll': ({ paused }) => {
+      bots.pauseAll(paused)
+      send('bots:changed', null)
+    },
+    'bots:setTrigger': ({ botId, trigger }) => {
+      const r = routines.setBotTrigger(botId, trigger)
+      send('bots:changed', null)
+      return r
+    },
+    'routines:missed': () => routines.missed(),
+    'routines:resolveMissed': ({ routineId, action }) => routines.resolveMissed(routineId, action),
+    'learnings:list': (f) => learnings.list(f),
+    'learnings:accept': ({ id, newText }) => {
+      const l = learnings.accept(id, newText)
+      send('bots:changed', null)
+      return l
+    },
+    'learnings:dismiss': ({ id }) => learnings.dismiss(id),
+    'learnings:undo': ({ id }) => {
+      const l = learnings.undo(id)
+      send('bots:changed', null)
+      return l
+    },
+    'bots:delete': ({ id }) => {
+      bots.remove(id)
+      send('bots:changed', null)
+    },
     'routines:list': () => routines.list(),
     'routines:save': (r) => routines.save(r),
     'routines:delete': ({ id }) => routines.remove(id)
@@ -507,7 +748,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
 
   let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null
   function reconcileOnce() {
-    reconciled ??= tasks.reconcile().then((r) => ({ ...r, shellEnvOk: shellEnv ? shellEnv.ok : null }))
+    reconciled ??= tasks.reconcile().then((r) => {
+      flows?.reconcile()
+      return { ...r, shellEnvOk: shellEnv ? shellEnv.ok : null }
+    })
     return reconciled
   }
 
@@ -521,6 +765,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
 
   return {
     paths, settings, secrets, log, store, tasks, hooks, terminals, handlers, send, lang, shutdown,
+    onSettings: (cb) => void settingsListeners.push(cb),
+    pauseAllBots: (paused) => handlers['bots:pauseAll']({ paused }),
     setWindow(w) {
       win = w
       updateBadge()

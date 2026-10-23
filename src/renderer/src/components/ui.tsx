@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Loader2, X } from 'lucide-react'
@@ -67,6 +67,7 @@ const STATUS_TONE: Record<TaskStatus, 'neutral' | 'active' | 'attention' | 'dang
   needs_approval: 'attention',
   waiting: 'neutral',
   ready: 'attention',
+  prepared: 'attention',
   no_quota: 'danger',
   interrupted: 'neutral',
   failed: 'danger',
@@ -96,37 +97,94 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 /** "¿Qué es esto?": visible en Guiado, discreto en Estándar, oculto en Experto. */
-export function Help({ term }: { term: 'model' | 'recipe' | 'skill' | 'worktree' | 'review' | 'guide' }) {
+export function Help({ term }: { term: 'model' | 'flow' | 'procedure' | 'skill' | 'worktree' | 'review' | 'guide' }) {
   const { t } = useTranslation()
   const guide = useGuide()
   const [open, setOpen] = useState(false)
   const id = useId()
   const ref = useRef<HTMLSpanElement>(null)
+  const popRef = useRef<HTMLSpanElement>(null)
+  const [place, setPlace] = useState<CSSProperties>({})
+
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return
+    const r = ref.current.getBoundingClientRect()
+    const w = Math.min(300, window.innerWidth - 16)
+    const h = popRef.current?.offsetHeight || 120
+    const spaceBelow = window.innerHeight - r.bottom - 8
+    const spaceAbove = r.top - 8
+    const openUp = spaceBelow < h && spaceAbove > spaceBelow
+    const top = openUp ? Math.max(8, r.top - h - 6) : r.bottom + 6
+    const maxHeight = Math.min(360, Math.max(100, openUp ? spaceAbove : spaceBelow))
+
+    // Si hacia la derecha se pasa de la pantalla, abrir hacia la izquierda (alinear derecha)
+    let left = r.left
+    if (r.left + w > window.innerWidth - 8 && r.right - w >= 8) {
+      left = r.right - w
+    } else if (r.left + w > window.innerWidth - 8) {
+      left = window.innerWidth - w - 8
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8))
+
+    setPlace({
+      position: 'fixed',
+      top,
+      left,
+      width: w,
+      maxHeight,
+      zIndex: 60
+    })
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false)
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Escape') setOpen(false)
+        return
+      }
+      const target = e.target as Node
+      if (!ref.current?.contains(target) && !popRef.current?.contains(target)) {
+        setOpen(false)
+      }
+    }
+    const onScrollOrResize = (e: Event) => {
+      if (popRef.current?.contains(e.target as Node)) return
+      setOpen(false)
     }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', close)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
     return () => {
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', close)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
     }
   }, [open])
+
   if (guide === 'expert') return null
   return (
     <span className="help" ref={ref}>
-      <button type="button" className={`help-trigger ${guide === 'guided' ? 'help-visible' : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className={`help-trigger ${guide === 'guided' ? 'help-visible' : ''}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+      >
         <CircleHelp size={14} aria-hidden />
         {guide === 'guided' ? <span>{t('help.whatIsThis')}</span> : <span className="sr-only">{t('help.whatIsThis')}</span>}
       </button>
-      {open && (
-        <span id={id} role="note" className="help-pop">
-          <strong>{t(`help.${term}.title`)}</strong>
-          <span>{t(`help.${term}.body`)}</span>
-        </span>
-      )}
+      {open &&
+        createPortal(
+          <span id={id} ref={popRef} role="note" className="help-pop" style={place}>
+            <strong>{t(`help.${term}.title`)}</strong>
+            <span>{t(`help.${term}.body`)}</span>
+          </span>,
+          document.body
+        )}
     </span>
   )
 }
@@ -249,14 +307,71 @@ export function Menu({ label, trigger, items }: { label: string; trigger: ReactN
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<CSSProperties>({})
   const visible = items.filter((x): x is MenuItem => !!x)
+
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return
+    const r = ref.current.getBoundingClientRect()
+    const w = listRef.current?.offsetWidth || 240
+    const h = listRef.current?.offsetHeight || (visible.length * 36 + 10)
+    const spaceBelow = window.innerHeight - r.bottom - 8
+    const spaceAbove = r.top - 8
+    const openUp = spaceBelow < h && spaceAbove > spaceBelow
+    const top = openUp ? Math.max(8, r.top - h - 4) : r.bottom + 4
+    const maxHeight = Math.min(480, Math.max(120, openUp ? spaceAbove : spaceBelow))
+
+    // Horizontal:
+    // Por defecto abre hacia la derecha (left = r.left).
+    // Si no entra a la derecha (o el botón está contra el borde derecho),
+    // abre hacia la izquierda ("para el otro lado", left = r.right - w).
+    let left = r.left
+    if (r.left + w > window.innerWidth - 8 && r.right - w >= 8) {
+      left = r.right - w
+    } else if (r.left + w > window.innerWidth - 8) {
+      left = window.innerWidth - w - 8
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8))
+
+    setPlace({
+      position: 'fixed',
+      top,
+      left,
+      minWidth: Math.max(200, r.width),
+      maxHeight,
+      zIndex: 60
+    })
+  }, [open, visible.length])
+
   useEffect(() => {
     if (!open) return
     listRef.current?.querySelector<HTMLElement>('[role=menuitem]:not([disabled])')?.focus()
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Escape') setOpen(false)
+        return
+      }
+      const target = e.target as Node
+      if (!ref.current?.contains(target) && !listRef.current?.contains(target)) {
+        setOpen(false)
+      }
+    }
+    const onScrollOrResize = (e: Event) => {
+      if (listRef.current?.contains(e.target as Node)) return
+      setOpen(false)
+    }
     document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
   }, [open])
+
   const onKey = (e: React.KeyboardEvent) => {
     const els = [...(listRef.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not([disabled])') ?? [])]
     const i = els.indexOf(document.activeElement as HTMLElement)
@@ -270,33 +385,42 @@ export function Menu({ label, trigger, items }: { label: string; trigger: ReactN
       setOpen(false)
     }
   }
+
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="btn btn-ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
         {trigger}
-        <span>{label}</span>
+        <span className="sr-only">{label}</span>
       </button>
-      {open && (
-        <div className="menu-list" role="menu" ref={listRef} onKeyDown={onKey}>
-          {visible.map((it) => (
-            <button
-              key={it.label}
-              role="menuitem"
-              type="button"
-              disabled={it.disabled}
-              className={`menu-item ${it.danger ? 'menu-danger' : ''}`}
-              onClick={() => {
-                setOpen(false)
-                it.onSelect()
-              }}
-            >
-              {it.icon}
-              <span>{it.label}</span>
-              {it.hint && <span className="menu-hint">{it.hint}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className="menu-list" role="menu" ref={listRef} onKeyDown={onKey} style={place}>
+            {visible.map((it) => (
+              <button
+                key={it.label}
+                role="menuitem"
+                type="button"
+                disabled={it.disabled}
+                className={`menu-item ${it.danger ? 'menu-danger' : ''}`}
+                onClick={() => {
+                  setOpen(false)
+                  it.onSelect()
+                }}
+              >
+                {it.icon}
+                <span>{it.label}</span>
+                {it.hint && <span className="menu-hint">{it.hint}</span>}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

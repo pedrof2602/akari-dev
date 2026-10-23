@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import type { ChatEntry, FileChange, ModelChoice, Project, ReviewData, Task, TaskStatus } from '../shared/types'
+import { wrapBotPrompt, type BotSnapshot } from '../shared/bots'
+import type { ChatEntry, FileChange, ModelChoice, Project, Provider, ReviewData, Task, TaskStatus } from '../shared/types'
 import type { Settings } from '../shared/settings'
 import { ATTENTION_STATUSES, FINAL_STATUSES } from '../shared/types'
 import type { AgentCallbacks, AgentSession, AgentSignal, PermissionDecision } from './agents/types'
@@ -16,6 +17,7 @@ import {
 import { commandsHash, loadProjectCommands, runCommands, type ProjectCommands } from './projectConfig'
 import { processesInDir } from './procTree'
 import { collectDiffs, diffForSummary, diffStats } from './review'
+import { applyCopy, createCopy } from './copyFolder'
 
 // Spec: tareas-y-worktrees.md, estado-del-agente.md, revision-y-git.md, procesos-y-terminales.md.
 
@@ -56,7 +58,19 @@ export interface TaskManagerDeps {
   /** Idioma de los textos que la app agrega a los mensajes (por ejemplo, la lista de imágenes). */
   lang?: () => 'es' | 'en'
   /** Tope mensual de gasto por API: lanza `budget_exceeded` si no se puede gastar más. */
-  budget?: { check(t: Task): Promise<void> }
+  budget?: { check(t: Pick<Task, 'provider'>): Promise<void> }
+  /** Bots: la foto de lo que recibe el bot de una tarea (lanza si no existe, no es de ese proyecto o está pausado). */
+  bots?: {
+    /** Después de un turno de un bot: puede proponer un ajuste a su prompt base. */
+    learn?(t: Task): void
+    snapshot(botId: string, projectId: string, ctx?: { provider: Provider; origin: 'manual' | 'trigger' }): BotSnapshot
+    /** Lanza si el bot está pausado o ya llegó a su tope de gasto con este proveedor. */
+    check(botId: string, provider: Provider): void
+    /** ¿Llegó al tope con lo gastado hasta ahora? Si sí, el bot queda pausado y se avisa. */
+    overCap(botId: string, provider: Provider): boolean
+    /** Tope general de gasto alcanzado antes de crear la tarea de un disparador: el bot queda pausado y se avisa. */
+    pauseForBudget(botId: string): void
+  }
 }
 
 export class TaskError extends Error {
@@ -75,20 +89,32 @@ export interface CreateTaskInput {
   goal: string
   model: ModelChoice
   baseRef?: string
-  recipeId?: string | null
-  recipeStep?: number | null
+  procedureId?: string | null
+  procedureStep?: number | null
   issue?: { number: number; url: string; title: string } | null
-  /** Para recetas: Codex con permiso de escritura. */
+  /** Para procedimientos: Codex con permiso de escritura. */
   sandbox?: 'read-only' | 'workspace-write'
-  /** Primer mensaje al agente si no es el objetivo (recetas: el texto del primer paso). */
+  /** Primer mensaje al agente si no es el objetivo (procedimientos: el texto del primer paso). */
   firstPrompt?: string
   /** Imágenes adjuntas al primer mensaje (ya en la carpeta de la tarea). */
   images?: string[]
-  recipeRunId?: string
+  procedureRunId?: string
+  /** Etapa de un flujo: trabaja en la rama y el worktree de esta tarea (la del flujo), sin crear otros. */
+  shareWith?: string
+  /** Flujo al que pertenece. Con `flowStage` null es la tarea del flujo: prepara el worktree y no lanza agente. */
+  flowRunId?: string
+  flowStage?: number | null
+  /** Bot al que se asigna la tarea; `origin: 'trigger'` si la arrancó su disparador. */
+  botId?: string | null
+  origin?: 'manual' | 'trigger'
+  /** "Probar ahora": el bot corre esta tarea en solo lectura, sea cual sea su nivel. */
+  readOnly?: boolean
+  /** La deja lista sin lanzar ningún proceso: un disparador nunca arranca Claude ni Google por su cuenta. */
+  prepared?: boolean
 }
 
 export type AcceptResult =
-  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[] }
+  | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
   | { ok: false; reason: 'branch_mismatch'; current: string | null; base: string }
   | { ok: false; reason: 'dirty_overlap'; files: string[] }
   | { ok: false; reason: 'conflict'; files: string[] }
@@ -96,8 +122,13 @@ export type AcceptResult =
   | { ok: false; reason: 'push_failed'; output: string; command: string }
   | { ok: false; reason: 'pr_failed'; output: string; command: string }
   | { ok: false; reason: 'no_github' }
+  | { ok: false; reason: 'copy_conflict'; files: string[] }
 
 const ACTIVE: TaskStatus[] = ['preparing', 'working', 'needs_approval', 'integrating']
+
+/** La tarea de un flujo (dueña de la rama, el worktree y la revisión), no la de una de sus etapas. */
+export const isFlowTask = (t: Pick<Task, 'flowRunId' | 'flowStage'>) => !!t.flowRunId && t.flowStage == null
+const isStageTask = (t: Pick<Task, 'flowRunId' | 'flowStage'>) => !!t.flowRunId && t.flowStage != null
 
 export function titleFromGoal(goal: string): string {
   const first = goal.trim().split('\n')[0] ?? ''
@@ -119,8 +150,12 @@ export class TaskManager {
   private transcriptBuf = new Map<string, string>()
   private sandboxes = new Map<string, 'read-only' | 'workspace-write'>()
   private ticker: NodeJS.Timeout | null = null
-  /** Avisa cuando un turno termina (lo usa el ejecutor de recetas). */
+  /** Avisa cuando un turno termina (lo usa el ejecutor de procedimientos). */
   onTurnDone: ((t: Task) => void) | null = null
+  /** La tarea de un flujo terminó de preparar su worktree: arranca la primera etapa. */
+  onFlowReady: ((t: Task) => void) | null = null
+  /** Cada vez que una tarea suma gasto (el tope de un flujo lo mira). */
+  onCost: ((t: Task) => void) | null = null
 
   constructor(private readonly d: TaskManagerDeps) {}
 
@@ -138,14 +173,27 @@ export class TaskManager {
     const info = await this.inspectFolder(abs)
     if (!info.repo) throw new TaskError('not_repo')
     const top = (await git(abs, ['rev-parse', '--show-toplevel'])).stdout.trim() || abs
-    const p: Project = { id: randomUUID(), path: top, name: basename(top), defaultBranch: await currentBranch(top), createdAt: Date.now() }
+    const p: Project = { id: randomUUID(), path: top, name: basename(top), defaultBranch: await currentBranch(top), kind: 'git', createdAt: Date.now() }
     if (this.d.store.listProjects().some((x) => x.path === top)) return this.d.store.listProjects().find((x) => x.path === top)!
+    this.d.store.insertProject(p)
+    return p
+  }
+
+  /** Carpeta sin git: solo la usan bots, que trabajan sobre una copia. Si ya es un repo, se agrega como siempre. */
+  async addFolder(path: string): Promise<Project> {
+    const abs = resolve(path)
+    if (!existsSync(abs) || !statSync(abs).isDirectory()) throw new TaskError('folder_missing', abs)
+    if ((await this.inspectFolder(abs)).repo) return this.addProject(abs)
+    const existing = this.d.store.listProjects().find((p) => p.path === abs)
+    if (existing) return existing
+    const p: Project = { id: randomUUID(), path: abs, name: basename(abs), defaultBranch: null, kind: 'folder', createdAt: Date.now() }
     this.d.store.insertProject(p)
     return p
   }
 
   projectCommands(projectId: string): ProjectCommands {
     const p = this.mustProject(projectId)
+    if (p.kind === 'folder') return { setup: [], teardown: [], run: [] }
     return loadProjectCommands(p.path, join(this.d.overridesDir, `${p.id}.json`))
   }
 
@@ -158,9 +206,31 @@ export class TaskManager {
     if (existing) return existing
     const project = this.mustProject(input.projectId)
     if (!existsSync(project.path)) throw new TaskError('project_missing', project.path)
-    if (!(await isRepo(project.path))) throw new TaskError('not_repo')
-    if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
+    const folder = project.kind === 'folder'
+    // Un flujo necesita git: cada etapa deja su commit en la rama compartida.
+    if (folder && input.flowRunId) throw new TaskError('flow_needs_git')
+    if (folder) {
+      // Sin git no hay worktree ni integración: solo un bot puede trabajar acá, sobre una copia.
+      if (!input.botId) throw new TaskError('not_git_bot_only')
+    } else {
+      if (!(await isRepo(project.path))) throw new TaskError('not_repo')
+      if (!(await hasCommits(project.path))) throw new TaskError('no_commits')
+    }
     if (input.sandbox) this.sandboxes.set(id, input.sandbox)
+    // Antes de crear la copia: un bot pausado o inexistente no deja nada a medias.
+    let botSnapshot: BotSnapshot | null = null
+    if (input.botId) {
+      if (!this.d.bots) throw new TaskError('bot_not_found')
+      botSnapshot = this.d.bots.snapshot(input.botId, project.id, { provider: input.model.provider, origin: input.origin ?? 'manual' })
+      if (input.readOnly) botSnapshot = { ...botSnapshot, autonomy: 'read' }
+      // El tope general también antes de crear la copia: un disparador desatendido no deja una tarea fallida; pausa al bot.
+      if (input.model.provider === 'openrouter' || input.model.provider === 'anthropic') {
+        await this.d.budget?.check({ provider: input.model.provider }).catch((e: unknown) => {
+          if (input.origin === 'trigger' && e instanceof TaskError && e.code === 'budget_exceeded') this.d.bots?.pauseForBudget(input.botId!)
+          throw e
+        })
+      }
+    }
 
     let fresh = true
     const task = await this.lock.run(project.path, async () => {
@@ -169,41 +239,73 @@ export class TaskManager {
         fresh = false
         return again
       }
-      const baseRef = input.baseRef || (await currentBranch(project.path)) || 'HEAD'
-      const baseCommit = await revParse(project.path, baseRef)
       const root = join(this.d.worktreeRoot, project.id)
-      const slug = await uniqueSlug(project.path, slugify(input.goal), root)
-      const branch = `tarea/${slug}`
-      const worktreePath = join(root, slug)
-      const { warning } = await addWorktree(project.path, branch, worktreePath, baseCommit).catch((e: Error) => {
-        throw new TaskError(/No space left/i.test(e.message) ? 'disk_full' : 'worktree_failed', e.message)
-      })
+      let baseRef = 'copia'
+      let baseCommit: string
+      let branch = 'copia'
+      let worktreePath: string
+      let warning: string | null = null
+      const shared = input.shareWith ? this.mustTask(input.shareWith) : null
+      if (shared) {
+        // Etapa de un flujo: misma rama y misma copia; su base es lo que había al empezar la etapa.
+        if (!existsSync(shared.worktreePath)) throw new TaskError('worktree_missing')
+        baseRef = shared.baseRef
+        branch = shared.branch
+        worktreePath = shared.worktreePath
+        baseCommit = await revParse(worktreePath, 'HEAD')
+      } else if (folder) {
+        let n = 1
+        const base = slugify(input.goal)
+        while (existsSync(join(root, n === 1 ? base : `${base}-${n}`))) n++
+        worktreePath = join(root, n === 1 ? base : `${base}-${n}`)
+        baseCommit = await createCopy(project.path, worktreePath)
+      } else {
+        baseRef = input.baseRef || (await currentBranch(project.path)) || 'HEAD'
+        baseCommit = await revParse(project.path, baseRef)
+        const slug = await uniqueSlug(project.path, slugify(input.goal), root)
+        branch = `tarea/${slug}`
+        worktreePath = join(root, slug)
+        warning = (
+          await addWorktree(project.path, branch, worktreePath, baseCommit).catch((e: Error) => {
+            throw new TaskError(/No space left/i.test(e.message) ? 'disk_full' : 'worktree_failed', e.message)
+          })
+        ).warning
+      }
       const now = Date.now()
       const t: Task = {
         id, projectId: project.id, title: titleFromGoal(input.issue ? `#${input.issue.number} ${input.issue.title}` : input.goal),
         goal: input.goal, provider: input.model.provider, model: input.model.model, effort: input.model.effort, status: 'preparing', branch, worktreePath, baseRef, baseCommit,
-        sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
-        recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
+        sessionId: randomUUID(), agentSessionId: null, agentVersion: null, procedureId: input.procedureId ?? null,
+        procedureStep: input.procedureStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
         summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
-        pendingApproval: null, approximate: false, costUsd: 0, createdAt: now, updatedAt: now
+        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', workdirKind: folder ? 'copy' : 'worktree', flowRunId: input.flowRunId ?? null, flowStage: input.flowStage ?? null, createdAt: now, updatedAt: now
       }
       try {
         this.d.store.insertTask(t)
       } catch (e) {
         // Transacción (FR-004): sin registro no queda worktree ni rama.
-        await removeWorktree(project.path, worktreePath).catch(() => undefined)
-        await deleteBranch(project.path, branch, true)
+        if (shared) {
+          /* la copia es del flujo: queda */
+        } else if (folder) rmSync(worktreePath, { recursive: true, force: true })
+        else {
+          await removeWorktree(project.path, worktreePath).catch(() => undefined)
+          await deleteBranch(project.path, branch, true)
+        }
         throw new TaskError('db_failed', (e as Error).message)
       }
       return t
     })
     if (fresh) {
-      if (input.recipeRunId) this.d.store.setRecipeRun(task.id, input.recipeRunId)
+      if (input.procedureRunId) this.d.store.setProcedureRun(task.id, input.procedureRunId)
       const first = this.withImages(task, input.firstPrompt ?? task.goal, input.images ?? [])
       if (first.text !== task.goal) this.firstPrompts.set(task.id, first.text)
       if (first.images.length) this.firstImages.set(task.id, first.images)
+      // Guardado: si falla antes de hablar, reanudar vuelve a mandar este mensaje (no solo el objetivo).
+      this.d.store.setFirstPrompt(task.id, first.text)
       this.emit(task)
-      void this.prepareAndStart(task.id)
+      if (input.prepared) {
+        this.update(task.id, { status: 'prepared' })
+      } else void this.prepareAndStart(task.id, !!input.shareWith)
     }
     return task
   }
@@ -211,7 +313,10 @@ export class TaskManager {
   private async prepareAndStart(taskId: string, skipSetup = false): Promise<void> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
-    if (!skipSetup) {
+    // La preparación del worktree la hizo la tarea del flujo.
+    if (t.flowStage != null) skipSetup = true
+    // Una carpeta sin git no tiene comandos de preparación: lo que trae es de terceros hasta que se apruebe.
+    if (!skipSetup && project.kind !== 'folder') {
       const cmds = this.projectCommands(project.id)
       const setup = [...(existsSync(join(t.worktreePath, '.gitmodules')) ? ['git submodule update --init --recursive'] : []), ...cmds.setup]
       if (cmds.setup.length && this.d.store.getSetupHash(project.id) !== commandsHash(cmds)) {
@@ -228,11 +333,16 @@ export class TaskManager {
         }
       }
     }
+    if (isFlowTask(t)) {
+      this.update(taskId, { status: 'working', error: null })
+      this.onFlowReady?.(this.mustTask(taskId))
+      return
+    }
     await this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null, this.firstImages.get(taskId))
   }
 
   /**
-   * Paso de receta: mismo modelo y sesión viva → otro mensaje en la misma conversación; si no, sesión nueva con
+   * Paso de un procedimiento: mismo modelo y sesión viva → otro mensaje en la misma conversación; si no, sesión nueva con
    * el texto del paso (que ya trae el objetivo, el resultado anterior y el diff).
    */
   async runStep(taskId: string, m: ModelChoice, prompt: string): Promise<void> {
@@ -249,6 +359,15 @@ export class TaskManager {
     await this.stop(taskId)
     this.d.store.updateTask(taskId, { provider: m.provider, model: m.model, effort: m.effort, sessionId: randomUUID(), agentSessionId: null })
     await this.startAgent(taskId, prompt, null)
+  }
+
+  /** "Empezar" en una tarea preparada por un disparador: recién ahora se lanza el agente, con tu mirada encima. */
+  async startPrepared(taskId: string): Promise<void> {
+    const t = this.mustTask(taskId)
+    if (t.status !== 'prepared') throw new TaskError('not_prepared')
+    this.firstPrompts.set(taskId, this.d.store.getFirstPrompt(taskId) ?? t.goal)
+    this.update(taskId, { status: 'preparing', error: null })
+    await this.prepareAndStart(taskId)
   }
 
   async approveSetup(taskId: string): Promise<void> {
@@ -273,6 +392,8 @@ export class TaskManager {
   private async startAgent(taskId: string, prompt: string, resumeId: string | null, images?: string[]): Promise<void> {
     const t = this.mustTask(taskId)
     if (this.sessions.has(taskId) || this.starting.has(taskId)) return
+    // La tarea de un flujo no tiene agente propio: trabajan las de sus etapas.
+    if (isFlowTask(t)) throw new TaskError('flow_task')
     this.starting.add(taskId)
     // Reanudar sin mensaje deja al agente esperando: no está "Trabajando".
     this.update(taskId, { status: prompt ? 'working' : 'waiting', error: null, pendingApproval: null })
@@ -281,7 +402,9 @@ export class TaskManager {
     this.stopping.delete(taskId)
     try {
       await this.checkBudget(t)
-      const session = await this.d.launcher.launch(t, prompt, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId), images })
+      // Una sesión nueva de un bot arranca con sus instrucciones base; al reanudar ya están en el historial.
+      const first = t.botSnapshot && !resumeId && prompt ? wrapBotPrompt(t.botSnapshot, prompt) : prompt
+      const session = await this.d.launcher.launch(t, first, resumeId, this.callbacks(taskId, gen), { sandbox: this.sandboxFor(taskId), images })
       this.sessions.set(taskId, session)
       // El primer mensaje se guarda hasta que el agente arranca de verdad (por ejemplo, si lo frenó el tope).
       this.firstPrompts.delete(taskId)
@@ -355,8 +478,10 @@ export class TaskManager {
         break
       case 'turn_done': {
         if (FINAL_STATUSES.includes(t.status) || t.status === 'closing' || t.status === 'integrating') break
-        const has = await this.hasChanges(t)
+        // El resultado de un bot siempre queda en Revisión, aunque sea solo un informe sin archivos.
+        const has = (await this.hasChanges(t)) || !!t.botId
         const next = this.update(taskId, { status: has ? 'ready' : 'waiting', pendingApproval: null })
+        if (t.botId) this.d.bots?.learn?.(next)
         void this.refreshChanges(taskId)
         this.onTurnDone?.(next)
         break
@@ -373,7 +498,12 @@ export class TaskManager {
       case 'cost':
         if (s.usd > 0) {
           this.d.store.addSpend(taskId, t.provider, s.usd, s.tokens)
-          this.update(taskId, { costUsd: t.costUsd + s.usd })
+          this.onCost?.(this.update(taskId, { costUsd: t.costUsd + s.usd }))
+          // Tope del bot: al llegar, la sesión se detiene y el bot queda pausado (con aviso).
+          if (t.botId && this.d.bots?.overCap(t.botId, t.provider)) {
+            await this.stop(taskId)
+            this.update(taskId, { status: 'interrupted', pendingApproval: null, error: { code: 'bot_cap_reached', detail: t.botSnapshot?.name } })
+          }
         }
         break
       case 'exit': {
@@ -436,7 +566,7 @@ export class TaskManager {
     if (this.sessions.has(taskId)) return
     // Nunca llegó a correr (falló al arrancar): empieza con su primer mensaje en lugar de reanudar una sesión vacía.
     if (!t.agentSessionId && !this.d.store.listMessages(taskId).length && !this.d.store.getTranscript(taskId))
-      return this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null)
+      return this.startAgent(taskId, this.firstPrompts.get(taskId) ?? this.d.store.getFirstPrompt(taskId) ?? t.goal, null)
     const resumeId = t.provider === 'codex' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
     if (!resumeId) return this.startAgent(taskId, t.goal, null)
     await this.startAgent(taskId, '', resumeId)
@@ -480,6 +610,7 @@ export class TaskManager {
 
   /** Solo los proveedores que se facturan por uso cuentan para el tope. */
   private async checkBudget(t: Task): Promise<void> {
+    if (t.botId) this.d.bots?.check(t.botId, t.provider)
     if (t.provider === 'openrouter' || t.provider === 'anthropic') await this.d.budget?.check(t)
   }
 
@@ -546,6 +677,9 @@ export class TaskManager {
     if (!t || !existsSync(t.worktreePath)) return []
     const files = await changedFiles(t.worktreePath, t.baseCommit).catch(() => [] as FileChange[])
     this.d.events.changes(taskId, files)
+    // Lo que cambia una etapa también cambia lo acumulado del flujo (su tarea no tiene sesión que lo vigile).
+    const parent = isStageTask(t) ? this.d.store.listTasks(t.projectId).find((x) => x.flowRunId === t.flowRunId && x.flowStage == null) : undefined
+    if (parent) this.d.events.changes(parent.id, await changedFiles(parent.worktreePath, parent.baseCommit).catch(() => [] as FileChange[]))
     return files
   }
 
@@ -567,11 +701,19 @@ export class TaskManager {
         if (r.costUsd > 0) this.d.store.addSpend(taskId, 'openrouter', r.costUsd, null)
       }
     }
+    // El informe de un bot (su última respuesta) es parte de lo que hay que revisar.
+    // (el bloque de aprendizaje se ve aparte, en "Aprendizajes")
+    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text.replace(/<aprendizaje>[\s\S]*?<\/aprendizaje>/gi, '').trim() ?? null) : null
+    if (t.workdirKind === 'copy') {
+      return { taskId, kind: 'copy', report, files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
+    }
     const remote = await remoteUrl(project.path)
     const ghOk = remote && /github\.com/.test(remote) ? await this.d.gh.authOk() : false
     const current = await currentBranch(project.path)
     return {
       taskId,
+      kind: 'worktree',
+      report,
       files,
       summary: { bullets, source, stats },
       canPr: !!ghOk,
@@ -600,6 +742,8 @@ export class TaskManager {
   async acceptMerge(taskId: string, opts: { confirmBranch?: boolean; noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
+    if (t.workdirKind === 'copy') return this.applyToFolder(t, project)
     return this.lock.run(project.path, async () => {
       const prev = t.status
       const current = await currentBranch(project.path)
@@ -607,6 +751,7 @@ export class TaskManager {
       this.update(taskId, { status: 'integrating' })
       const restore = () => this.update(taskId, { status: prev })
       await this.stop(taskId).catch(() => undefined)
+      await this.stopStages(t)
       const commitErr = await this.commitPending(t, !!opts.noVerify)
       if (commitErr) {
         restore()
@@ -646,7 +791,29 @@ export class TaskManager {
       const mergeCommit = await revParse(project.path, 'HEAD')
       this.d.store.updateTask(taskId, { mergeCommit, error: null })
       const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: squash ? 'force' : 'merged' })
+      this.closeStages(t, 'merged')
       return { ok: true, task: this.update(taskId, { status: 'merged' }), orphans }
+    })
+  }
+
+  /** Carpeta sin git: copia los cambios a la carpeta real si esta no cambió; si no, lista los conflictos y no toca nada. */
+  private applyToFolder(t: Task, project: Project): Promise<AcceptResult> {
+    return this.lock.run(project.path, async () => {
+      const prev = t.status
+      this.update(t.id, { status: 'integrating' })
+      await this.stop(t.id).catch(() => undefined)
+      try {
+        const r = await applyCopy(t.worktreePath, t.baseCommit, project.path)
+        if (!r.ok) {
+          this.update(t.id, { status: prev, error: { code: 'copy_conflict', detail: r.conflicts.join('\n') } })
+          return { ok: false, reason: 'copy_conflict', files: r.conflicts } as const
+        }
+        const orphans = await this.cleanup(this.mustTask(t.id), { deleteBranch: 'keep' })
+        return { ok: true, task: this.update(t.id, { status: 'merged', error: null }), orphans, skipped: r.skipped } as const
+      } catch (e) {
+        this.update(t.id, { status: prev })
+        throw e
+      }
     })
   }
 
@@ -654,11 +821,14 @@ export class TaskManager {
   async acceptPr(taskId: string, opts: { noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
+    if (t.workdirKind === 'copy') return { ok: false, reason: 'no_github' }
     const remote = await remoteUrl(project.path)
     if (!remote || !/github\.com/.test(remote) || !(await this.d.gh.authOk())) return { ok: false, reason: 'no_github' }
     return this.lock.run(project.path, async () => {
       const prev = t.status
       await this.stop(taskId).catch(() => undefined)
+      await this.stopStages(t)
       this.update(taskId, { status: 'integrating' })
       const restore = () => this.update(taskId, { status: prev })
       const commitErr = await this.commitPending(t, !!opts.noVerify)
@@ -686,6 +856,7 @@ export class TaskManager {
       }
       this.d.store.updateTask(taskId, { prUrl: pr.url, error: null })
       const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: 'keep' })
+      this.closeStages(t, 'pr_open')
       return { ok: true, task: this.update(taskId, { status: 'pr_open' }), orphans }
     })
   }
@@ -727,12 +898,15 @@ export class TaskManager {
   async discard(taskId: string): Promise<{ orphans: { pid: number; cmd: string }[] }> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
     return this.lock.run(project.path, async () => {
       const prev = t.status
       this.d.store.setPrevStatus(taskId, prev)
       this.update(taskId, { status: 'closing' })
       try {
+        await this.stopStages(t)
         const orphans = await this.cleanup(t, { deleteBranch: 'force' })
+        this.closeStages(t, 'discarded')
         this.update(taskId, { status: 'discarded', pendingApproval: null })
         return { orphans }
       } catch (e) {
@@ -744,6 +918,14 @@ export class TaskManager {
 
   private async cleanup(t: Task, opts: { deleteBranch: 'force' | 'merged' | 'keep' }): Promise<{ pid: number; cmd: string }[]> {
     const project = this.mustProject(t.projectId)
+    if (t.workdirKind === 'copy') {
+      await this.stop(t.id).catch(() => undefined)
+      this.unwatch(t.id)
+      this.unstale(t.id)
+      const orphans = existsSync(t.worktreePath) ? processesInDir(t.worktreePath) : []
+      if (this.insideRoot(t.worktreePath)) rmSync(t.worktreePath, { recursive: true, force: true })
+      return orphans
+    }
     const cmds = this.projectCommands(project.id)
     if (cmds.teardown.length && existsSync(t.worktreePath) && this.d.store.getSetupHash(project.id) === commandsHash(cmds)) {
       const env = await this.d.launcher.scriptEnv({ AKARI_REPO: project.path, AKARI_WORKTREE: t.worktreePath, AKARI_TASK: t.title })
@@ -824,6 +1006,7 @@ export class TaskManager {
   /** Recrear el worktree de una tarea desde su rama (FR-011). */
   async recreateWorktree(taskId: string): Promise<void> {
     const t = this.mustTask(taskId)
+    if (t.workdirKind === 'copy') throw new TaskError('worktree_failed', 'copy')
     const project = this.mustProject(t.projectId)
     await this.lock.run(project.path, async () => {
       await git(project.path, ['worktree', 'prune'])
@@ -867,6 +1050,35 @@ export class TaskManager {
     if (this.ticker) clearInterval(this.ticker)
     for (const id of [...this.watchers.keys()]) this.unwatch(id)
     await Promise.all([...this.sessions.keys()].map((id) => this.stop(id).catch(() => undefined)))
+  }
+
+  // ---------- Flujos ----------
+
+  /** Las etapas de un flujo no se aceptan ni se descartan sueltas: se acepta o descarta el flujo entero. */
+  private mustNotBeStage(t: Task): void {
+    if (isStageTask(t)) throw new TaskError('flow_stage_task')
+  }
+
+  private stages(t: Task): Task[] {
+    return isFlowTask(t) ? this.d.store.listTasks(t.projectId).filter((x) => x.flowRunId === t.flowRunId && x.flowStage != null) : []
+  }
+
+  private async stopStages(t: Task): Promise<void> {
+    for (const s of this.stages(t)) await this.stop(s.id).catch(() => undefined)
+  }
+
+  /** Comparten el worktree del flujo (que ya se limpió): solo cambian de estado. */
+  private closeStages(t: Task, status: TaskStatus): void {
+    for (const s of this.stages(t)) {
+      this.unwatch(s.id)
+      this.unstale(s.id)
+      if (!FINAL_STATUSES.includes(s.status)) this.update(s.id, { status, pendingApproval: null })
+    }
+  }
+
+  /** El motor de flujos refleja el estado del flujo en su tarea. */
+  setFlowTaskState(taskId: string, patch: Pick<Partial<Task>, 'status' | 'error' | 'costUsd'>): Task {
+    return this.update(taskId, patch)
   }
 
   // ---------- Helpers ----------

@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { defaultSettings, type Settings } from '../../shared/settings'
-import type { Project, RecipeRun, Task } from '../../shared/types'
+import type { Project, ProcedureRun, Task } from '../../shared/types'
 
 // Estado global de la interfaz: un store externo chico, sin dependencias.
 
-export type View = 'active' | 'review' | 'history' | 'recipes' | 'skills' | 'settings'
+export type View = 'active' | 'review' | 'history' | 'flows' | 'bots' | 'skills' | 'settings'
 
 export interface ToastAction {
   label: string
@@ -26,11 +26,9 @@ export interface AppState {
   tasks: Record<string, Task>
   projectId: string | null
   view: View
-  settingsTab: 'general' | 'accounts' | 'models' | 'recipes' | 'budget' | 'advanced'
-  /** Receta elegida desde la pantalla Recetas para la próxima tarea. */
-  composerRecipe: string | null
-  /** Estado de la receta de cada tarea (lo mantiene RecipeProgress). */
-  recipeRuns: Record<string, RecipeRun['status']>
+  settingsTab: 'general' | 'accounts' | 'models' | 'budget' | 'advanced'
+  /** Estado del procedimiento de cada tarea (lo mantiene ProcedureProgress). */
+  procedureRuns: Record<string, ProcedureRun['status']>
   selectedTaskId: string | null
   detailMode: 'conversation' | 'review'
   secrets: { openrouter: boolean; anthropic: boolean; canPersist: boolean }
@@ -54,8 +52,7 @@ let state: AppState = {
   view: 'active',
   settingsTab: 'general',
   selectedTaskId: null,
-  composerRecipe: null,
-  recipeRuns: {},
+  procedureRuns: {},
   detailMode: 'conversation',
   secrets: { openrouter: false, anthropic: false, canPersist: true },
   stale: {},
@@ -107,5 +104,5 @@ export function dismissToast(id: number): void {
 
 export function openTask(taskId: string, mode: AppState['detailMode'] = 'conversation'): void {
   const t = state.tasks[taskId]
-  setState({ selectedTaskId: taskId, detailMode: mode, ...(t ? { projectId: t.projectId } : {}), ...(state.view === 'settings' || state.view === 'recipes' || state.view === 'skills' ? { view: 'active' } : {}) })
+  setState({ selectedTaskId: taskId, detailMode: mode, ...(t ? { projectId: t.projectId } : {}), ...(state.view === 'settings' || state.view === 'flows' || state.view === 'bots' || state.view === 'skills' ? { view: 'active' } : {}) })
 }

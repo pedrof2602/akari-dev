@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, FileCode, FolderGit2, OctagonAlert, Search, Sparkles, Star, TriangleAlert } from 'lucide-react'
+import type { TFunction } from 'i18next'
+import { CircleCheck, FileCode, FolderGit2, OctagonAlert, Plus, Search, Sparkles, Star, TriangleAlert } from 'lucide-react'
 import { call } from '../api'
 import { attempt, errorText } from '../lib'
 import { toast } from '../store'
@@ -17,6 +18,8 @@ export function SkillsScreen() {
   const [preview, setPreview] = useState<{ source: string; path?: string } | null>(null)
   const [bundle, setBundle] = useState<string | null>(null)
   const [fromGitHub, setFromGitHub] = useState(false)
+  // null: cerrado; '': crear; un nombre: editar esa habilidad.
+  const [editing, setEditing] = useState<string | null>(null)
   const [catalogTick, setCatalogTick] = useState(0)
 
   const loadInstalled = useCallback(async () => setInstalled((await attempt(() => call<SkillInfo[]>('skills:installed'))) ?? []), [])
@@ -33,6 +36,9 @@ export function SkillsScreen() {
     <div className="screen-frame">
       <Toolbar title={t('nav.skills')}>
         <Help term="skill" />
+        <Button icon={<Plus size={15} aria-hidden />} onClick={() => setEditing('')}>
+          {t('skills.create')}…
+        </Button>
         <Button icon={<FolderGit2 size={15} aria-hidden />} onClick={() => setFromGitHub(true)}>
           {t('skills.fromGitHub')}…
         </Button>
@@ -49,7 +55,7 @@ export function SkillsScreen() {
         {tab === 'explore' ? (
           <Explore key={catalogTick} onAdd={(s) => setPreview({ source: s.source! })} onGitHub={() => setFromGitHub(true)} />
         ) : (
-          <Installed items={installed} reload={loadInstalled} onExplore={() => setTab('explore')} />
+          <Installed items={installed} reload={loadInstalled} onExplore={() => setTab('explore')} onEdit={setEditing} />
         )}
       </div>
       {fromGitHub && (
@@ -72,6 +78,16 @@ export function SkillsScreen() {
           }}
           onClose={() => setPreview(null)}
           onInstalled={done}
+        />
+      )}
+      {editing !== null && (
+        <SkillEditor
+          name={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            void loadInstalled()
+          }}
         />
       )}
       {bundle && <BundleDialog source={bundle} onClose={() => setBundle(null)} onInstalled={done} />}
@@ -148,7 +164,7 @@ function Explore({ onAdd, onGitHub }: { onAdd: (s: SkillInfo) => void; onGitHub:
   )
 }
 
-function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; reload: () => Promise<void>; onExplore: () => void }) {
+function Installed({ items, reload, onExplore, onEdit }: { items: SkillInfo[] | null; reload: () => Promise<void>; onExplore: () => void; onEdit: (name: string) => void }) {
   const { t } = useTranslation()
   const [removing, setRemoving] = useState<SkillInfo | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -168,7 +184,7 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
             <div className="truncate">
               <strong>{s.name}</strong>
               <p className="muted small clamp-2">{s.description || t('skills.noDescription')}</p>
-              <span className="muted small">{s.managed ? s.origin : t('skills.manual')}</span>
+              <span className="muted small">{s.mine ? t('skills.mine') : s.managed ? s.origin : t('skills.manual')}</span>
             </div>
             {s.managed ? (
               <div className="skill-actions">
@@ -180,6 +196,11 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
                   <span className="switch-track" aria-hidden />
                   <span className="sr-only">{t('skills.enabledNamed', { name: s.name })}</span>
                 </label>
+                {s.mine && (
+                  <Button variant="ghost" onClick={() => onEdit(s.name)} aria-label={t('skills.editTitle', { name: s.name })}>
+                    {t('skills.edit')}
+                  </Button>
+                )}
                 <Button variant="ghost" onClick={() => setRemoving(s)}>
                   {t('skills.uninstall')}
                 </Button>
@@ -203,15 +224,95 @@ function Installed({ items, reload, onExplore }: { items: SkillInfo[] | null; re
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
             setBusy(removing.name)
-            const ok = await attempt(() => call('skills:uninstall', { name: removing.name }), { retry: false })
+            const ok = await attempt(() => call<{ undo: { ok: boolean; log: string } | null }>('skills:uninstall', { name: removing.name }), { retry: false })
             setBusy(null)
             setRemoving(null)
             await reload()
             if (ok !== undefined) toast({ kind: 'success', text: t('skills.uninstalled', { name: removing.name }) })
+            if (ok?.undo && !ok.undo.ok) toast({ kind: 'error', text: t('skills.undoFailed', { name: removing.name }), detail: ok.undo.log.split('\n').slice(-3).join('\n') })
           }}
         />
       )}
     </>
+  )
+}
+
+/** Crea (name = '') o edita una habilidad propia; al editar, el nombre queda fijo. */
+function SkillEditor({ name: initial, onClose, onSaved }: { name: string; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation()
+  const editing = initial !== ''
+  const [name, setName] = useState(initial)
+  const [description, setDescription] = useState('')
+  const [body, setBody] = useState('')
+  const [loaded, setLoaded] = useState(!editing)
+  const [busy, setBusy] = useState(false)
+  const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) && description.trim() !== '' && body.trim() !== ''
+
+  useEffect(() => {
+    if (!editing) return
+    void attempt(() => call<{ description: string; body: string }>('skills:own', { name: initial })).then((r) => {
+      if (!r) return onClose()
+      setDescription(r.description)
+      setBody(r.body)
+      setLoaded(true)
+    })
+    // Solo al abrir: onClose cambia en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial])
+
+  const save = async () => {
+    setBusy(true)
+    const ok = await attempt(() => call(editing ? 'skills:edit' : 'skills:create', { name, description, body }).then(() => true), { retry: false })
+    setBusy(false)
+    if (!ok) return
+    toast({ kind: 'success', text: t(editing ? 'skills.saved' : 'skills.created', { name }) })
+    onSaved()
+  }
+
+  return (
+    <Dialog
+      title={editing ? t('skills.editTitle', { name: initial }) : t('skills.create')}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" disabled={!valid || !loaded || busy} onClick={() => void save()}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      {!loaded ? (
+        <Spinner />
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid && !busy) void save()
+          }}
+        >
+          <label className="field">
+            <span className="field-label">{t('skills.nameLabel')}</span>
+            <input className="input mono" data-autofocus={!editing || undefined} value={name} readOnly={editing} maxLength={64} onChange={(e) => setName(e.target.value)} />
+            {!editing && <span className="muted small">{t('skills.nameHint')}</span>}
+          </label>
+          <label className="field">
+            <span className="field-label">{t('skills.descriptionLabel')}</span>
+            <input className="input" data-autofocus={editing || undefined} value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} />
+            <span className="muted small">{t('skills.descriptionHint')}</span>
+          </label>
+          <label className="field">
+            <span className="field-label">{t('skills.bodyLabel')}</span>
+            <textarea className="input mono" rows={12} value={body} onChange={(e) => setBody(e.target.value)} />
+            <span className="muted small">{t('skills.bodyHint')}</span>
+          </label>
+        </form>
+      )}
+    </Dialog>
   )
 }
 
@@ -251,7 +352,8 @@ function FromGitHub({ onClose, onSubmit }: { onClose: () => void; onSubmit: (url
   )
 }
 
-function PreviewDialog({
+/** Vista previa con el chequeo de seguridad antes de instalar. Sin `onBundle` no ofrece instalar el repo entero. */
+export function PreviewDialog({
   source,
   path,
   onPick,
@@ -262,7 +364,7 @@ function PreviewDialog({
   source: string
   path?: string
   onPick: (path: string) => void
-  onBundle: (source: string) => void
+  onBundle?: (source: string) => void
   onClose: () => void
   onInstalled: () => void
 }) {
@@ -270,6 +372,7 @@ function PreviewDialog({
   const [p, setP] = useState<SkillPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [accept, setAccept] = useState(false)
+  const [setup, setSetup] = useState(false)
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
 
@@ -290,10 +393,11 @@ function PreviewDialog({
   const install = async () => {
     if (!p) return
     setBusy(true)
-    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: p.id }), { retry: false })
+    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: p.id, setup }), { retry: false })
     setBusy(false)
     if (r) {
       toast({ kind: 'success', text: t('skills.installed', { name: r.installed[0] }) })
+      toastSetup(r, t)
       onInstalled()
     }
   }
@@ -331,9 +435,11 @@ function PreviewDialog({
         <div className="stack">
           <div className="row-between">
             <p>{t('skills.pickOne', { count: p.candidates.length, origin: p.origin })}</p>
-            <Button variant="primary" onClick={() => onBundle(repoRoot(source))}>
-              {t('skills.installAll', { count: p.candidates.length })}
-            </Button>
+            {onBundle && (
+              <Button variant="primary" onClick={() => onBundle(repoRoot(source))}>
+                {t('skills.installAll', { count: p.candidates.length })}
+              </Button>
+            )}
           </div>
           <ul className="plain-list candidate-list">
             {p.candidates.map((c) => (
@@ -350,10 +456,15 @@ function PreviewDialog({
           {p.description && <p>{p.description}</p>}
           <p className="muted small mono">
             {p.origin}
-            {p.revision && ` · ${p.revision.slice(0, 7)}`} ·{' '}
-            <button type="button" className="link small" onClick={() => onBundle(repoRoot(source))}>
-              {t('skills.seeBundle', { origin: p.origin })}
-            </button>
+            {p.revision && ` · ${p.revision.slice(0, 7)}`}
+            {onBundle && (
+              <>
+                {' · '}
+                <button type="button" className="link small" onClick={() => onBundle(repoRoot(source))}>
+                  {t('skills.seeBundle', { origin: p.origin })}
+                </button>
+              </>
+            )}
           </p>
           {p.exists === 'unmanaged' && (
             <p className="callout callout-warning" role="alert">
@@ -392,6 +503,7 @@ function PreviewDialog({
           </section>
 
           <p className="muted small">{t('skills.installNote')}</p>
+          <SetupCheck commands={p.setup ? [p.setup] : []} missing={p.setupMissing ? [p.setupMissing] : []} checked={setup} onChange={setSetup} onToolInstalled={() => setTick((n) => n + 1)} />
           {danger && !blocked && (
             <label className="check">
               <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> {t('skills.acceptRisk')}
@@ -403,7 +515,59 @@ function PreviewDialog({
   )
 }
 
-type InstallResult = { installed: string[]; skipped: { name: string; code: string }[] }
+type InstallResult = { installed: string[]; skipped: { name: string; code: string }[]; setup: { name: string; ok: boolean; log: string }[] }
+
+/** Avisa cómo salió el paso de dependencias; si falla, la habilidad queda instalada igual. */
+function toastSetup(r: InstallResult, t: TFunction) {
+  for (const x of r.setup) toast({ kind: x.ok ? 'success' : 'error', text: t(x.ok ? 'skills.setupOk' : 'skills.setupFailed', { name: x.name }), detail: x.ok ? undefined : x.log.split('\n').slice(-3).join('\n') })
+}
+
+type Missing = NonNullable<SkillPreview['setupMissing']>
+
+function SetupCheck({ commands, missing, checked, onChange, onToolInstalled }: { commands: string[]; missing: Missing[]; checked: boolean; onChange: (v: boolean) => void; onToolInstalled: () => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  if (!commands.length) return null
+  const need = missing[0]
+  const installTool = async () => {
+    if (!need) return
+    setBusy(true)
+    const r = await attempt(() => call<{ ok: boolean; log: string }>('skills:installTool', { tool: need.tool }), { retry: false })
+    setBusy(false)
+    if (!r) return
+    toast({ kind: r.ok ? 'success' : 'error', text: t(r.ok ? 'skills.toolOk' : 'skills.toolFailed', { tool: need.tool }), detail: r.ok ? undefined : r.log.split('\n').slice(-3).join('\n') })
+    if (r.ok) onToolInstalled()
+  }
+  return (
+    <div className="stack">
+      <p className="muted small">{t('skills.setupNote')}</p>
+      <ul className="plain-list small mono">
+        {commands.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      {need && (
+        <div className="callout callout-warning">
+          <TriangleAlert size={16} aria-hidden /> {t('skills.toolMissing', { tool: need.tool })}
+          {need.command ? (
+            <>
+              <p className="small mono">{need.command}</p>
+              <Button busy={busy} onClick={() => void installTool()}>
+                {t('skills.toolInstall', { tool: need.tool })}
+              </Button>
+              <p className="muted small">{t('skills.toolNote')}</p>
+            </>
+          ) : (
+            <p className="small">{t('skills.toolManual', { tool: need.tool })}</p>
+          )}
+        </div>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={checked && !need} disabled={!!need} onChange={(e) => onChange(e.target.checked)} /> {t('skills.runSetup')}
+      </label>
+    </div>
+  )
+}
 
 /** URL del repo, sin carpeta: el paquete completo. */
 const repoRoot = (source: string) => source.replace(/^(https:\/\/github\.com\/[^/]+\/[^/]+).*$/, '$1')
@@ -439,6 +603,7 @@ function BundleDialog({ source, onClose, onInstalled }: { source: string; onClos
   const [b, setB] = useState<SkillBundle | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [accept, setAccept] = useState(false)
+  const [setup, setSetup] = useState(false)
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
 
@@ -460,10 +625,11 @@ function BundleDialog({ source, onClose, onInstalled }: { source: string; onClos
   const install = async () => {
     if (!b) return
     setBusy(true)
-    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: b.id }), { retry: false })
+    const r = await attempt(() => call<InstallResult>('skills:install', { previewId: b.id, setup }), { retry: false })
     setBusy(false)
     if (r) {
       toast({ kind: 'success', text: t('skills.installedMany', { count: r.installed.length }), detail: r.skipped.length ? t('skills.skipped', { names: r.skipped.map((x) => x.name).join(', ') }) : undefined })
+      toastSetup(r, t)
       onInstalled()
     }
   }
@@ -540,6 +706,7 @@ function BundleDialog({ source, onClose, onInstalled }: { source: string; onClos
           </ul>
           <p className="muted small">{t('skills.checkNote')}</p>
           <p className="muted small">{t('skills.installNote')}</p>
+          <SetupCheck commands={ok.flatMap((i) => (i.setup ? [i.setup] : []))} missing={[...new Map(ok.flatMap((i) => (i.setupMissing ? [[i.setupMissing.tool, i.setupMissing] as const] : []))).values()]} checked={setup} onChange={setSetup} onToolInstalled={() => setTick((n) => n + 1)} />
           {danger && (
             <label className="check">
               <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> {t('skills.acceptRiskAll')}

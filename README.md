@@ -1,23 +1,49 @@
 # Akari Dev
 
-Desktop app for Linux (Electron + TypeScript + React) that orchestrates AI coding agents around **tasks** (goal → result) instead of terminals. Full spec: [`PROMPT.md`](PROMPT.md).
+Aplicación de escritorio para Linux (Electron + TypeScript + React) que orquesta agentes de IA para programar alrededor de **tareas** (objetivo → resultado) en vez de terminales.
 
-## Working protocol (single repo, clean-room)
+## Uso
 
-The project is built in two separate Claude Code sessions (see `PROMPT.md`):
+Requiere Node.js y [pnpm](https://pnpm.io).
 
-1. **PART A, research.** Output goes to `docs/specs/` (behavior specs, written in own words) and `docs/research/` (notes on MIT/Apache/official-doc references). Superset is studied only here; its notes live in `research-superset/` and its clone in `refs/`. **Both folders are git-ignored and must never be committed.**
-2. **PART B, build.** A fresh session that reads only `docs/specs/` and `docs/research/`. It must not clone, open, search or download anything from Superset.
+```sh
+pnpm install
+pnpm rebuild   # compila node-pty y better-sqlite3 para Electron
+pnpm dev       # modo desarrollo
+pnpm build && pnpm start   # build local
+pnpm dist      # empaqueta un AppImage
+```
 
-Start each part with a new session and the message: `Leé PROMPT.md y ejecutá la PARTE A.` / `Leé PROMPT.md y ejecutá la PARTE B.`
+`pnpm test`, `pnpm lint` y `pnpm typecheck` corren las verificaciones.
 
-Part A must finish (including `docs/specs/AUDITORIA.md`) and be merged before Part B starts.
+## Bots
 
-## Status
+Un **bot** es un especialista con nombre, descripción y prompt base (Tester, Revisor, Infra…) al que le asignás tareas concretas. Se crea en **Bots**: desde una de las ocho plantillas de fábrica (un clic), describiéndolo con tus palabras, o con el formulario. Se usa escribiendo `@Nombre` en el texto de la tarea; el resultado siempre queda en la Revisión y, en el detalle de la tarea, **Qué recibió** muestra el prompt, los permisos, las habilidades, la memoria y lo que el agente no pudo cumplir.
 
-- [ ] PART A: research and specs
-- [ ] PART B: build
+- **Autonomía** (Solo lectura / Propone y pregunta / Autónomo dentro de su carpeta) se traduce a los permisos oficiales de cada agente (`claude --permission-mode`, `codex -s`, `agy --mode`); lo que un agente no soporta se degrada a la vista. Lo que sale de la carpeta del bot (comandos en tu compu, otras carpetas, conectores) pide tu aprobación cada vez, y un bot nunca hace merge, push ni pull request.
+- **Procedimientos**: lo que el bot sabe hacer, como lista de pasos (instrucción con `{{objetivo}}`, `{{resultado_anterior}}` y `{{diff}}`, modo y pausa opcional). Heredan el prompt base, las habilidades y los permisos del bot. Si el proyecto tiene Spec Kit, los pasos que lo indican usan sus comandos.
+- **Rutina opcional** (sobre uno de sus procedimientos): horario simple, cada N horas, o GitHub por sondeo con `gh` (issue con etiqueta, PR abierto o actualizado). Con Akari cerrada no corre nada; al abrirla, las ejecuciones perdidas preguntan «¿correr ahora o saltear?». Con tu suscripción de Claude o de Google nada corre solo: el disparador deja una tarea *preparada* y te avisa.
+- **Carpetas sin git**: solo bots; trabajan sobre una copia y vos decidís qué aplicar a la carpeta real.
+- **Topes de gasto** por bot (y el general de OpenRouter); al llegar, el bot se pausa y avisa. **Exportar/importar** un bot es un archivo Markdown sin memoria ni credenciales; lo importado se ve completo antes de instalarse y arranca en solo lectura y sin conectores.
+- **Aprendizajes**: después de una tarea el bot puede proponer un ajuste a su prompt base, que aceptás, editás o descartás en la Revisión.
+- **Memoria propia**: hay un punto de enganche (`src/main/botMemory.ts`); todavía no existe el módulo que la guarda.
+- **Segundo plano**: opción (apagada por defecto) para dejar Akari en la bandeja del sistema; solo se activa si el escritorio muestra bandeja.
+
+## Flujos de trabajo
+
+Un **flujo de trabajo** encadena varios bots: cada **etapa** es un bot haciendo uno de sus procedimientos (por ejemplo Desarrollador → Tester → Revisor → Seguridad). Regla para elegir: si el trabajo cambia de rol (otro bot, otros permisos, otra memoria) es un flujo; si es el mismo rol haciendo varias cosas seguidas, es un procedimiento.
+
+- Se arma en **Flujos de trabajo** con un lienzo (o con el panel, todo con teclado): etapas en orden y, opcionalmente, una **vuelta atrás** (por ejemplo Revisor → Desarrollador con los hallazgos) con tope de vueltas (2 por defecto). Hay cuatro de fábrica: Funcionalidad completa, Arreglo de bug con revisión, Auditoría completa y Documentar un proyecto.
+- Se lanza con **Ejecutar** (pide el objetivo) o eligiéndolo en **Asignar a** de la caja de tarea. Los bots sueltos se nombran con `@Nombre`.
+- Todas las etapas trabajan en la **misma rama y el mismo worktree**, una después de otra, y cada una que escribe deja su commit. Cada etapa termina con un bloque `<resultado_etapa>` (veredicto `listo`, `necesita_arreglos` o `bloqueado`); si falta o no se entiende, el flujo pausa y pregunta. El veredicto solo elige entre las aristas que el flujo ya tiene.
+- **Pausas** según el nivel de guía (Guiado: entre todas las etapas; Estándar: tras el plan; Experto: solo las que agregues). Una falla, el tope de gasto del flujo o la falta de actividad pausan: reintentar, cambiar de modo, editar lo que pasa o cancelar. Una etapa con tu suscripción de Claude o Google nunca arranca sola: queda preparada.
+- **Una sola revisión** al final con el diff acumulado y lo que hizo cada etapa (veredicto, resumen, costo, aprendizajes). Aceptar o descartar se aplica a todo el flujo; ningún flujo hace merge, push ni PR por su cuenta.
+- **Exportar/importar** un flujo incluye sus bots (con procedimientos y habilidades propias), sin memoria ni credenciales; lo importado se ve completo antes de instalarse y sus bots arrancan en solo lectura y sin conectores.
+
+Al actualizar desde una versión con "recetas", la base se respalda (`db.sqlite.v9.bak`) y cada receta tuya pasa a ser un procedimiento de un bot **General** (reporte en Ajustes > Avanzado). Para volver a la versión anterior: `AKARI_REVERT_FLOWS=1 pnpm start` deshace la migración y sale.
+
+Detalle en `docs/specs/bots.md`, `docs/specs/flujos.md`, `docs/specs/procedimientos.md`, `docs/plan-flujos.md` y `docs/ESTADO-flujos.md` (la carpeta `docs/` no se versiona).
 
 ## Acceso directo (GNOME)
 
-`scripts/install-desktop.sh` agrega «Akari Dev» a las aplicaciones (con su ícono) y abre la app con `pnpm start` desde el código del proyecto. Se corre una vez, desde `~/Proyectos/akari-dev` (o pasándole la ruta del proyecto); si movés la carpeta, volvé a correrlo.
+`scripts/install-desktop.sh` agrega «Akari Dev» a las aplicaciones (con su ícono) y abre la app con `pnpm start` desde el código del proyecto. Se corre una vez, desde la carpeta del proyecto (o pasándole la ruta); si movés la carpeta, volvé a correrlo.

@@ -13,3 +13,46 @@ release/
 
 test-results/
 playwright-report/
+
+# Secretos y credenciales
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.keystore
+id_rsa*
+id_ed25519*
+credentials.json
+secrets.json
+*.secret
+*.secrets
+.npmrc
+.netrc
+auth.json
+service-account*.json
+
+# Grafo de Graphify
+graphify-out/
+.graphify/
+
+# Config, memoria y .md locales de herramientas de IA
+CLAUDE.md
+CLAUDE.local.md
+PROMPT.md
+docs/
+AGENTS.md
+GEMINI.md
+.claude/
+.codex/
+.gemini/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.aider*
+.continue/
+.github/copilot-instructions.md
+.clinerules
+.roo/
+.kiro/

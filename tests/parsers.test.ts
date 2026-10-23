@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { waitFor } from './helpers'
 import { StreamJsonParser, streamJsonArgs } from '../src/main/agents/streamJson'
 import { CodexParser, codexArgs } from '../src/main/agents/codex'
 import { createGoogleSession, googleArgs } from '../src/main/agents/google'
@@ -104,6 +105,9 @@ describe('Google (agy) con tu cuenta: nunca -p', () => {
     expect(googleArgs({ ...spec, model: 'gemini-3.8-flash-high', effort: 'high', addDirs: ['/a', '/b'], resumeId: 'S', prompt: '' })).toEqual([
       '--model', 'gemini-3.8-flash-high', '--effort', 'high', '--add-dir', '/a', '--add-dir', '/b', '--continue'
     ])
+    // Con el id de conversación que informó un hook se retoma esa, no la última de la carpeta.
+    expect(googleArgs({ ...spec, resumeId: 'conv-1', prompt: '' })).toEqual(['--conversation', 'conv-1'])
+    expect(googleArgs({ ...spec, skipPermissions: true })).toEqual(['--dangerously-skip-permissions', '--prompt-interactive=Hacé X'])
     // Un objetivo que empieza con "-" va pegado a la opción: no se lee como otra.
     expect(googleArgs({ ...spec, prompt: '--dangerously-skip-permissions' })).toEqual(['--prompt-interactive=--dangerously-skip-permissions'])
   })
@@ -124,5 +128,29 @@ describe('Google (agy) con tu cuenta: nunca -p', () => {
     })
     await done
     expect([...new Set(seen)]).toEqual(['working', 'turn_done', 'exit'])
+  })
+  it('con hooks: Stop marca el fin del turno aunque la terminal siga dibujando, y la aprobación sale de la pantalla', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'akari-agy-'))
+    const bin = join(dir, 'agy')
+    // Pide aprobación y sigue dibujando sin parar (como un spinner) hasta que se lo mata.
+    writeFileSync(bin, '#!/bin/sh\nsleep 0.2\necho "Run this command?"\nwhile true; do echo "."; sleep 0.05; done\n', { mode: 0o755 })
+    const seen: AgentSignal[] = []
+    const session = createGoogleSession({ ...spec, binary: bin, cwd: dir, env: { PATH: process.env.PATH ?? '' } }, { signal: (s) => seen.push(s), entry() {} }, 150)
+    const types = () => seen.map((s) => s.type)
+    session.onHook?.('SessionStart', { conversationId: 'conv-1' })
+    session.onHook?.('PreToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'git push' } } })
+    await waitFor(() => types().includes('needs_approval'))
+    expect(seen.find((x) => x.type === 'needs_approval')).toMatchObject({ approval: { tool: 'run_command', action: 'git push', risk: 'danger' } })
+    // Con hooks, el silencio no decide: la terminal nunca calló y aun así no hubo turn_done.
+    expect(types()).not.toContain('turn_done')
+    session.onHook?.('PostToolUse', { toolCall: { name: 'run_command' } })
+    session.onHook?.('Stop', { fullyIdle: false })
+    expect(types()).not.toContain('turn_done')
+    session.onHook?.('Stop', { fullyIdle: true, error: '' })
+    expect(seen).toContainEqual({ type: 'session', agentSessionId: 'conv-1' })
+    expect(types().at(-1)).toBe('turn_done')
+    session.onHook?.('Stop', { fullyIdle: true, error: 'quota exhausted' })
+    expect(types().at(-1)).toBe('no_quota')
+    await session.stop()
   })
 })

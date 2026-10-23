@@ -21,6 +21,8 @@ export const settingsSchema = z.object({
   listWidth: z.number().int().min(240).max(480).default(300),
   sidebarCollapsed: z.boolean().default(false),
   sound: z.boolean().default(true),
+  /** Dejar la app en la bandeja del sistema al cerrar la ventana, para que los bots con disparador sigan corriendo. */
+  trayEnabled: z.boolean().default(false),
   notifications: z.boolean().default(true),
   editor: z.string().default('code'),
   /** La tarea nueva arranca con el último modelo usado. */
@@ -42,6 +44,8 @@ export const settingsSchema = z.object({
   apiModeEnabled: z.boolean().default(false),
   /** Pasar tus MCP de Claude Code a las tareas por API (OpenRouter, Anthropic API). Lo que devuelvan va a ese modelo. */
   shareMcpWithApi: z.boolean().default(false),
+  /** Las tareas de Google (agy) arrancan con `--dangerously-skip-permissions`: nada se aprueba en su terminal. */
+  googleSkipPermissions: z.boolean().default(false),
   changesPanelOpen: z.boolean().default(true),
   lastProjectId: z.string().nullable().default(null),
   window: z

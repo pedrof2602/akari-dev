@@ -27,7 +27,7 @@ export function CommandPalette() {
       { id: 'new', group: g.actions, label: t('palette.newTask'), run: () => setState((s) => ({ view: 'active', selectedTaskId: null, composerFocus: s.composerFocus + 1 })) },
       { id: 'theme', group: g.actions, label: t('palette.toggleTheme'), run: () => void updateSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
       ...(['guided', 'standard', 'expert'] as const).map((lvl) => ({ id: `guide-${lvl}`, group: g.actions, label: t('palette.guide', { level: t(`guide.${lvl}.name`) }), run: () => void updateSettings({ guide: lvl }) })),
-      ...(['active', 'review', 'history', 'recipes', 'skills', 'settings'] as const).map((v) => ({ id: `go-${v}`, group: g.go, label: t(`nav.${v}`), run: () => setState({ view: v, selectedTaskId: null }) })),
+      ...(['active', 'review', 'history', 'bots', 'flows', 'skills', 'settings'] as const).map((v) => ({ id: `go-${v}`, group: g.go, label: t(`nav.${v}`), run: () => setState({ view: v, selectedTaskId: null }) })),
       ...projects.map((p) => ({ id: `p-${p.id}`, group: g.projects, label: p.name, run: () => setState({ projectId: p.id, view: 'active', selectedTaskId: null }) })),
       ...Object.values(tasks)
         .filter((x) => !FINAL_STATUSES.includes(x.status))

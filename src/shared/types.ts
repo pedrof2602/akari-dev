@@ -1,3 +1,5 @@
+import type { BotSnapshot } from './bots'
+
 // Tipos compartidos entre el proceso principal y la interfaz.
 
 /** Quién corre la tarea. Claude, Codex y Google (Antigravity) usan tu cuenta; OpenRouter y Anthropic se facturan por uso con tu key. */
@@ -41,6 +43,8 @@ export type TaskStatus =
   | 'needs_approval'
   | 'waiting'
   | 'ready'
+  /** Un disparador la dejó lista pero no lanzó nada (Claude/Google nunca corren solos): la abrís vos. */
+  | 'prepared'
   | 'no_quota'
   | 'interrupted'
   | 'failed'
@@ -51,7 +55,7 @@ export type TaskStatus =
   | 'discarded'
 
 export const FINAL_STATUSES: readonly TaskStatus[] = ['merged', 'pr_open', 'discarded']
-export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'failed', 'no_quota', 'prep_failed']
+export const ATTENTION_STATUSES: readonly TaskStatus[] = ['needs_approval', 'ready', 'prepared', 'failed', 'no_quota', 'prep_failed']
 
 export type GuideLevel = 'guided' | 'standard' | 'expert'
 export type Risk = 'safe' | 'review' | 'danger'
@@ -61,6 +65,8 @@ export interface Project {
   path: string
   name: string
   defaultBranch: string | null
+  /** 'folder' = carpeta sin git: solo bots, trabajan sobre una copia. */
+  kind: 'git' | 'folder'
   createdAt: number
 }
 
@@ -93,8 +99,8 @@ export interface Task {
   sessionId: string
   agentSessionId: string | null
   agentVersion: string | null
-  recipeId: string | null
-  recipeStep: number | null
+  procedureId: string | null
+  procedureStep: number | null
   issueNumber: number | null
   issueUrl: string | null
   summary: string | null
@@ -104,6 +110,16 @@ export interface Task {
   pendingApproval: PendingApproval | null
   approximate: boolean
   costUsd: number
+  /** Bot al que se asignó la tarea, y lo que recibió al crearse. */
+  botId: string | null
+  botSnapshot: BotSnapshot | null
+  /** 'trigger' = la arrancó un disparador (cuenta como desatendida). */
+  origin: 'manual' | 'trigger'
+  /** 'copy' = copia de una carpeta sin git (se aplica a la carpeta real al aceptar). */
+  workdirKind: 'worktree' | 'copy'
+  /** Flujo de trabajo al que pertenece; `flowStage` null = la tarea del flujo (dueña del worktree y de la revisión). */
+  flowRunId: string | null
+  flowStage: number | null
   createdAt: number
   updatedAt: number
 }
@@ -149,6 +165,10 @@ export interface ReviewData {
   taskId: string
   files: FileDiff[]
   summary: { bullets: string[]; source: 'model' | 'stats'; stats: DiffStats }
+  /** 'copy': carpeta sin git, "Aplicar" en lugar de integrar. */
+  kind: 'worktree' | 'copy'
+  /** Última respuesta del bot (su informe); null si la tarea no es de un bot. */
+  report: string | null
   canPr: boolean
   prBlockedReason: string | null
   currentBranch: string | null
@@ -166,32 +186,42 @@ export interface ToolCheck {
   others: string[]
 }
 
-export interface Recipe {
+/** Comandos de Spec Kit que puede usar un paso (VERIFICADO: docs/research/verified.md). */
+export const SPECKIT_COMMANDS = ['specify', 'plan', 'tasks', 'implement', 'converge', 'bug-assess', 'bug-fix', 'bug-test'] as const
+export type SpecKitCommand = (typeof SPECKIT_COMMANDS)[number]
+
+/** Lo que un bot sabe hacer: una lista ordenada de pasos de ese bot. Spec: docs/specs/procedimientos.md. */
+export interface Procedure {
   id: string
+  botId: string
   name: string
-  builtin: boolean
-  nodes: RecipeNode[]
-  edges: { from: string; to: string }[]
+  steps: ProcedureStep[]
+  /** Procedimiento de fábrica del que salió (para que los flujos de fábrica lo encuentren). */
+  key?: string
 }
 
-export interface RecipeNode {
+export interface ProcedureStep {
   id: string
   name: string
-  /** null = el modelo para tareas nuevas (Ajustes > Modelos). */
+  /** null = el modo sugerido del bot o, si no tiene, el de tareas nuevas. */
   model: ModelChoice | null
   prompt: string
-  /** interactive: al terminar espera "Aprobar y continuar"; solo: sigue sola (salvo hacia un paso con la suscripción). */
-  run: 'interactive' | 'solo'
+  /** Al terminar espera "Aprobar y continuar". */
+  pause: boolean
+  /** Paso de plan o requisitos: pausa en Guiado y Estándar. */
+  plan?: boolean
+  /** Si el proyecto tiene Spec Kit, el paso usa este comando. */
+  speckit?: SpecKitCommand
 }
 
-/** Una receta en curso sobre una tarea. Guarda una copia de los pasos: editar la receta no cambia las que ya corren. */
-export interface RecipeRun {
+/** Un procedimiento en curso sobre una tarea. Guarda una copia de los pasos: editarlo no cambia los que ya corren. */
+export interface ProcedureRun {
   id: string
-  recipeId: string
+  procedureId: string
   name: string
   step: number
   status: 'running' | 'approval' | 'done' | 'stopped'
-  nodes: RecipeNode[]
+  steps: ProcedureStep[]
   results: string[]
 }
 
@@ -199,12 +229,16 @@ export interface RecipeRun {
 export type RoutineTrigger =
   | { kind: 'at'; days: number[]; at: string }
   | { kind: 'every'; hours: number }
-  | { kind: 'after'; recipeId: string }
+  | { kind: 'after'; procedureId: string }
+  /** Sondeo con `gh`: issue con etiqueta, PR abierto o PR actualizado. */
+  | { kind: 'github'; event: 'issue_label' | 'pr_opened' | 'pr_updated'; label?: string }
 
-/** Una receta programada: corre sola, en un proyecto, con la app abierta. */
+/** Un procedimiento programado: corre solo, en un proyecto, con la app abierta. */
 export interface Routine {
   id: string
-  recipeId: string
+  /** Bot del que es disparador; null = rutina sin migrar. */
+  botId: string | null
+  procedureId: string
   projectId: string
   goal: string
   trigger: RoutineTrigger
@@ -227,6 +261,8 @@ export interface SkillInfo {
   enabled: boolean
   /** Instalada por la app: solo esas se pueden desactivar o desinstalar desde acá. */
   managed: boolean
+  /** Creada desde la app: solo esas se pueden editar. */
+  mine: boolean
 }
 
 export interface SkillCatalog {
@@ -255,6 +291,10 @@ export interface SkillPreview {
   revision: string | null
   /** 'managed': se actualiza; 'unmanaged': ya hay una carpeta con ese nombre que la app no instaló. */
   exists: 'managed' | 'unmanaged' | null
+  /** Comando de dependencias (pip/npm) que el repo pide; solo corre si el usuario lo acepta al instalar. */
+  setup: string | null
+  /** Falta pipx/uv o npm para ese paso: `command` es lo que correría el botón de instalarlo (null si no hay cómo). */
+  setupMissing: { tool: 'pipx' | 'npm'; command: string | null } | null
   /** El repo tiene varias habilidades: elegir una carpeta y pedir otra vista previa. */
   candidates: string[] | null
 }

@@ -31,6 +31,6 @@ out({ type: 'turn.started' })
 out({ type: 'item.started', item: { id: 'c1', type: 'command_execution', command: 'git diff', aggregated_output: '', status: 'in_progress' } })
 setTimeout(() => {
   out({ type: 'item.completed', item: { id: 'c1', type: 'command_execution', command: 'git diff', aggregated_output: '', exit_code: 0, status: 'completed' } })
-  out({ type: 'item.completed', item: { id: 'a1', type: 'agent_message', text: 'Revisé el código: no encontré problemas graves.' } })
+  out({ type: 'item.completed', item: { id: 'a1', type: 'agent_message', text: 'Revisé el código: no encontré problemas graves.' + (process.env.AKARI_FAKE_LEARN ? '\n<aprendizaje><viejo>Mirá todo.</viejo><nuevo>Mirá todo y resumí en tres líneas.</nuevo></aprendizaje>' : '') } })
   out({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } })
 }, 300)

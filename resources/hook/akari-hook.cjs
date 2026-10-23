@@ -1,14 +1,26 @@
 #!/usr/bin/env node
 // Hook de Claude Code para Akari Dev. Reenvía el evento a la app por un socket local y SIEMPRE sale con 0
 // sin escribir en stdout: nunca decide permisos ni altera a Claude (estado-del-agente.md FR-002).
+// Con el argumento "agy" (tercero) es el hook de agy: su stdin no trae el nombre del evento y espera un JSON en stdout.
 // Como barra de estado (argumento "StatusLine") escribe una sola línea con el cupo: es lo que se ve abajo en la terminal.
 'use strict'
 const net = require('node:net')
 
 const socketPath = process.env.AKARI_HOOK_SOCKET
 const token = process.env.AKARI_HOOK_TOKEN
-const done = () => process.exit(0)
-if (!socketPath || !token) done()
+// agy exige una respuesta por evento (PreToolUse y Stop piden `decision`); "allow" deja que decida su propia política.
+const agyReply = process.argv[3] === 'agy' ? (process.argv[2] === 'PreToolUse' || process.argv[2] === 'Stop' ? '{"decision":"allow"}' : '{}') : ''
+let finished = false
+const done = () => {
+  if (finished) return
+  finished = true
+  process.stdout.write(agyReply, () => process.exit(0))
+}
+if (!socketPath || !token) {
+  // agy corre este hook en cualquier sesión suya, también fuera de Akari: sin socket solo responde.
+  done()
+  return
+}
 
 setTimeout(done, 2000).unref()
 let input = ''

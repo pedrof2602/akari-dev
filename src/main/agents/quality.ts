@@ -10,7 +10,7 @@ import { modelArgs, type AgentCallbacks, type AgentSession, type LaunchSpec } fr
 const PASTE_LIMIT = 100 * 1024
 
 export function qualityArgs(spec: LaunchSpec): string[] {
-  const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec)]
+  const args = ['--settings', spec.settingsFile ?? '', ...modelArgs(spec), ...(spec.policy?.args ?? []), ...(spec.mcpConfig ? ['--mcp-config', spec.mcpConfig] : []), ...(spec.pluginDir ? ['--plugin-dir', spec.pluginDir] : [])]
   if (spec.resumeId) args.push('--resume', spec.resumeId)
   else args.push('--session-id', spec.sessionId)
   // `--` antes del texto: un mensaje que empiece con "-" nunca se lee como opción.
@@ -97,7 +97,7 @@ export function createQualitySession(spec: LaunchSpec, cb: AgentCallbacks): Agen
           } else if (payload.notification_type === 'idle_prompt') cb.signal({ type: 'idle' })
           break
         case 'Stop':
-          // La respuesta final, limpia (sin el dibujo de la terminal): la usan las recetas como resultado del paso.
+          // La respuesta final, limpia (sin el dibujo de la terminal): la usan los procedimientos como resultado del paso.
           if (typeof payload.last_assistant_message === 'string' && payload.last_assistant_message.trim())
             cb.entry({ id: `stop-${Date.now()}`, kind: 'assistant', text: payload.last_assistant_message, ts: Date.now() })
           cb.signal({ type: 'turn_done' })

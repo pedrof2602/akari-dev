@@ -21,11 +21,12 @@
     "active": "Active tasks",
     "review": "To review",
     "history": "History",
-    "recipes": "Recipes",
     "skills": "Skills",
     "settings": "Settings",
     "tasks": "Tasks",
-    "library": "Library"
+    "library": "Library",
+    "bots": "Bots",
+    "flows": "Workflows"
   },
   "main": {
     "noProjectTitle": "Pick a folder to start",
@@ -38,8 +39,6 @@
   "composer": {
     "label": "New task",
     "placeholder": "What do you want to build?",
-    "recipe": "Recipe",
-    "noRecipe": "No recipe",
     "fromIssue": "From an issue",
     "start": "Start",
     "toStart": "to start",
@@ -47,7 +46,14 @@
     "baseBranch": "Start from branch",
     "currentBranch": "Current branch",
     "noProject": "Add a project from the sidebar to create tasks.",
-    "modelLabel": "Model"
+    "modelLabel": "Model",
+    "assignTo": "Assign to",
+    "noFlow": "No workflow",
+    "procedure": "Procedure",
+    "noProcedure": "No procedure",
+    "flowHint": "Runs the stages of “{{name}}” one after another, in the same copy. You review everything together at the end.",
+    "mentionHint": "Type @ and a bot's name to give it to that bot.",
+    "flowAndBot": "You chose a workflow: its stages already have bots. Remove the @mention or choose “No workflow”."
   },
   "status": {
     "preparing": "Preparing",
@@ -64,7 +70,8 @@
     "merged": "Merged",
     "pr_open": "PR open",
     "discarded": "Discarded",
-    "approximate": "approximate status"
+    "approximate": "approximate status",
+    "prepared": "Prepared"
   },
   "risk": {
     "safe": "safe",
@@ -97,10 +104,6 @@
   },
   "help": {
     "whatIsThis": "What's this?",
-    "recipe": {
-      "title": "Recipe",
-      "body": "A sequence of steps, each with its own model. For example: plan with Opus, build with a cheap OpenRouter model and review with a ChatGPT one."
-    },
     "skill": {
       "title": "Skill",
       "body": "Extra instructions Claude Code loads when they help (a folder with a SKILL.md). Installed in ~/.claude/skills."
@@ -120,6 +123,14 @@
     "model": {
       "title": "Model",
       "body": "Which model works on the task. Claude and ChatGPT models use your subscription: Claude runs in an interactive terminal where you approve. OpenRouter models are paid per use with your key and ask for permission with buttons. Effort is how much the model thinks before acting: more effort, better results on hard problems, but slower and pricier."
+    },
+    "flow": {
+      "title": "Workflow",
+      "body": "A chain of bots: each stage is a bot running one of its procedures (for example Developer → Tester → Reviewer). They all work on the same branch and you review once at the end."
+    },
+    "procedure": {
+      "title": "Procedure",
+      "body": "What a bot knows how to do: a list of steps by the same bot, each with its instruction and mode. If the work changes role (another bot, other permissions), use a workflow."
     }
   },
   "guide": {
@@ -189,7 +200,10 @@
     "switchModelTitle": "Switch model",
     "switchModelBody": "The task stays in the same copy; the new agent starts with a summary of what's been done.",
     "switchModelSame": "The task continues in the same conversation, with the new model.",
-    "switchModelConfirm": "Switch"
+    "switchModelConfirm": "Switch",
+    "startPrepared": "Start",
+    "preparedTitle": "This task is prepared",
+    "preparedBody": "A trigger left it ready, but nothing started: with your subscription things do not run on their own. When you want, start it and {{name}} works with your approval."
   },
   "chat": {
     "placeholder": "Message the agent…",
@@ -286,7 +300,8 @@
     "prBlocked": {
       "no_remote": "The repo has no remote: you can only merge locally.",
       "not_github": "The remote isn't on GitHub.",
-      "gh_not_logged": "GitHub isn't connected"
+      "gh_not_logged": "GitHub isn't connected",
+      "not_git": "This folder doesn't use git."
     },
     "configureGithub": "Set up GitHub",
     "noGithubBody": "Connect GitHub in Settings > Accounts to open pull requests.",
@@ -309,7 +324,16 @@
     "prFailedTitle": "Couldn't create the pull request",
     "copyCommand": "Copy command",
     "noChangesTitle": "This task has no changes",
-    "noChangesBody": "There's nothing to merge. You can keep working or close it."
+    "noChangesBody": "There's nothing to merge. You can keep working or close it.",
+    "applyAccept": "Apply to my folder",
+    "applyTitle": "Apply the changes",
+    "applyChoice": "Apply to your folder",
+    "applyBody": "Copies {{count}} files from the working copy to your folder. If any of them changed in your folder since the copy was made, nothing is touched.",
+    "applied": "Changes applied to your folder",
+    "applySkipped": "Not applied (they are symbolic links): {{files}}",
+    "copyConflictTitle": "{{count}} files changed in your folder",
+    "copyConflictBody": "These files are no longer as they were when the copy was made, so nothing was applied. Review them and ask the bot again, or discard the task.",
+    "report": "Report from {{name}}"
   },
   "result": {
     "merged": "Merged into your branch · commit {{commit}}",
@@ -356,7 +380,8 @@
     "askAgentMessage": "The last step failed. Look at the error, fix it and continue with the goal.",
     "goBack": "Go back to the previous state",
     "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
-    "budgetBody": "To keep going this month, confirm it. You can also change the cap or continue with a model from your subscription."
+    "budgetBody": "To keep going this month, confirm it. You can also change the cap or continue with a model from your subscription.",
+    "interrupted": "it was interrupted (for example, because the app closed)"
   },
   "errors": {
     "unexpected": "Something went wrong. Try again.",
@@ -384,29 +409,58 @@
     "fix": {
       "general": "Choose editor",
       "accounts": "Go to Accounts",
-      "advanced": "Go to Advanced settings",
-      "recipes": "Check recipes"
+      "advanced": "Go to Advanced settings"
     },
     "no_model": "Pick an OpenRouter model for this task.",
     "skill_bad_url": "That URL isn't a GitHub repo (https://github.com/owner/repo).",
     "skill_clone_failed": "Couldn't download the repo. Is it public and does it exist?",
-    "skill_not_found": "No SKILL.md found in that folder.",
+    "skill_not_found": "No SKILL.md or skill.md found in that folder.",
     "skill_bad_name": "The skill name can't be used as a folder name.",
     "skill_symlink": "The skill has symbolic links ({{detail}}): I won't install it because they could point outside the folder.",
-    "skill_too_big": "The skill is too big (over 200 files or 5 MB).",
+    "skill_too_big": "The skill is too big (over 2000 files or 100 MB).",
     "skill_preview_expired": "The preview expired. Open it again.",
     "skill_exists": "There's already a skill called {{detail}} that the app didn't install.",
     "skill_not_managed": "The app didn't install that skill: manage it from ~/.claude/skills.",
+    "skill_not_own": "You didn't create that skill with the app, so it can't be edited here.",
     "skill_duplicate": "There are two skills named {{detail}} in the repo: only the first is installed.",
     "skill_unreadable": "Couldn't read this skill.",
-    "recipe_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check Settings > Recipes or Accounts.",
-    "recipe_not_found": "Recipe not found.",
-    "recipe_not_waiting": "The recipe isn't waiting for your approval.",
     "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
     "attachment_type": "Only PNG, JPEG, GIF or WebP images can be attached.",
     "attachment_size": "The image is larger than 10 MB.",
     "attachment_missing": "Couldn't find the attached image ({{detail}}). Attach it again.",
-    "routine_claude": "A routine can't start on your Claude or Google subscription: it is only used with your approval. Pick another model for the first step."
+    "bot_not_found": "I can't find that bot.",
+    "bot_paused": "The bot {{detail}} is paused. Resume it from Bots to use it.",
+    "bot_not_in_project": "That bot belongs to another project.",
+    "bot_name_taken": "There is already a bot with that name: pick another.",
+    "bot_name_invalid": "The bot name needs letters or numbers.",
+    "multiple_bots": "A task has one bot only. Keep a single mention or create another task.",
+    "bot_cap_reached": "The bot {{detail}} reached its monthly limit and is paused. Raise the limit or resume it from Bots.",
+    "bot_unapproved_agent": "The bot {{detail}} isn't approved yet and this agent loads your global connectors. Approve it from Bots or use another agent.",
+    "not_git_bot_only": "This folder has no git: only a bot can work in it. Assign the task to a bot.",
+    "folder_too_big": "The folder is too big to copy (maximum {{detail}}).",
+    "copy_conflict": "These files changed in your folder since the copy was made, so nothing was applied:\n{{detail}}",
+    "bot_file_invalid": "That file is not a valid Akari Dev bot.",
+    "preview_expired": "The preview expired: pick the file again.",
+    "bot_not_pending": "This bot has nothing pending approval.",
+    "template_not_found": "I cannot find that template.",
+    "not_prepared": "That task is no longer prepared.",
+    "learning_not_found": "I can't find that learning.",
+    "learning_stale": "That change can no longer be applied: the base prompt changed.",
+    "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
+    "skipped": "A missed run was skipped.",
+    "procedure_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check the bot's procedure or Accounts.",
+    "procedure_not_found": "Procedure not found.",
+    "procedure_not_waiting": "The procedure isn't waiting for your approval.",
+    "flow_not_found": "Workflow not found.",
+    "flow_stage_missing": "A stage uses a bot or procedure that no longer exists ({{detail}}). Edit the workflow.",
+    "flow_bot_not_here": "The bot “{{detail}}” isn't available in this project.",
+    "flow_needs_git": "Workflows need a git repository: each stage leaves its commit on the branch.",
+    "flow_invalid": "The workflow isn't valid: {{detail}}",
+    "flow_not_paused": "The workflow isn't waiting on you.",
+    "flow_task": "This task belongs to a workflow: its stages do the work.",
+    "flow_stage_task": "This stage is part of a workflow: you review and accept the whole workflow.",
+    "flow_running": "The workflow is still running: cancel it before accepting.",
+    "flow_file_invalid": "That file isn't a valid Akari Dev workflow."
   },
   "project": {
     "init": {
@@ -418,7 +472,9 @@
       "gitignore": "A .gitignore with node_modules/ and .env will be created.",
       "secretsTitle": "Some files look like secrets",
       "bigTitle": "Some files are larger than 50 MB",
-      "confirm": "Initialize"
+      "confirm": "Initialize",
+      "noGit": "Use without git (bots only)",
+      "noGitNote": "Without git only a bot can work here: it works on a copy and you decide which changes to apply to your folder."
     }
   },
   "issues": {
@@ -552,8 +608,7 @@
       "accounts": "Accounts",
       "models": "Models",
       "budget": "Budget and usage",
-      "advanced": "Advanced settings",
-      "recipes": "Recipes"
+      "advanced": "Advanced settings"
     },
     "guide": "Guidance level",
     "guideHint": "Changes how much is explained, never the confirmations.",
@@ -586,6 +641,17 @@
       "yellow": "Yellow",
       "green": "Green",
       "graphite": "Graphite"
+    },
+    "tray": "Keep running in the system tray",
+    "trayHint": "When you close the window Akari stays in the tray and bots with routines keep running. Off by default. If you open Akari again from the launcher, the window comes back.",
+    "trayNoHost": "I do not see a system tray on this desktop: for now closing the window closes Akari. On GNOME turn on the AppIndicator extension; on KDE it is built in.",
+    "migration": {
+      "title": "Migration to procedures and workflows",
+      "hint": "What you had saved became bot procedures. A backup of the database was saved next to it before migrating.",
+      "moved": "Moved to the “General” bot: {{names}}. You can rename it, move it or split its procedures.",
+      "kept": "Still in their bots: {{names}}.",
+      "builtin_unchanged": "“{{name}}” wasn't migrated: it was an unchanged template; its equivalent is in the Developer's procedures.",
+      "builtin_hidden": "“{{name}}” wasn't migrated: you had hidden it."
     }
   },
   "models": {
@@ -640,6 +706,8 @@
     },
     "apiTitle": "Tasks with OpenRouter or an API key",
     "apiSkills": "They run with a separate Claude Code configuration that can't see your subscription session. They still use your skills from ~/.claude/skills (except the ones from your claude.ai account).",
+    "googleSkip": "Skip permissions",
+    "googleSkipHint": "Google tasks start with --dangerously-skip-permissions: agy runs commands and edits files without asking. Bots keep their own level.",
     "shareMcp": "Use my MCP servers too",
     "shareMcpHint": "Passes your Claude Code MCP servers (for example Context7) to them. Whatever they return is sent to the OpenRouter or API model: turn it on only if you're fine with that.",
     "newTask": "Model for new tasks",
@@ -647,7 +715,7 @@
     "newTaskLast": "Remember the last one I used",
     "newTaskFixed": "Always this one:",
     "noQuota": "If your subscription runs out of quota",
-    "noQuotaHint": "Applies to Claude and ChatGPT, in tasks and in each recipe step. The task continues in the same copy, with a summary of what's been done.",
+    "noQuotaHint": "Applies to Claude and ChatGPT, in tasks and in each procedure step. The task continues in the same copy, with a summary of what was done.",
     "noQuotaAsk": "Wait and ask me",
     "noQuotaSwitch": "Continue on its own with:",
     "noQuotaPick": "Pick the model to continue with; without one, the task waits as with \"Ask me\".",
@@ -709,61 +777,6 @@
     "wipeType": "Type BORRAR to confirm",
     "wipeConfirm": "Delete everything"
   },
-  "recipes": {
-    "builtin": {
-      "plan-build-review": "Plan → Build → Review",
-      "fix-bug": "Fix a bug"
-    },
-    "create": "New recipe",
-    "emptyTitle": "No recipes yet",
-    "emptyBody": "A recipe chains steps on the same task, each with its own model.",
-    "stepsOf": "Steps of {{name}}",
-    "customize": "Customize",
-    "use": "Use recipe",
-    "newName": "My recipe",
-    "newStep": "New step",
-    "stepN": "Step {{n}}",
-    "name": "Recipe name",
-    "restore": "Restore the original",
-    "delete": "Delete recipe",
-    "deleteTitle": "Delete {{name}}?",
-    "deleteBody": "The recipe is deleted. Tasks that already used it don't change.",
-    "canvasLabel": "Recipe steps",
-    "editStep": "Edit step {{n}}",
-    "moveLeft": "Move earlier",
-    "moveRight": "Move later",
-    "addStep": "Add step",
-    "removeStep": "Remove step",
-    "stepName": "Name",
-    "step": "Step",
-    "model": "Model",
-    "when": "When done",
-    "modelOf": "Model for {{step}}",
-    "whenOf": "When {{step}} is done",
-    "prompt": "What it asks the agent",
-    "vars": "Variables:",
-    "var": {
-      "objetivo": "What you wrote in the task box",
-      "resultado_anterior": "The last answer of the previous step",
-      "diff": "The changes made so far"
-    },
-    "modelDefault": "The new-task model ({{model}})",
-    "modelCustom": "Pick one…",
-    "default": "default",
-    "usesDefault": "Uses the model for new tasks (Settings > Models)",
-    "runSolo": "Continues on its own",
-    "runInteractive": "Waits for my approval",
-    "saved": "Recipe saved",
-    "settingsIntro": "Which model each step uses and whether it continues on its own or waits for your approval. Steps on \"The new-task model\" follow what you pick in Models, including the fallback when your subscription runs out. To change names, prompts or steps, use Customize in Recipes.",
-    "subscriptionNote": "A step on your Claude subscription always waits for your approval before starting: the app never uses it without you seeing it.",
-    "progressLabel": "Recipe progress",
-    "stepOf": "Step {{step}} of {{total}}",
-    "next": "Next: {{step}} with",
-    "stopHere": "Stop here",
-    "approveContinue": "Approve and continue",
-    "done": "Recipe finished: review the changes.",
-    "stopped": "Recipe stopped: the task is left for review."
-  },
   "notify": {
     "needs_approval": {
       "title": "A task needs your approval"
@@ -776,6 +789,12 @@
     },
     "no_quota": {
       "title": "A task ran out of quota"
+    },
+    "botPaused": {
+      "title": "A bot was paused: it reached its limit"
+    },
+    "prepared": {
+      "title": "A prepared task is waiting for you"
     }
   },
   "quit": {
@@ -794,6 +813,18 @@
     },
     "search": "Search skills (tests, debugging, frontend…)",
     "searching": "Searching…",
+    "create": "Create skill",
+    "edit": "Edit",
+    "editTitle": "Edit {{name}}",
+    "mine": "Created by you",
+    "nameLabel": "Name",
+    "nameHint": "Letters, numbers, dots, hyphens and underscores. It's the folder name and the /name command; it can't be changed later.",
+    "descriptionLabel": "Description",
+    "descriptionHint": "One line: tells Claude when to use the skill.",
+    "bodyLabel": "Instructions",
+    "bodyHint": "What Claude should do when it uses the skill (the contents of SKILL.md).",
+    "created": "{{name}} created",
+    "saved": "{{name}} saved",
     "fromGitHub": "Add from GitHub",
     "catalogDown": "Couldn't reach the claudeskills.info catalog: showing a local list. You can also add one from GitHub.",
     "noResults": "No skills match that search",
@@ -813,7 +844,7 @@
     "enabledNamed": "{{name}} on",
     "uninstall": "Uninstall",
     "uninstallTitle": "Uninstall {{name}}?",
-    "uninstallBody": "The skill folder is deleted and Claude Code stops using it. You can add it again anytime.",
+    "uninstallBody": "The skill folder is deleted and Claude Code stops using it. If the app installed its dependencies (pipx, uv or npm), those are removed too. You can add it again anytime.",
     "uninstalled": "{{name}} uninstalled",
     "whereNote": "Skills go to ~/.claude/skills, so Claude Code also uses them outside the app. Turning one off moves it to the app's data without deleting it.",
     "urlLabel": "Repo or folder URL",
@@ -843,7 +874,18 @@
     "filesTitle_other": "{{count}} files",
     "script": "script",
     "scriptsNote": "Scripts don't run on install. Claude Code may use them later, asking your permission like any other command.",
-    "installNote": "The folder is copied to ~/.claude/skills as is. Nothing runs.",
+    "installNote": "The folder is copied to ~/.claude/skills as is. Nothing runs unless you tick the dependencies step below.",
+    "setupNote": "This repo asks for its dependencies to be installed. It only runs if you tick the box, with your permissions: it is third-party code.",
+    "runSetup": "Also run this command when installing.",
+    "setupOk": "Dependencies for {{name}} installed.",
+    "setupFailed": "The dependencies step for {{name}} failed. The skill is still installed.",
+    "toolMissing": "{{tool}} is missing on this machine for that step.",
+    "toolInstall": "Install {{tool}}",
+    "toolNote": "Uses the system package manager. The system asks for your password in its own window; the app never sees it.",
+    "toolManual": "I don't know how to install {{tool}} on your system: install it by hand and reopen this view.",
+    "toolOk": "{{tool}} installed.",
+    "toolFailed": "Could not install {{tool}}.",
+    "undoFailed": "{{name}} was removed, but undoing its dependencies step failed.",
     "acceptRisk": "I read the warnings and want to install it anyway.",
     "install": "Install in Claude Code",
     "update": "Update",
@@ -917,29 +959,485 @@
     "max": "Up to {{count}} images per message."
   },
   "routines": {
-    "heading": "Automate",
-    "add": "Add routine",
-    "empty": "No routines: this recipe only runs when you use it.",
-    "title": "Routine for {{name}}",
     "project": "Project",
     "goal": "Goal of each run",
     "when": "When",
     "kindAt": "Days and time",
     "kindEvery": "Every N hours",
-    "kindAfter": "After another recipe",
     "days": "Days of the week",
     "at": "Time",
     "hours": "Every (hours)",
-    "afterRecipe": "After",
     "everyDay": "Every day",
     "everyN": "Every {{n}} h",
     "afterName": "After {{name}}",
-    "next": "next: {{when}}",
     "lastError": "Could not start: {{error}}",
     "enabledNamed": "Routine {{name}} enabled",
-    "delete": "Delete routine",
-    "claudeFirst": "This recipe's first step uses your Claude subscription. A routine starts by itself, and the app never uses your subscription without you seeing it: pick another model for that step in Settings > Recipes.",
-    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review.",
-    "afterNote": "Starts when the other recipe finishes in the same project, and its first step gets the result in the resultado_anterior variable. Chains stop after 5 links."
+    "openNote": "Runs only while the app is open. Anything that falls due while it is closed is not made up. Tasks wait for your review."
+  },
+  "bots": {
+    "pausedTag": "paused",
+    "assignedTo": "Will be assigned to {{name}}",
+    "oneBotPerTask": "A task has a single bot. To chain bots, use a workflow.",
+    "mentionLabel": "Bots",
+    "receivedButton": "What it received",
+    "degradeLabel": "Limits of this agent",
+    "autonomy": {
+      "read": "Read only",
+      "readHint": "Looks around and leaves a report; changes nothing.",
+      "ask": "Proposes and asks",
+      "askHint": "Asks your permission before each change or command.",
+      "auto": "Autonomous inside its folder",
+      "autoHint": "Edits files in its folder on its own; asks about anything outside it."
+    },
+    "degrade": {
+      "codex_ask": "Codex can't ask live: this bot runs read-only.",
+      "codex_blocks": "Codex doesn't ask: anything outside its folder is blocked instead of asking you.",
+      "skills_unsupported": "This agent doesn't use skills: the bot's skills don't apply.",
+      "connectors_unsupported": "This agent doesn't use connectors: the bot's connectors don't apply.",
+      "connectors_global": "This agent loads the connectors from its global configuration and they can't be turned off for a bot."
+    },
+    "received": {
+      "title": "What {{name}} received",
+      "prompt": "Base prompt",
+      "permissions": "Permissions",
+      "alwaysAsk": "Commands on your computer, other folders and external connectors ask for your approval every time. It never merges, pushes or opens a pull request.",
+      "skills": "Skills",
+      "connectors": "Connectors",
+      "memory": "Memory",
+      "none": "None"
+    },
+    "pausedToast": "The bot {{name}} reached its limit and is paused.",
+    "pausedOpen": "See bots",
+    "errorTitle": "I couldn't load the bots",
+    "errorBody": "Try again. Your bots are still saved.",
+    "emptyTitle": "You don't have any bots yet",
+    "emptyBody": "A bot is a specialist (Tester, Reviewer, Infra…) you assign specific tasks to.",
+    "status": {
+      "paused": "Paused",
+      "pausedBudget": "Paused: reached its limit",
+      "unapproved": "Not approved"
+    },
+    "scopeGlobal": "All projects",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The bot, its trigger and its procedures are deleted. The tasks it already did stay. Workflows that use it keep a stage to fix.",
+    "new": "New bot",
+    "edit": "Edit",
+    "export": "Export",
+    "emptyAction": "Create my first bot",
+    "scopeProject": "Only in {{name}}",
+    "exported": "Bot exported to {{path}}",
+    "exportedRedacted": "{{count}} things that looked like keys or tokens were redacted.",
+    "created": "Bot {{name}} created. You can use it now.",
+    "create": {
+      "title": "New bot",
+      "scopeHint": "Choose whether it is for all your projects or just one.",
+      "fromTemplate": "Start from a template",
+      "templateHint": "One click and it is ready to use; you can edit it afterwards.",
+      "describe": "Or describe it in your own words",
+      "describePlaceholder": "E.g. a bot that reviews my pull requests and tells me what to fix first",
+      "propose": "Suggest a bot",
+      "blank": "Start blank",
+      "draftModel": "Suggested by a model: review and adjust before saving.",
+      "draftTemplate": "Without an OpenRouter key I suggest the closest template: {{name}}. Adjust it before saving."
+    },
+    "editor": {
+      "newTitle": "New bot",
+      "saved": "Bot saved",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "nameHint": "It is what you type after @ to call it.",
+      "icon": "Icon",
+      "description": "Description",
+      "scope": "Where it is used",
+      "prompt": "Base prompt",
+      "promptRequired": "Tell the bot what it does and how.",
+      "promptHint": "Who the bot is, how it works and what it must never do. It goes at the start of every task.",
+      "mode": "Suggested mode",
+      "modeNone": "The model for new tasks",
+      "modeCustom": "Choose a model",
+      "modeHintSubscription": "With your Claude or Google subscription nothing runs on its own: if the bot has a trigger it leaves a prepared task and you open it.",
+      "modeHintCodex": "Codex can run on its own with your ChatGPT account, with a low monthly cap of runs. Check the OpenAI terms for unattended use.",
+      "modeHintApi": "With your key it can run on its own and respects the spending limits.",
+      "autonomy": "Autonomy",
+      "skills": "Skills",
+      "skillsNone": "You have no skills installed yet.",
+      "connectors": "Connectors (MCP)",
+      "connectorsNone": "You have no MCP connectors configured.",
+      "connectorsHint": "Every use of a connector asks for your approval.",
+      "cap": "Monthly spending limit (US$)",
+      "capHint": "When reached, the bot pauses and tells you. Empty = no limit of its own (the general one still applies).",
+      "codexCap": "Unattended Codex runs per month (empty = 10)",
+      "web": "Allow web tools (they still ask for approval)",
+      "saveFirst": "Save the bot to add procedures.",
+      "procedures": "Procedures",
+      "proceduresHint": "What this bot knows how to do, step by step. They inherit its base prompt, skills, permissions and memory; each step can use another mode.",
+      "addProcedure": "Add procedure",
+      "noProcedures": "No procedures yet."
+    },
+    "pending": {
+      "title": "Imported: not approved yet",
+      "body": "It runs read-only, without connectors or skills, until you approve it.",
+      "review": "Review and approve"
+    },
+    "import": {
+      "button": "Import",
+      "title": "Import a bot",
+      "intro": "This file comes from a third party. Review everything it contains before installing.",
+      "source": "Source: {{source}}",
+      "warnTitle": "This bot contains commands or scripts",
+      "warnBody": "They are not run on install, but the bot could try to use them. Read them carefully.",
+      "severity": {
+        "warn": "Check",
+        "danger": "Danger"
+      },
+      "finding": {
+        "pipeShell": "downloads and runs a script",
+        "script": "command block",
+        "destructive": "destructive command",
+        "override": "tries to bypass your rules",
+        "secrets": "asks for keys or credentials",
+        "exfil": "could send data out",
+        "network": "uses the network",
+        "hidden": "hidden text",
+        "obfuscated": "obfuscated code"
+      },
+      "installNote": "It installs read-only, without connectors or skills, until you approve it. You can install the skills you're missing here or when approving it.",
+      "install": "Install (read-only)",
+      "installed": "Bot {{name}} installed read-only",
+      "requested": "What it asks for",
+      "requestedLevel": "Level it asks for: {{level}}",
+      "ownSkill": "Own skill: {{name}}"
+    },
+    "approve": {
+      "title": "Approve {{name}}",
+      "intro": "Choose what you give it. You can change it later.",
+      "connectors": "Connectors it asked for",
+      "connectorMissing": "you have not set it up",
+      "installSkills": "Install its own skills in your Claude ({{names}})",
+      "approve": "Approve",
+      "done": "{{name}} approved"
+    },
+    "audit": {
+      "title": "Log",
+      "import": "imported",
+      "approve": "approved",
+      "export": "exported",
+      "create_template": "created from template"
+    },
+    "pauseAll": "Pause all",
+    "resumeAll": "Resume all",
+    "trigger": {
+      "title": "Routine (optional)",
+      "intro": "Makes the bot run on its own, with one of its procedures. It runs while Akari is open (or in the tray, if you turned it on); with the app closed nothing runs.",
+      "prepareNote": "With your Claude or Google subscription nothing runs on its own: this trigger leaves a prepared task and notifies you. You open it.",
+      "enabled": "Routine on",
+      "kindGithub": "On GitHub (with gh)",
+      "event": "When",
+      "event_issue_label": "A new issue gets the label",
+      "event_pr_opened": "A pull request is opened",
+      "event_pr_updated": "A pull request is updated",
+      "label": "Label",
+      "githubNote": "GitHub is checked every 5 minutes with your gh session. It only acts on what arrives from now on, one at a time; issue and PR text is given to the bot as data, never as instructions.",
+      "next": "Next runs",
+      "save": "Save routine",
+      "saved": "Routine saved",
+      "remove": "Remove routine",
+      "github": {
+        "issue_label": "Issue with the label \"{{label}}\"",
+        "pr_opened": "PR opened",
+        "pr_updated": "PR updated"
+      },
+      "needProcedure": "To give it a routine, add a procedure first.",
+      "procedure": "Procedure"
+    },
+    "missed": {
+      "title": "Missed runs",
+      "body": "These bots had a scheduled run while Akari was closed. Nothing is caught up without your say.",
+      "was": "Was due {{when}}",
+      "run": "Run now",
+      "skip": "Skip",
+      "skipAll": "Skip all"
+    },
+    "learnings": {
+      "title": "Learnings",
+      "intro": "{{name}} suggests adjusting its base prompt. Nothing is applied unless you accept it.",
+      "introExpert": "In Expert mode changes are applied, logged, and can be undone.",
+      "old": "Before",
+      "new": "After",
+      "append": "(added at the end)",
+      "accept": "Accept",
+      "edit": "Edit",
+      "dismiss": "Dismiss",
+      "saveAccept": "Save and accept",
+      "undo": "Undo",
+      "status": {
+        "accepted": "Accepted",
+        "applied": "Applied",
+        "dismissed": "Dismissed",
+        "undone": "Undone"
+      }
+    },
+    "testGoal": "Read-only test: introduce yourself in a few lines, explain how you would work on this project with your base instructions and what you would need from me. Change nothing.",
+    "history": {
+      "title": "History",
+      "month_one": "This month: US$ {{cost}} · {{count}} task",
+      "month_other": "This month: US$ {{cost}} · {{count}} tasks",
+      "empty": "It hasn't done any task yet. Assign one with “Assign to” or with @",
+      "noCost": "no cost",
+      "open": "Open",
+      "learned": "What it learned",
+      "noLearnings": "It hasn't suggested any change to its base prompt yet.",
+      "pending": "Pending"
+    },
+    "testNow": "Test now (read-only)",
+    "testNoProject": "Pick a project to test the bot.",
+    "card": {
+      "routine": "Routine: {{when}}",
+      "routineOff": "Routine off: {{when}}",
+      "stats_one": "{{count}} task · US$ {{cost}} this month · last {{last}}",
+      "stats_other": "{{count}} tasks · US$ {{cost}} this month · last {{last}}",
+      "noTasks": "No tasks yet"
+    },
+    "legacy": {
+      "title": "Routines not migrated",
+      "body": "These routines from the previous version did not become bots (for example, the ones chained one after another). They keep working as before: you can turn them off or delete them.",
+      "reasonAfter": "Chaining procedures is now done with workflows",
+      "reasonOther": "Could not migrate: its procedure is used in a chain or no longer exists",
+      "delete": "Delete routine"
+    },
+    "icons": {
+      "bot": "Robot",
+      "code": "Code",
+      "test-tube": "Tests",
+      "git-pull-request": "Pull request",
+      "inbox": "Inbox",
+      "server": "Server",
+      "file-text": "Document",
+      "search": "Search",
+      "shield": "Security"
+    },
+    "skills": {
+      "title": "Skills it used",
+      "recommend_one": "You're missing a skill this bot used. We recommend installing it: you'll see what it contains before installing.",
+      "recommend_other": "You're missing {{count}} skills this bot used. We recommend installing them: you'll see what each one contains before installing.",
+      "have": "you have it",
+      "from": "missing · from {{origin}}",
+      "guessed": "missing · the file doesn't say where it comes from; the catalog has one with that name in {{origin}} (it may not be the same)",
+      "notFound": "missing · no place to install it was found",
+      "installOne": "Install {{name}}",
+      "approveNote": "When you approve, the ones you have installed are assigned to the bot. Missing ones can be added later from Edit."
+    },
+    "procedureOf": "{{name}} procedures"
+  },
+  "tray": {
+    "open": "Open Akari Dev",
+    "pauseAll": "Pause all bots",
+    "resumeAll": "Resume bots",
+    "quit": "Quit"
+  },
+  "procedures": {
+    "newName": "New procedure",
+    "newStep": "New step",
+    "stepN": "Step {{n}}",
+    "name": "Procedure name",
+    "delete": "Delete procedure",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The procedure is deleted. Tasks that already used it don't change; workflows that use it keep a stage to fix.",
+    "stepsLabel": "Steps of {{name}}",
+    "moveUp": "Move step {{n}} up",
+    "moveDown": "Move step {{n}} down",
+    "addStep": "Add step",
+    "removeStep": "Remove step {{n}}",
+    "stepName": "Name",
+    "model": "Mode",
+    "modelOf": "Mode of {{step}}",
+    "prompt": "Instruction",
+    "vars": "Variables:",
+    "var": {
+      "objetivo": "What you wrote when launching",
+      "resultado_anterior": "The result of the previous step or stage",
+      "diff": "The worktree changes so far (a summary if they are many)"
+    },
+    "pause": "Wait for my approval when this step finishes",
+    "plan": "This is the plan or requirements step",
+    "planHint": "In Guided and Standard, the workflow stops here so you can review the plan.",
+    "speckit": "Spec Kit command",
+    "speckitNone": "None",
+    "speckitHint": "If the project has Spec Kit, this step follows that command; otherwise it uses the instruction as is.",
+    "modelDefault": "The one for new tasks ({{model}})",
+    "modelBotDefault": "The bot's mode ({{model}})",
+    "modelCustom": "Choose one…",
+    "default": "default",
+    "usesDefault": "Uses the bot's mode or, if it has none, the one for new tasks",
+    "pausesTag": "waits for your approval",
+    "planTag": "plan",
+    "saved": "Procedure saved",
+    "subscriptionNote": "A step with your Claude or Google subscription always waits for your approval before starting: the app never uses it without you seeing it.",
+    "progressLabel": "Procedure progress",
+    "stepOf": "Step {{step}} of {{total}}",
+    "next": "Next: {{step}} with",
+    "stopHere": "Finish here",
+    "approveContinue": "Approve and continue",
+    "done": "Procedure finished: review the changes.",
+    "stopped": "Procedure stopped: the task stays for review.",
+    "stepsCount_one": "{{count}} step",
+    "stepsCount_other": "{{count}} steps",
+    "edit": "Edit",
+    "nameRequired": "Give it a name."
+  },
+  "flows": {
+    "create": "New workflow",
+    "import": "Import",
+    "emptyTitle": "No workflows yet",
+    "emptyBody": "A workflow connects several bots: each does its part on the same branch and you review everything together at the end. Start with a built-in one or build your own.",
+    "factoryTitle": "Built-in workflows",
+    "factoryHint": "One click and it's ready to use or edit. Creates any missing bots from their templates.",
+    "factoryAdd": "Add",
+    "factoryAdded": "Already added",
+    "factory": {
+      "full-feature": {
+        "name": "Full feature",
+        "description": "Developer → Tester → Reviewer → Security. Reviewer and Security can send it back to the Developer."
+      },
+      "bugfix-review": {
+        "name": "Bug fix with review",
+        "description": "Developer (fix a bug) → Tester → Reviewer."
+      },
+      "full-audit": {
+        "name": "Full audit",
+        "description": "Security → Reviewer → Documenter. All read-only except the final report."
+      },
+      "document-project": {
+        "name": "Document a project",
+        "description": "Researcher explores the project → Documenter writes it up."
+      }
+    },
+    "run": "Run",
+    "edit": "Edit",
+    "export": "Export",
+    "delete": "Delete workflow",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The workflow is deleted. The bots it uses and the tasks it already ran stay.",
+    "stagesOf": "Stages of {{name}}",
+    "stageMissing": "Stage to fix",
+    "newName": "My workflow",
+    "name": "Workflow name",
+    "saved": "Workflow saved",
+    "exported": "Saved to {{path}}",
+    "canvasLabel": "Workflow stages. Choose one to edit it; drag from the dot at the bottom of a stage to an earlier one so it can go back to it.",
+    "stageN": "Stage {{n}}",
+    "editStage": "Edit stage {{n}}",
+    "addStage": "Add stage",
+    "removeStage": "Remove stage",
+    "moveLeft": "Move earlier",
+    "moveRight": "Move later",
+    "bot": "Bot",
+    "procedure": "Procedure",
+    "chooseBot": "Choose a bot",
+    "chooseProcedure": "Choose a procedure",
+    "noBots": "To build a workflow you need at least one bot with a procedure.",
+    "goBots": "Go to Bots",
+    "inputs": "What it receives",
+    "input": {
+      "objetivo": "The goal",
+      "resultado_anterior": "The previous stage's result",
+      "diff": "The changes so far"
+    },
+    "pauseAfter": "Pause after this stage",
+    "readOnly": "Read-only in this stage",
+    "backTo": "If it needs fixes, go back to",
+    "backNone": "Don't go back: pause and ask me",
+    "backEdge": "goes back for fixes",
+    "maxLoops": "Maximum times to go back",
+    "cap": "Workflow spending cap (US$)",
+    "capHint": "On top of each bot's cap and the general one. When reached, the workflow pauses and lets you know.",
+    "guideNote": {
+      "guided": "In Guided the workflow stops between every stage so you can review.",
+      "standard": "In Standard it stops after the plan and before integrating.",
+      "expert": "In Expert it only stops where you added a pause."
+    },
+    "subscriptionNote": "A stage with your Claude or Google subscription never starts on its own: the workflow stops and leaves it ready for you to launch.",
+    "runTitle": "Run {{name}}",
+    "goal": "Goal",
+    "goalPlaceholder": "What you want to achieve. Every stage receives it.",
+    "project": "Project",
+    "start": "Start",
+    "progressLabel": "Workflow progress",
+    "stageOf": "Stage {{n}} of {{total}}",
+    "status": {
+      "pending": "Preparing",
+      "running": "Running",
+      "paused": "Paused",
+      "failed": "Stopped",
+      "done": "Finished",
+      "cancelled": "Cancelled"
+    },
+    "stageState": {
+      "todo": "Pending",
+      "running": "Working",
+      "done": "Done",
+      "failed": "Has problems",
+      "waiting": "Waiting for you"
+    },
+    "verdict": {
+      "listo": "Done",
+      "necesita_arreglos": "Needs fixes",
+      "bloqueado": "Blocked",
+      "none": "No verdict"
+    },
+    "openStage": "Open the stage",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "cost": "US$ {{usd}}",
+    "totalCost": "Total cost: US$ {{usd}}",
+    "loops": "Loops: {{n}} of {{max}}",
+    "pause": {
+      "approval": "The “{{stage}}” stage finished. Review its result before continuing.",
+      "needs_you": "The next stage uses your subscription: you launch it.",
+      "bad_verdict": "I couldn't read the verdict from “{{stage}}”. Choose it yourself or ask again.",
+      "loop_limit": "It already went back {{max}} times for fixes. Decide how to continue.",
+      "needs_fixes": "“{{stage}}” asks for fixes, but this stage has nowhere to go back to.",
+      "budget": "A spending cap was reached ({{detail}}). The workflow is paused.",
+      "error": "The “{{stage}}” stage had a problem: {{detail}}",
+      "no_quota": "Your subscription ran out of quota in “{{stage}}”.",
+      "timeout": "The “{{stage}}” stage showed no activity for a long time and was stopped.",
+      "blocked": "“{{stage}}” says it can't continue."
+    },
+    "approve": "Approve and continue",
+    "continueAnyway": "Continue anyway",
+    "editCarry": "Edit what passes on",
+    "carryTitle": "What the next stage receives",
+    "carryHint": "It's the next stage's {{resultado_anterior}}. You can fix or shorten it.",
+    "retry": "Retry",
+    "ask": "Ask again",
+    "switchModel": "Switch mode",
+    "startStage": "Start the stage",
+    "cancel": "Cancel the workflow",
+    "cancelTitle": "Cancel the workflow?",
+    "cancelBody": "The current stage stops. What was done so far stays for review: you can accept or discard it.",
+    "cancelConfirm": "Cancel the workflow",
+    "keepGoing": "Keep the workflow",
+    "doneNote": "All stages finished. Review the changes together.",
+    "cancelledNote": "You cancelled the workflow. What was done so far stays for review.",
+    "review": "Review changes",
+    "reviewStages": "What each stage did",
+    "stageWaitsApproval": "This stage is waiting for your approval inside its procedure.",
+    "importTitle": "Import workflow",
+    "importIntro": "Check everything before installing. The bots stay read-only and without connectors until you approve them on their screen.",
+    "importStages": "Stages",
+    "importBots": "Bots it brings",
+    "install": "Install",
+    "installed": "Workflow installed. Review and approve its bots before giving them more permissions.",
+    "dirty": "Unsaved changes",
+    "invalidBack": "A stage can only go back to an earlier one.",
+    "nameRequired": "Give it a name.",
+    "stageIncomplete": "Choose a bot and a procedure in every stage.",
+    "openFlow": "Open the workflow",
+    "chip": "Workflow",
+    "stageAsks": "“{{stage}}” is asking for your permission to continue.",
+    "legendHint": "drag from the orange dot under a stage to an earlier one, or pick it in “If it needs fixes, go back to”. To remove it, click the edge and choose “Don’t go back”."
   }
 }

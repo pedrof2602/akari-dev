@@ -12,11 +12,13 @@ import { CommandPalette } from './components/CommandPalette'
 import { TasksScreen } from './screens/TasksScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
-import { RecipesScreen } from './screens/RecipesScreen'
+import { FlowsScreen } from './screens/FlowsScreen'
+import { BotsScreen } from './screens/BotsScreen'
 import { SkillsScreen } from './screens/SkillsScreen'
 import { Spinner } from './components/ui'
 import { WindowControls, useWindowState } from './components/chrome'
 import { updateSettings } from './lib'
+import { MissedDialog } from './components/MissedDialog'
 
 interface Bootstrap {
   settings: Settings
@@ -57,6 +59,9 @@ export function App() {
       on<string>('nav:openTask', (id) => openTask(id)),
       on<{ spentUsd: number; budgetUsd: number }>('app:budget', ({ spentUsd, budgetUsd }) =>
         toast({ kind: 'info', text: i18n.t('budget.warn80', { spent: spentUsd.toFixed(2), budget: budgetUsd }), actions: [{ label: i18n.t('budget.change'), run: () => setState({ view: 'settings', settingsTab: 'budget' }) }] })
+      ),
+      on<{ id: string; name: string }>('bots:paused', ({ name }) =>
+        toast({ kind: 'info', text: i18n.t('bots.pausedToast', { name }), actions: [{ label: i18n.t('bots.pausedOpen'), run: () => setState({ view: 'bots' }) }] }, 0)
       ),
       on<{ ok: boolean }>('app:envReady', ({ ok }) => setState({ shellEnvOk: ok })),
       on<{ taskId: string; stale: boolean }>('task:stale', ({ taskId, stale }) => setState((s) => ({ stale: { ...s.stale, [taskId]: stale } }))),
@@ -155,9 +160,10 @@ export function App() {
         </div>
       )}
       <main className="content" id="main">
-        {view === 'settings' ? <SettingsScreen /> : view === 'recipes' ? <RecipesScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
+        {view === 'settings' ? <SettingsScreen /> : view === 'flows' ? <FlowsScreen /> : view === 'bots' ? <BotsScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
       </main>
       <Toasts />
+      <MissedDialog />
       {paletteOpen && <CommandPalette />}
     </div>
   )

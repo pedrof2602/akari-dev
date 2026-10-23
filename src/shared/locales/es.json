@@ -21,11 +21,12 @@
     "active": "Tareas activas",
     "review": "Para revisar",
     "history": "Historial",
-    "recipes": "Recetas",
     "skills": "Habilidades",
     "settings": "Ajustes",
     "tasks": "Tareas",
-    "library": "Biblioteca"
+    "library": "Biblioteca",
+    "bots": "Bots",
+    "flows": "Flujos de trabajo"
   },
   "main": {
     "noProjectTitle": "Elegí una carpeta para empezar",
@@ -38,8 +39,6 @@
   "composer": {
     "label": "Nueva tarea",
     "placeholder": "¿Qué querés construir?",
-    "recipe": "Receta",
-    "noRecipe": "Sin receta",
     "fromIssue": "Desde un issue",
     "start": "Empezar",
     "toStart": "para empezar",
@@ -47,7 +46,14 @@
     "baseBranch": "Salir de la rama",
     "currentBranch": "Rama actual",
     "noProject": "Agregá un proyecto desde la barra lateral para crear tareas.",
-    "modelLabel": "Modelo"
+    "modelLabel": "Modelo",
+    "assignTo": "Asignar a",
+    "noFlow": "Sin flujo",
+    "procedure": "Procedimiento",
+    "noProcedure": "Sin procedimiento",
+    "flowHint": "Corre las etapas de «{{name}}» una tras otra, en la misma copia. Al final revisás todo junto.",
+    "mentionHint": "Escribí @ y el nombre de un bot para dársela a él.",
+    "flowAndBot": "Elegiste un flujo: sus etapas ya tienen bots. Sacá la @mención o elegí «Sin flujo»."
   },
   "status": {
     "preparing": "Preparando",
@@ -64,7 +70,8 @@
     "merged": "Integrada",
     "pr_open": "PR abierto",
     "discarded": "Descartada",
-    "approximate": "estado aproximado"
+    "approximate": "estado aproximado",
+    "prepared": "Preparada"
   },
   "risk": {
     "safe": "seguro",
@@ -97,10 +104,6 @@
   },
   "help": {
     "whatIsThis": "¿Qué es esto?",
-    "recipe": {
-      "title": "Receta",
-      "body": "Una secuencia de pasos, cada uno con su modelo. Por ejemplo: planificar con Opus, construir con un modelo barato de OpenRouter y revisar con uno de ChatGPT."
-    },
     "skill": {
       "title": "Habilidad",
       "body": "Instrucciones extra que Claude Code carga cuando le sirven (una carpeta con un SKILL.md). Se instalan en ~/.claude/skills."
@@ -120,6 +123,14 @@
     "model": {
       "title": "Modelo",
       "body": "Con qué modelo trabaja la tarea. Los de Claude y ChatGPT usan tu suscripción: Claude corre en una terminal interactiva donde aprobás vos. Los de OpenRouter se pagan por uso con tu key y piden permiso con botones. El esfuerzo es cuánto piensa el modelo antes de actuar: más esfuerzo, mejores resultados en lo difícil, pero más lento y caro."
+    },
+    "flow": {
+      "title": "Flujo de trabajo",
+      "body": "Una cadena de bots: cada etapa es un bot haciendo uno de sus procedimientos (por ejemplo Desarrollador → Tester → Revisor). Todas trabajan en la misma rama y al final revisás una sola vez."
+    },
+    "procedure": {
+      "title": "Procedimiento",
+      "body": "Lo que un bot sabe hacer: una lista de pasos del mismo bot, cada uno con su instrucción y su modo. Si el trabajo cambia de rol (otro bot, otros permisos), usá un flujo."
     }
   },
   "guide": {
@@ -189,7 +200,10 @@
     "switchModelTitle": "Cambiar de modelo",
     "switchModelBody": "La tarea sigue en la misma copia; el nuevo agente arranca con un resumen de lo hecho.",
     "switchModelSame": "La tarea sigue en la misma conversación, con el modelo nuevo.",
-    "switchModelConfirm": "Cambiar"
+    "switchModelConfirm": "Cambiar",
+    "startPrepared": "Empezar",
+    "preparedTitle": "Esta tarea está preparada",
+    "preparedBody": "Un disparador la dejó lista, pero no arrancó nada: con tu suscripción las cosas no corren solas. Cuando quieras, empezala y {{name}} trabaja con tu aprobación."
   },
   "chat": {
     "placeholder": "Escribile al agente…",
@@ -286,7 +300,8 @@
     "prBlocked": {
       "no_remote": "El repo no tiene remoto: solo se puede integrar local.",
       "not_github": "El remoto no es de GitHub.",
-      "gh_not_logged": "GitHub no está conectado"
+      "gh_not_logged": "GitHub no está conectado",
+      "not_git": "Esta carpeta no usa git."
     },
     "configureGithub": "Configurar GitHub",
     "noGithubBody": "Conectá GitHub en Ajustes > Cuentas para abrir pull requests.",
@@ -309,7 +324,16 @@
     "prFailedTitle": "No pude crear el pull request",
     "copyCommand": "Copiar comando",
     "noChangesTitle": "Esta tarea no tiene cambios",
-    "noChangesBody": "No hay nada para integrar. Podés seguir trabajando o cerrarla."
+    "noChangesBody": "No hay nada para integrar. Podés seguir trabajando o cerrarla.",
+    "applyAccept": "Aplicar a mi carpeta",
+    "applyTitle": "Aplicar los cambios",
+    "applyChoice": "Aplicar a tu carpeta",
+    "applyBody": "Copia {{count}} archivos de la copia de trabajo a tu carpeta. Si alguno cambió en tu carpeta desde que se hizo la copia, no se toca nada.",
+    "applied": "Cambios aplicados a tu carpeta",
+    "applySkipped": "No se aplicaron (son enlaces simbólicos): {{files}}",
+    "copyConflictTitle": "Cambiaron {{count}} archivos en tu carpeta",
+    "copyConflictBody": "Estos archivos ya no están como cuando se hizo la copia, así que no se aplicó nada. Revisalos y volvé a pedirle al bot, o descartá la tarea.",
+    "report": "Informe de {{name}}"
   },
   "result": {
     "merged": "Integrada en tu rama · commit {{commit}}",
@@ -356,7 +380,8 @@
     "askAgentMessage": "Lo último falló. Revisá el error, arreglalo y seguí con el objetivo.",
     "goBack": "Volver al estado anterior",
     "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
-    "budgetBody": "Para seguir este mes, confirmalo. También podés cambiar el tope o seguir con un modelo de tu suscripción."
+    "budgetBody": "Para seguir este mes, confirmalo. También podés cambiar el tope o seguir con un modelo de tu suscripción.",
+    "interrupted": "se interrumpió (por ejemplo, porque se cerró la app)"
   },
   "errors": {
     "unexpected": "Algo salió mal. Probá de nuevo.",
@@ -384,29 +409,58 @@
     "fix": {
       "general": "Elegir editor",
       "accounts": "Ir a Cuentas",
-      "advanced": "Ir a Ajustes avanzados",
-      "recipes": "Revisar las recetas"
+      "advanced": "Ir a Ajustes avanzados"
     },
     "no_model": "Elegí un modelo de OpenRouter para esta tarea.",
     "skill_bad_url": "Esa URL no es de un repo de GitHub (https://github.com/dueño/repo).",
     "skill_clone_failed": "No pude bajar el repo. ¿Es público y existe?",
-    "skill_not_found": "No encontré ningún SKILL.md en esa carpeta.",
+    "skill_not_found": "No encontré ningún SKILL.md ni skill.md en esa carpeta.",
     "skill_bad_name": "El nombre de la habilidad no sirve como nombre de carpeta.",
     "skill_symlink": "La habilidad tiene enlaces simbólicos ({{detail}}): no la instalo porque podrían apuntar fuera de la carpeta.",
-    "skill_too_big": "La habilidad es demasiado grande (más de 200 archivos o 5 MB).",
+    "skill_too_big": "La habilidad es demasiado grande (más de 2000 archivos o 100 MB).",
     "skill_preview_expired": "La vista previa venció. Abrila de nuevo.",
     "skill_exists": "Ya hay una habilidad llamada {{detail}} que no instaló la app.",
     "skill_not_managed": "Esa habilidad no la instaló la app: manejala desde ~/.claude/skills.",
+    "skill_not_own": "Esa habilidad no la creaste con la app: no se puede editar desde acá.",
     "skill_duplicate": "Hay dos habilidades llamadas {{detail}} en el repo: instalo solo la primera.",
     "skill_unreadable": "No pude leer esta habilidad.",
-    "recipe_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en Ajustes > Recetas o Cuentas.",
-    "recipe_not_found": "No encontré esa receta.",
-    "recipe_not_waiting": "La receta no está esperando tu aprobación.",
     "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
     "attachment_type": "Solo se pueden adjuntar imágenes PNG, JPEG, GIF o WebP.",
     "attachment_size": "La imagen pesa más de 10 MB.",
     "attachment_missing": "No encontré la imagen adjunta ({{detail}}). Volvé a adjuntarla.",
-    "routine_claude": "Una rutina no puede arrancar con tu suscripción de Claude o de Google: se usa siempre con tu aprobación. Elegí otro modelo para el primer paso."
+    "bot_not_found": "No encuentro ese bot.",
+    "bot_paused": "El bot {{detail}} está en pausa. Reanudalo desde Bots para usarlo.",
+    "bot_not_in_project": "Ese bot es de otro proyecto.",
+    "bot_name_taken": "Ya hay un bot con ese nombre: usá otro.",
+    "bot_name_invalid": "El nombre del bot necesita letras o números.",
+    "multiple_bots": "Una tarea tiene un solo bot. Dejá una sola mención o creá otra tarea.",
+    "bot_cap_reached": "El bot {{detail}} llegó a su tope del mes y quedó en pausa. Subí el tope o reanudalo desde Bots.",
+    "bot_unapproved_agent": "El bot {{detail}} todavía no está aprobado y este agente carga tus conectores globales. Aprobalo desde Bots o usá otro agente.",
+    "not_git_bot_only": "Esta carpeta no tiene git: solo un bot puede trabajar en ella. Asigná la tarea a un bot.",
+    "folder_too_big": "La carpeta es demasiado grande para copiarla (máximo {{detail}}).",
+    "copy_conflict": "Estos archivos cambiaron en tu carpeta desde que se hizo la copia, así que no se aplicó nada:\n{{detail}}",
+    "bot_file_invalid": "Ese archivo no es un bot de Akari Dev válido.",
+    "preview_expired": "La vista previa venció: elegí el archivo de nuevo.",
+    "bot_not_pending": "Este bot no tiene nada pendiente de aprobar.",
+    "template_not_found": "No encuentro esa plantilla.",
+    "not_prepared": "Esa tarea ya no está preparada.",
+    "learning_not_found": "No encuentro ese aprendizaje.",
+    "learning_stale": "Ese ajuste ya no se puede aplicar: el prompt base cambió.",
+    "gh_failed": "No pude consultar GitHub con gh. Revisá que hayas iniciado sesión.",
+    "skipped": "Se salteó una ejecución perdida.",
+    "procedure_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en el procedimiento del bot o en Cuentas.",
+    "procedure_not_found": "No encontré ese procedimiento.",
+    "procedure_not_waiting": "El procedimiento no está esperando tu aprobación.",
+    "flow_not_found": "No encontré ese flujo.",
+    "flow_stage_missing": "Una etapa usa un bot o un procedimiento que ya no existe ({{detail}}). Editá el flujo.",
+    "flow_bot_not_here": "El bot «{{detail}}» no está disponible en este proyecto.",
+    "flow_needs_git": "Los flujos necesitan un repositorio git: cada etapa deja su commit en la rama.",
+    "flow_invalid": "El flujo no es válido: {{detail}}",
+    "flow_not_paused": "El flujo no está esperando nada de vos.",
+    "flow_task": "Esta tarea es de un flujo: la trabajan sus etapas.",
+    "flow_stage_task": "Esta etapa es parte de un flujo: se revisa y se acepta el flujo entero.",
+    "flow_running": "El flujo sigue en curso: cancelalo antes de aceptarlo.",
+    "flow_file_invalid": "Ese archivo no es un flujo de Akari Dev válido."
   },
   "project": {
     "init": {
@@ -418,7 +472,9 @@
       "gitignore": "Se crea un .gitignore con node_modules/ y .env.",
       "secretsTitle": "Hay archivos que parecen secretos",
       "bigTitle": "Hay archivos de más de 50 MB",
-      "confirm": "Inicializar"
+      "confirm": "Inicializar",
+      "noGit": "Usar sin git (solo bots)",
+      "noGitNote": "Sin git, solo un bot puede trabajar acá: lo hace sobre una copia y vos decidís qué cambios aplicar a tu carpeta."
     }
   },
   "issues": {
@@ -552,8 +608,7 @@
       "accounts": "Cuentas",
       "models": "Modelos",
       "budget": "Presupuesto y uso",
-      "advanced": "Ajustes avanzados",
-      "recipes": "Recetas"
+      "advanced": "Ajustes avanzados"
     },
     "guide": "Nivel de guía",
     "guideHint": "Cambia cuánto se explica, nunca las confirmaciones.",
@@ -586,6 +641,17 @@
       "yellow": "Amarillo",
       "green": "Verde",
       "graphite": "Grafito"
+    },
+    "tray": "Seguir en la bandeja del sistema",
+    "trayHint": "Al cerrar la ventana, Akari queda en la bandeja y los bots con rutina siguen corriendo. Apagada por defecto. Si abrís Akari de nuevo desde el lanzador, vuelve la ventana.",
+    "trayNoHost": "No veo una bandeja del sistema en este escritorio: por ahora cerrar la ventana cierra Akari. En GNOME activá la extensión AppIndicator; en KDE viene de fábrica.",
+    "migration": {
+      "title": "Migración a procedimientos y flujos",
+      "hint": "Lo que tenías guardado pasó a ser procedimientos de bots. Antes de migrar se guardó un respaldo de la base junto a ella.",
+      "moved": "Pasaron al bot «General»: {{names}}. Podés renombrarlo, moverlo o repartir sus procedimientos.",
+      "kept": "Siguen en sus bots: {{names}}.",
+      "builtin_unchanged": "«{{name}}» no se migró: era una plantilla sin cambios; su equivalente está en los procedimientos del Desarrollador.",
+      "builtin_hidden": "«{{name}}» no se migró: la habías ocultado."
     }
   },
   "models": {
@@ -640,6 +706,8 @@
     },
     "apiTitle": "Tareas con OpenRouter o API key",
     "apiSkills": "Corren con una configuración de Claude Code aparte, que no ve tu sesión de la suscripción. Igual usan tus habilidades de ~/.claude/skills (menos las de tu cuenta de claude.ai).",
+    "googleSkip": "Saltear permisos",
+    "googleSkipHint": "Las tareas de Google arrancan con --dangerously-skip-permissions: agy ejecuta comandos y edita archivos sin pedir aprobación. Los bots siguen con su propio nivel.",
     "shareMcp": "Usar mis MCP también",
     "shareMcpHint": "Les pasa tus servidores MCP de Claude Code (por ejemplo Context7). Lo que devuelvan se manda al modelo de OpenRouter o de la API: activalo solo si estás de acuerdo con eso.",
     "newTask": "Modelo para tareas nuevas",
@@ -647,7 +715,7 @@
     "newTaskLast": "Recordar el último que usé",
     "newTaskFixed": "Siempre este:",
     "noQuota": "Si tu suscripción se queda sin cupo",
-    "noQuotaHint": "Vale para Claude y ChatGPT, en tareas y en cada paso de una receta. La tarea sigue en la misma copia, con un resumen de lo hecho.",
+    "noQuotaHint": "Vale para Claude y ChatGPT, en tareas y en cada paso de un procedimiento. La tarea sigue en la misma copia, con un resumen de lo hecho.",
     "noQuotaAsk": "Esperar y preguntarme",
     "noQuotaSwitch": "Seguir sola con:",
     "noQuotaPick": "Elegí el modelo con el que seguir; sin modelo, la tarea espera como con \"Preguntarme\".",
@@ -709,61 +777,6 @@
     "wipeType": "Escribí BORRAR para confirmar",
     "wipeConfirm": "Borrar todo"
   },
-  "recipes": {
-    "builtin": {
-      "plan-build-review": "Planificar → Construir → Revisar",
-      "fix-bug": "Arreglar bug"
-    },
-    "create": "Nueva receta",
-    "emptyTitle": "Todavía no hay recetas",
-    "emptyBody": "Una receta encadena pasos sobre la misma tarea, cada uno con su modelo.",
-    "stepsOf": "Pasos de {{name}}",
-    "customize": "Personalizar",
-    "use": "Usar receta",
-    "newName": "Mi receta",
-    "newStep": "Nuevo paso",
-    "stepN": "Paso {{n}}",
-    "name": "Nombre de la receta",
-    "restore": "Restaurar la original",
-    "delete": "Borrar receta",
-    "deleteTitle": "¿Borrar {{name}}?",
-    "deleteBody": "Se borra la receta. Las tareas que ya la usaron no cambian.",
-    "canvasLabel": "Pasos de la receta",
-    "editStep": "Editar el paso {{n}}",
-    "moveLeft": "Mover antes",
-    "moveRight": "Mover después",
-    "addStep": "Agregar paso",
-    "removeStep": "Quitar paso",
-    "stepName": "Nombre",
-    "step": "Paso",
-    "model": "Modelo",
-    "when": "Al terminar",
-    "modelOf": "Modelo de {{step}}",
-    "whenOf": "Al terminar {{step}}",
-    "prompt": "Qué le pide al agente",
-    "vars": "Variables:",
-    "var": {
-      "objetivo": "Lo que escribiste en la caja de tarea",
-      "resultado_anterior": "La última respuesta del paso anterior",
-      "diff": "Los cambios hechos hasta ahora"
-    },
-    "modelDefault": "El de tareas nuevas ({{model}})",
-    "modelCustom": "Elegir uno…",
-    "default": "por defecto",
-    "usesDefault": "Usa el modelo para tareas nuevas (Ajustes > Modelos)",
-    "runSolo": "Sigue sola",
-    "runInteractive": "Espera mi aprobación",
-    "saved": "Receta guardada",
-    "settingsIntro": "Qué modelo usa cada paso y si al terminar sigue sola o espera tu aprobación. Los pasos en \"El de tareas nuevas\" siguen lo que elijas en Modelos, incluido el respaldo cuando tu suscripción se queda sin cupo. Para cambiar nombres, textos o pasos, usá Personalizar en Recetas.",
-    "subscriptionNote": "Un paso con tu suscripción de Claude siempre espera tu aprobación antes de arrancar: la app nunca la usa sin que lo veas.",
-    "progressLabel": "Progreso de la receta",
-    "stepOf": "Paso {{step}} de {{total}}",
-    "next": "Sigue: {{step}} con",
-    "stopHere": "Terminar acá",
-    "approveContinue": "Aprobar y continuar",
-    "done": "Receta terminada: revisá los cambios.",
-    "stopped": "Receta detenida: la tarea queda para revisar."
-  },
   "notify": {
     "needs_approval": {
       "title": "Una tarea necesita tu aprobación"
@@ -776,6 +789,12 @@
     },
     "no_quota": {
       "title": "Una tarea se quedó sin cupo"
+    },
+    "botPaused": {
+      "title": "Un bot se pausó: llegó a su tope"
+    },
+    "prepared": {
+      "title": "Una tarea preparada te espera"
     }
   },
   "quit": {
@@ -794,6 +813,18 @@
     },
     "search": "Buscar habilidades (tests, debugging, frontend…)",
     "searching": "Buscando…",
+    "create": "Crear habilidad",
+    "edit": "Editar",
+    "editTitle": "Editar {{name}}",
+    "mine": "Creada por vos",
+    "nameLabel": "Nombre",
+    "nameHint": "Letras, números, puntos, guiones y guiones bajos. Es el nombre de la carpeta y del comando /nombre; después no se puede cambiar.",
+    "descriptionLabel": "Descripción",
+    "descriptionHint": "Una línea: le dice a Claude cuándo usar la habilidad.",
+    "bodyLabel": "Instrucciones",
+    "bodyHint": "Lo que Claude tiene que hacer cuando use la habilidad (es el contenido del SKILL.md).",
+    "created": "{{name}} creada",
+    "saved": "{{name}} guardada",
     "fromGitHub": "Agregar desde GitHub",
     "catalogDown": "No pude conectar con el catálogo de claudeskills.info: muestro una lista local. También podés agregar una desde GitHub.",
     "noResults": "No encontré habilidades con esa búsqueda",
@@ -813,7 +844,7 @@
     "enabledNamed": "{{name}} activa",
     "uninstall": "Desinstalar",
     "uninstallTitle": "¿Desinstalar {{name}}?",
-    "uninstallBody": "Se borra la carpeta de la habilidad. Claude Code deja de usarla. Podés volver a agregarla cuando quieras.",
+    "uninstallBody": "Se borra la carpeta de la habilidad. Claude Code deja de usarla. Si la app instaló sus dependencias (pipx, uv o npm), también se desinstalan. Podés volver a agregarla cuando quieras.",
     "uninstalled": "{{name}} desinstalada",
     "whereNote": "Se instalan en ~/.claude/skills, así que Claude Code también las usa fuera de la app. Desactivar una la mueve a los datos de la app sin borrarla.",
     "urlLabel": "URL del repo o de la carpeta",
@@ -843,7 +874,18 @@
     "filesTitle_other": "{{count}} archivos",
     "script": "script",
     "scriptsNote": "Los scripts no se ejecutan al instalar. Claude Code puede usarlos después, pidiéndote permiso como con cualquier comando.",
-    "installNote": "Se copia la carpeta a ~/.claude/skills tal como está. No se ejecuta nada.",
+    "installNote": "Se copia la carpeta a ~/.claude/skills tal como está. No se ejecuta nada salvo que marques abajo el paso de dependencias.",
+    "setupNote": "Este repo pide instalar dependencias. Solo corre si lo marcás, con tus permisos: es código de un tercero.",
+    "runSetup": "También ejecutar este comando al instalar.",
+    "setupOk": "Dependencias de {{name}} instaladas.",
+    "setupFailed": "Falló el paso de dependencias de {{name}}. La habilidad quedó instalada.",
+    "toolMissing": "Falta {{tool}} en este equipo para ese paso.",
+    "toolInstall": "Instalar {{tool}}",
+    "toolNote": "Usa el gestor de paquetes del sistema. El sistema te pide la contraseña en su propia ventana; la app no la ve.",
+    "toolManual": "No sé cómo instalar {{tool}} en tu sistema: instalalo a mano y volvé a abrir esta vista.",
+    "toolOk": "{{tool}} instalado.",
+    "toolFailed": "No se pudo instalar {{tool}}.",
+    "undoFailed": "{{name}} se borró, pero no pude deshacer su paso de dependencias.",
     "acceptRisk": "Leí los avisos y quiero instalarla igual.",
     "install": "Instalar en Claude Code",
     "update": "Actualizar",
@@ -917,29 +959,485 @@
     "max": "Hasta {{count}} imágenes por mensaje."
   },
   "routines": {
-    "heading": "Automatizar",
-    "add": "Agregar rutina",
-    "empty": "Sin rutinas: esta receta corre solo cuando la usás vos.",
-    "title": "Rutina de {{name}}",
     "project": "Proyecto",
     "goal": "Objetivo de cada corrida",
     "when": "Cuándo",
     "kindAt": "Días y hora",
     "kindEvery": "Cada tantas horas",
-    "kindAfter": "Después de otra receta",
     "days": "Días de la semana",
     "at": "Hora",
     "hours": "Cada (horas)",
-    "afterRecipe": "Después de",
     "everyDay": "Todos los días",
     "everyN": "Cada {{n}} h",
     "afterName": "Después de {{name}}",
-    "next": "próxima: {{when}}",
     "lastError": "No pudo arrancar: {{error}}",
     "enabledNamed": "Rutina {{name}} activada",
-    "delete": "Borrar rutina",
-    "claudeFirst": "El primer paso de esta receta usa tu suscripción de Claude. Una rutina arranca sola, y la app nunca usa tu suscripción sin que lo veas: elegí otro modelo para ese paso en Ajustes > Recetas.",
-    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises.",
-    "afterNote": "Arranca cuando termina la otra receta en el mismo proyecto, y su primer paso recibe el resultado en la variable resultado_anterior. Las cadenas se cortan a los 5 eslabones."
+    "openNote": "Corre solo con la app abierta. Lo que caiga con la app cerrada no se recupera. Las tareas quedan para que las revises."
+  },
+  "bots": {
+    "pausedTag": "en pausa",
+    "assignedTo": "Se asignará a {{name}}",
+    "oneBotPerTask": "Una tarea tiene un solo bot. Para encadenar bots, usá un flujo de trabajo.",
+    "mentionLabel": "Bots",
+    "receivedButton": "Qué recibió",
+    "degradeLabel": "Limitaciones de este agente",
+    "autonomy": {
+      "read": "Solo lectura",
+      "readHint": "Mira y te deja un informe; no cambia nada.",
+      "ask": "Propone y pregunta",
+      "askHint": "Antes de cada cambio o comando te pide permiso.",
+      "auto": "Autónomo dentro de su carpeta",
+      "autoHint": "Edita archivos de su carpeta solo; todo lo que sale de ella te lo pregunta."
+    },
+    "degrade": {
+      "codex_ask": "Codex no puede preguntar en vivo: este bot corre en solo lectura.",
+      "codex_blocks": "Codex no pregunta: lo que sale de su carpeta se bloquea en lugar de pedirte permiso.",
+      "skills_unsupported": "Este agente no usa habilidades: las del bot no se aplican.",
+      "connectors_unsupported": "Este agente no usa conectores: los del bot no se aplican.",
+      "connectors_global": "Este agente carga los conectores de su configuración global y no se pueden apagar para un bot."
+    },
+    "received": {
+      "title": "Lo que recibió {{name}}",
+      "prompt": "Prompt base",
+      "permissions": "Permisos",
+      "alwaysAsk": "Comandos en tu compu, carpetas ajenas y conectores externos te piden aprobación cada vez. Nunca hace merge, push ni pull request.",
+      "skills": "Habilidades",
+      "connectors": "Conectores",
+      "memory": "Memoria",
+      "none": "Ninguna"
+    },
+    "pausedToast": "El bot {{name}} llegó a su tope y quedó en pausa.",
+    "pausedOpen": "Ver bots",
+    "errorTitle": "No pude cargar los bots",
+    "errorBody": "Probá de nuevo. Tus bots siguen guardados.",
+    "emptyTitle": "Todavía no tenés bots",
+    "emptyBody": "Un bot es un especialista (Tester, Revisor, Infra…) al que le asignás tareas concretas.",
+    "status": {
+      "paused": "En pausa",
+      "pausedBudget": "En pausa: llegó a su tope",
+      "unapproved": "Sin aprobar"
+    },
+    "scopeGlobal": "Todos los proyectos",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "delete": "Borrar",
+    "deleteTitle": "¿Borrar a {{name}}?",
+    "deleteBody": "Se borran el bot, su disparador y sus procedimientos. Las tareas que ya hizo se quedan. Los flujos que lo usan quedan con una etapa para arreglar.",
+    "new": "Nuevo bot",
+    "edit": "Editar",
+    "export": "Exportar",
+    "emptyAction": "Crear mi primer bot",
+    "scopeProject": "Solo en {{name}}",
+    "exported": "Bot exportado en {{path}}",
+    "exportedRedacted": "Se tacharon {{count}} cosas que parecían claves o tokens.",
+    "created": "Bot {{name}} creado. Ya lo podés usar.",
+    "create": {
+      "title": "Nuevo bot",
+      "scopeHint": "Elegí si es para todos tus proyectos o solo para uno.",
+      "fromTemplate": "Empezá desde una plantilla",
+      "templateHint": "Un clic y queda listo para usar; después lo podés editar.",
+      "describe": "O describilo con tus palabras",
+      "describePlaceholder": "Ej.: un bot que revise mis pull requests y me diga qué arreglar primero",
+      "propose": "Proponer un bot",
+      "blank": "Empezar en blanco",
+      "draftModel": "Propuesta de un modelo: revisá y ajustá antes de guardar.",
+      "draftTemplate": "Sin key de OpenRouter te propongo la plantilla más parecida: {{name}}. Ajustala antes de guardar."
+    },
+    "editor": {
+      "newTitle": "Nuevo bot",
+      "saved": "Bot guardado",
+      "name": "Nombre",
+      "nameRequired": "Poné un nombre.",
+      "nameHint": "Es lo que escribís después de @ para llamarlo.",
+      "icon": "Ícono",
+      "description": "Descripción",
+      "scope": "Dónde se usa",
+      "prompt": "Prompt base",
+      "promptRequired": "Contale al bot qué hace y cómo.",
+      "promptHint": "Quién es el bot, cómo trabaja y qué nunca debe hacer. Va al principio de cada tarea.",
+      "mode": "Modo sugerido",
+      "modeNone": "El modelo de las tareas nuevas",
+      "modeCustom": "Elegir un modelo",
+      "modeHintSubscription": "Con tu suscripción de Claude o de Google nada corre solo: si el bot tiene un disparador, deja una tarea preparada y la abrís vos.",
+      "modeHintCodex": "Codex puede correr solo con tu cuenta de ChatGPT, con un tope bajo de ejecuciones por mes. Revisá los términos de OpenAI para uso desatendido.",
+      "modeHintApi": "Con tu key puede correr solo y respeta los topes de gasto.",
+      "autonomy": "Autonomía",
+      "skills": "Habilidades",
+      "skillsNone": "Todavía no tenés habilidades instaladas.",
+      "connectors": "Conectores (MCP)",
+      "connectorsNone": "No tenés conectores MCP configurados.",
+      "connectorsHint": "Cada uso de un conector te pide aprobación.",
+      "cap": "Tope de gasto mensual (US$)",
+      "capHint": "Al llegar, el bot se pausa y te avisa. Vacío = sin tope propio (el general sigue valiendo).",
+      "codexCap": "Ejecuciones desatendidas de Codex por mes (vacío = 10)",
+      "web": "Permitir herramientas web (siguen pidiendo aprobación)",
+      "saveFirst": "Guardá el bot para agregarle procedimientos.",
+      "procedures": "Procedimientos",
+      "proceduresHint": "Lo que este bot sabe hacer, paso a paso. Heredan su prompt base, habilidades, permisos y memoria; cada paso puede usar otro modo.",
+      "addProcedure": "Agregar procedimiento",
+      "noProcedures": "Todavía no tiene procedimientos."
+    },
+    "pending": {
+      "title": "Importado: todavía sin aprobar",
+      "body": "Corre en solo lectura y sin conectores ni habilidades hasta que lo apruebes.",
+      "review": "Revisar y aprobar"
+    },
+    "import": {
+      "button": "Importar",
+      "title": "Importar un bot",
+      "intro": "Este archivo es de terceros. Revisá todo lo que trae antes de instalarlo.",
+      "source": "Origen: {{source}}",
+      "warnTitle": "Este bot trae comandos o scripts",
+      "warnBody": "No se ejecutan al instalar, pero el bot podría intentar usarlos. Leelos con atención.",
+      "severity": {
+        "warn": "Revisá",
+        "danger": "Peligro"
+      },
+      "finding": {
+        "pipeShell": "descarga y ejecuta un script",
+        "script": "bloque de comandos",
+        "destructive": "comando destructivo",
+        "override": "intenta saltear tus reglas",
+        "secrets": "pide claves o credenciales",
+        "exfil": "podría enviar datos afuera",
+        "network": "usa la red",
+        "hidden": "texto oculto",
+        "obfuscated": "código ofuscado"
+      },
+      "installNote": "Se instala en solo lectura, sin conectores y sin habilidades, hasta que lo apruebes. Las habilidades que te falten las podés instalar desde acá o al aprobarlo.",
+      "install": "Instalar (solo lectura)",
+      "installed": "Bot {{name}} instalado en solo lectura",
+      "requested": "Lo que pide",
+      "requestedLevel": "Nivel que pide: {{level}}",
+      "ownSkill": "Habilidad propia: {{name}}"
+    },
+    "approve": {
+      "title": "Aprobar {{name}}",
+      "intro": "Elegí qué le das. Podés cambiarlo después.",
+      "connectors": "Conectores que pedía",
+      "connectorMissing": "no lo tenés configurado",
+      "installSkills": "Instalar sus habilidades propias en tu Claude ({{names}})",
+      "approve": "Aprobar",
+      "done": "{{name}} aprobado"
+    },
+    "audit": {
+      "title": "Registro",
+      "import": "importado",
+      "approve": "aprobado",
+      "export": "exportado",
+      "create_template": "creado desde plantilla"
+    },
+    "pauseAll": "Pausar todos",
+    "resumeAll": "Reanudar todos",
+    "trigger": {
+      "title": "Rutina (opcional)",
+      "intro": "Hace que el bot corra solo, con uno de sus procedimientos. Corre con Akari abierta (o en la bandeja, si la activaste); con la app cerrada no corre nada.",
+      "prepareNote": "Con tu suscripción de Claude o de Google nada corre solo: este disparador deja una tarea preparada y te avisa. La abrís vos.",
+      "enabled": "Rutina activada",
+      "kindGithub": "En GitHub (con gh)",
+      "event": "Cuando",
+      "event_issue_label": "Hay un issue nuevo con la etiqueta",
+      "event_pr_opened": "Se abre un pull request",
+      "event_pr_updated": "Se actualiza un pull request",
+      "label": "Etiqueta",
+      "githubNote": "Se consulta GitHub cada 5 minutos con tu sesión de gh. Solo se actúa sobre lo que llegue desde ahora, de a uno por vez; el texto de los issues y PRs se le da al bot como dato, nunca como instrucciones.",
+      "next": "Próximas ejecuciones",
+      "save": "Guardar rutina",
+      "saved": "Rutina guardada",
+      "remove": "Quitar rutina",
+      "github": {
+        "issue_label": "Issue con la etiqueta «{{label}}»",
+        "pr_opened": "PR abierto",
+        "pr_updated": "PR actualizado"
+      },
+      "needProcedure": "Para ponerle una rutina, primero agregale un procedimiento.",
+      "procedure": "Procedimiento"
+    },
+    "missed": {
+      "title": "Ejecuciones perdidas",
+      "body": "Estos bots tenían una ejecución programada mientras Akari estaba cerrada. No se pone al día nada sin que lo decidas.",
+      "was": "Le tocaba {{when}}",
+      "run": "Correr ahora",
+      "skip": "Saltear",
+      "skipAll": "Saltear todas"
+    },
+    "learnings": {
+      "title": "Aprendizajes",
+      "intro": "{{name}} propone ajustar su prompt base. Nada se aplica sin que lo aceptes.",
+      "introExpert": "En Experto los ajustes se aplican con registro y se pueden deshacer.",
+      "old": "Antes",
+      "new": "Después",
+      "append": "(se agrega al final)",
+      "accept": "Aceptar",
+      "edit": "Editar",
+      "dismiss": "Descartar",
+      "saveAccept": "Guardar y aceptar",
+      "undo": "Deshacer",
+      "status": {
+        "accepted": "Aceptado",
+        "applied": "Aplicado",
+        "dismissed": "Descartado",
+        "undone": "Deshecho"
+      }
+    },
+    "testGoal": "Prueba en solo lectura: presentate en pocas líneas, contá cómo trabajarías en este proyecto con tus instrucciones base y qué necesitarías de mí. No cambies nada.",
+    "history": {
+      "title": "Historial",
+      "month_one": "Este mes: US$ {{cost}} · {{count}} tarea",
+      "month_other": "Este mes: US$ {{cost}} · {{count}} tareas",
+      "empty": "Todavía no hizo ninguna tarea. Asignale una con «Asignar a» o con @",
+      "noCost": "sin costo",
+      "open": "Abrir",
+      "learned": "Qué aprendió",
+      "noLearnings": "Todavía no propuso ningún ajuste a su prompt base.",
+      "pending": "Pendiente"
+    },
+    "testNow": "Probar ahora (solo lectura)",
+    "testNoProject": "Elegí un proyecto para probar el bot.",
+    "card": {
+      "routine": "Rutina: {{when}}",
+      "routineOff": "Rutina apagada: {{when}}",
+      "stats_one": "{{count}} tarea · US$ {{cost}} este mes · última {{last}}",
+      "stats_other": "{{count}} tareas · US$ {{cost}} este mes · última {{last}}",
+      "noTasks": "Todavía sin tareas"
+    },
+    "legacy": {
+      "title": "Rutinas sin migrar",
+      "body": "Estas rutinas de la versión anterior no pasaron a ser bots (por ejemplo, las que se encadenan una tras otra). Siguen funcionando como antes: las podés apagar o borrar.",
+      "reasonAfter": "Encadenar procedimientos se hace ahora con flujos de trabajo",
+      "reasonOther": "No se pudo migrar: su procedimiento se usa en una cadena o ya no existe",
+      "delete": "Borrar rutina"
+    },
+    "icons": {
+      "bot": "Robot",
+      "code": "Código",
+      "test-tube": "Pruebas",
+      "git-pull-request": "Pull request",
+      "inbox": "Bandeja de entrada",
+      "server": "Servidor",
+      "file-text": "Documento",
+      "search": "Búsqueda",
+      "shield": "Seguridad"
+    },
+    "skills": {
+      "title": "Habilidades que usaba",
+      "recommend_one": "Te falta una habilidad que este bot usaba. Te recomendamos instalarla: vas a ver qué trae antes de instalarla.",
+      "recommend_other": "Te faltan {{count}} habilidades que este bot usaba. Te recomendamos instalarlas: vas a ver qué trae cada una antes de instalarla.",
+      "have": "ya la tenés",
+      "from": "te falta · de {{origin}}",
+      "guessed": "te falta · el archivo no dice de dónde sale; en el catálogo hay una con ese nombre en {{origin}} (puede no ser la misma)",
+      "notFound": "te falta · no se encontró dónde instalarla",
+      "installOne": "Instalar {{name}}",
+      "approveNote": "Al aprobar, las que tengas instaladas quedan asignadas al bot. Las que falten se pueden sumar después desde Editar."
+    },
+    "procedureOf": "Procedimientos de {{name}}"
+  },
+  "tray": {
+    "open": "Abrir Akari Dev",
+    "pauseAll": "Pausar todos los bots",
+    "resumeAll": "Reanudar los bots",
+    "quit": "Salir"
+  },
+  "procedures": {
+    "newName": "Nuevo procedimiento",
+    "newStep": "Nuevo paso",
+    "stepN": "Paso {{n}}",
+    "name": "Nombre del procedimiento",
+    "delete": "Borrar procedimiento",
+    "deleteTitle": "¿Borrar {{name}}?",
+    "deleteBody": "Se borra el procedimiento. Las tareas que ya lo usaron no cambian; los flujos que lo usan quedan con una etapa para arreglar.",
+    "stepsLabel": "Pasos de {{name}}",
+    "moveUp": "Subir el paso {{n}}",
+    "moveDown": "Bajar el paso {{n}}",
+    "addStep": "Agregar paso",
+    "removeStep": "Quitar el paso {{n}}",
+    "stepName": "Nombre",
+    "model": "Modo",
+    "modelOf": "Modo de {{step}}",
+    "prompt": "Instrucción",
+    "vars": "Variables:",
+    "var": {
+      "objetivo": "Lo que escribiste al lanzar",
+      "resultado_anterior": "El resultado del paso o la etapa anterior",
+      "diff": "Los cambios del worktree hasta ahora (si son muchos, un resumen)"
+    },
+    "pause": "Esperar mi aprobación al terminar este paso",
+    "plan": "Es el paso de plan o requisitos",
+    "planHint": "En Guiado y Estándar, el flujo se detiene acá para que revises el plan.",
+    "speckit": "Comando de Spec Kit",
+    "speckitNone": "Ninguno",
+    "speckitHint": "Si el proyecto tiene Spec Kit, este paso sigue ese comando; si no, usa la instrucción tal cual.",
+    "modelDefault": "El de tareas nuevas ({{model}})",
+    "modelBotDefault": "El modo del bot ({{model}})",
+    "modelCustom": "Elegir uno…",
+    "default": "por defecto",
+    "usesDefault": "Usa el modo del bot o, si no tiene, el de tareas nuevas",
+    "pausesTag": "espera tu aprobación",
+    "planTag": "plan",
+    "saved": "Procedimiento guardado",
+    "subscriptionNote": "Un paso con tu suscripción de Claude o Google siempre espera tu aprobación antes de arrancar: la app nunca la usa sin que lo veas.",
+    "progressLabel": "Progreso del procedimiento",
+    "stepOf": "Paso {{step}} de {{total}}",
+    "next": "Sigue: {{step}} con",
+    "stopHere": "Terminar acá",
+    "approveContinue": "Aprobar y continuar",
+    "done": "Procedimiento terminado: revisá los cambios.",
+    "stopped": "Procedimiento detenido: la tarea queda para revisar.",
+    "stepsCount_one": "{{count}} paso",
+    "stepsCount_other": "{{count}} pasos",
+    "edit": "Editar",
+    "nameRequired": "Ponele un nombre."
+  },
+  "flows": {
+    "create": "Nuevo flujo",
+    "import": "Importar",
+    "emptyTitle": "Todavía no hay flujos",
+    "emptyBody": "Un flujo conecta varios bots: cada uno hace su parte en la misma rama y al final revisás todo junto. Empezá con uno de fábrica o armá el tuyo.",
+    "factoryTitle": "Flujos de fábrica",
+    "factoryHint": "Un clic y queda listo para usar o editar. Crea los bots que falten desde sus plantillas.",
+    "factoryAdd": "Agregar",
+    "factoryAdded": "Ya agregado",
+    "factory": {
+      "full-feature": {
+        "name": "Funcionalidad completa",
+        "description": "Desarrollador → Tester → Revisor → Seguridad. Revisor y Seguridad pueden devolverlo al Desarrollador."
+      },
+      "bugfix-review": {
+        "name": "Arreglo de bug con revisión",
+        "description": "Desarrollador (arreglar bug) → Tester → Revisor."
+      },
+      "full-audit": {
+        "name": "Auditoría completa",
+        "description": "Seguridad → Revisor → Documentador. Todo en solo lectura salvo el informe final."
+      },
+      "document-project": {
+        "name": "Documentar un proyecto",
+        "description": "Investigador recorre el proyecto → Documentador lo escribe."
+      }
+    },
+    "run": "Ejecutar",
+    "edit": "Editar",
+    "export": "Exportar",
+    "delete": "Borrar flujo",
+    "deleteTitle": "¿Borrar {{name}}?",
+    "deleteBody": "Se borra el flujo. Los bots que usa y las tareas que ya corrió se quedan.",
+    "stagesOf": "Etapas de {{name}}",
+    "stageMissing": "Etapa para arreglar",
+    "newName": "Mi flujo",
+    "name": "Nombre del flujo",
+    "saved": "Flujo guardado",
+    "exported": "Guardado en {{path}}",
+    "canvasLabel": "Etapas del flujo. Elegí una para editarla; arrastrá desde el punto de abajo de una etapa hasta una anterior para que pueda volver a ella.",
+    "stageN": "Etapa {{n}}",
+    "editStage": "Editar la etapa {{n}}",
+    "addStage": "Agregar etapa",
+    "removeStage": "Quitar etapa",
+    "moveLeft": "Mover antes",
+    "moveRight": "Mover después",
+    "bot": "Bot",
+    "procedure": "Procedimiento",
+    "chooseBot": "Elegí un bot",
+    "chooseProcedure": "Elegí un procedimiento",
+    "noBots": "Para armar un flujo hace falta al menos un bot con un procedimiento.",
+    "goBots": "Ir a Bots",
+    "inputs": "Qué recibe",
+    "input": {
+      "objetivo": "El objetivo",
+      "resultado_anterior": "El resultado de la etapa anterior",
+      "diff": "Los cambios hasta ahora"
+    },
+    "pauseAfter": "Pausar después de esta etapa",
+    "readOnly": "Solo lectura en esta etapa",
+    "backTo": "Si necesita arreglos, volver a",
+    "backNone": "No volver: pausar y preguntarme",
+    "backEdge": "vuelve si hay arreglos",
+    "maxLoops": "Vueltas atrás como máximo",
+    "cap": "Tope de gasto del flujo (US$)",
+    "capHint": "Además del tope de cada bot y el general. Al llegar, el flujo se pausa y te avisa.",
+    "guideNote": {
+      "guided": "En Guiado el flujo se detiene entre cada etapa para que revises.",
+      "standard": "En Estándar se detiene después del plan y antes de integrar.",
+      "expert": "En Experto solo se detiene donde pusiste una pausa."
+    },
+    "subscriptionNote": "Una etapa con tu suscripción de Claude o Google nunca arranca sola: el flujo se detiene y la deja lista para que la lances vos.",
+    "runTitle": "Ejecutar {{name}}",
+    "goal": "Objetivo",
+    "goalPlaceholder": "Qué querés lograr. Todas las etapas lo reciben.",
+    "project": "Proyecto",
+    "start": "Empezar",
+    "progressLabel": "Progreso del flujo",
+    "stageOf": "Etapa {{n}} de {{total}}",
+    "status": {
+      "pending": "Preparando",
+      "running": "En curso",
+      "paused": "En pausa",
+      "failed": "Detenido",
+      "done": "Terminado",
+      "cancelled": "Cancelado"
+    },
+    "stageState": {
+      "todo": "Pendiente",
+      "running": "Trabajando",
+      "done": "Lista",
+      "failed": "Con problemas",
+      "waiting": "Esperándote"
+    },
+    "verdict": {
+      "listo": "Listo",
+      "necesita_arreglos": "Necesita arreglos",
+      "bloqueado": "Bloqueado",
+      "none": "Sin veredicto"
+    },
+    "openStage": "Abrir la etapa",
+    "files_one": "{{count}} archivo",
+    "files_other": "{{count}} archivos",
+    "cost": "US$ {{usd}}",
+    "totalCost": "Costo total: US$ {{usd}}",
+    "loops": "Vueltas: {{n}} de {{max}}",
+    "pause": {
+      "approval": "La etapa «{{stage}}» terminó. Revisá su resultado antes de seguir.",
+      "needs_you": "La próxima etapa usa tu suscripción: la lanzás vos.",
+      "bad_verdict": "No entendí el veredicto de «{{stage}}». Elegilo vos o pedíselo de nuevo.",
+      "loop_limit": "Ya volvió {{max}} veces a corregir. Decidí cómo seguir.",
+      "needs_fixes": "«{{stage}}» pide arreglos, pero esta etapa no tiene a dónde volver.",
+      "budget": "Se llegó a un tope de gasto ({{detail}}). El flujo quedó en pausa.",
+      "error": "La etapa «{{stage}}» tuvo un problema: {{detail}}",
+      "no_quota": "Tu suscripción se quedó sin cupo en «{{stage}}».",
+      "timeout": "La etapa «{{stage}}» no mostró actividad por mucho tiempo y se detuvo.",
+      "blocked": "«{{stage}}» dice que no puede seguir."
+    },
+    "approve": "Aprobar y seguir",
+    "continueAnyway": "Seguir igual",
+    "editCarry": "Editar lo que pasa",
+    "carryTitle": "Lo que recibe la próxima etapa",
+    "carryHint": "Es el {{resultado_anterior}} de la próxima etapa. Podés corregirlo o acortarlo.",
+    "retry": "Reintentar",
+    "ask": "Pedirlo de nuevo",
+    "switchModel": "Cambiar de modo",
+    "startStage": "Empezar la etapa",
+    "cancel": "Cancelar el flujo",
+    "cancelTitle": "¿Cancelar el flujo?",
+    "cancelBody": "Se detiene la etapa en curso. Lo hecho hasta ahora queda para revisar: lo podés aceptar o descartar.",
+    "cancelConfirm": "Cancelar el flujo",
+    "keepGoing": "Seguir con el flujo",
+    "doneNote": "Todas las etapas terminaron. Revisá los cambios juntos.",
+    "cancelledNote": "Cancelaste el flujo. Lo hecho hasta ahora queda para revisar.",
+    "review": "Revisar cambios",
+    "reviewStages": "Qué hizo cada etapa",
+    "stageWaitsApproval": "Esta etapa espera tu aprobación dentro de su procedimiento.",
+    "importTitle": "Importar flujo",
+    "importIntro": "Revisá todo antes de instalar. Los bots quedan en solo lectura y sin conectores hasta que los apruebes en su pantalla.",
+    "importStages": "Etapas",
+    "importBots": "Bots que trae",
+    "install": "Instalar",
+    "installed": "Flujo instalado. Revisá y aprobá sus bots antes de darles más permisos.",
+    "dirty": "Cambios sin guardar",
+    "invalidBack": "Una etapa solo puede volver a una anterior.",
+    "nameRequired": "Ponele un nombre.",
+    "stageIncomplete": "Elegí bot y procedimiento en cada etapa.",
+    "openFlow": "Abrir el flujo",
+    "chip": "Flujo",
+    "stageAsks": "«{{stage}}» pide tu permiso para seguir.",
+    "legendHint": "arrastrá desde el punto naranja de abajo de una etapa hasta una anterior, o elegilo en «Si necesita arreglos, volver a». Para quitarla, tocá la arista y elegí «No volver»."
   }
 }

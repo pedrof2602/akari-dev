@@ -1,3 +1,4 @@
+import type { AgentPolicy } from '../../shared/bots'
 import type { ChatEntry, PendingApproval, Provider } from '../../shared/types'
 
 export type AgentSignal =
@@ -59,6 +60,12 @@ export interface LaunchSpec {
   /** Imágenes del primer mensaje (Codex). */
   images?: string[]
   sandbox?: 'read-only' | 'workspace-write'
+  /** Plugin con las habilidades de un bot (`--plugin-dir`). */
+  pluginDir?: string
+  /** Google (agy): aprobar todo sin preguntar (`--dangerously-skip-permissions`). */
+  skipPermissions?: boolean
+  /** Permisos de un bot (su nivel de autonomía traducido a este agente). */
+  policy?: AgentPolicy
 }
 
 export type AgentFactory = (spec: LaunchSpec, cb: AgentCallbacks) => AgentSession
