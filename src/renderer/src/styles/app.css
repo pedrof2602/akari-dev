@@ -822,7 +822,7 @@ body {
   display: flex;
   justify-content: center;
 }
-.composer-pane > .composer {
+.composer-pane > .composer-wrap {
   width: 100%;
   max-width: 680px;
   align-self: flex-start;
@@ -883,6 +883,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: var(--space-2) var(--space-2) 0;
 }
 .composer-more {
   display: flex;
@@ -2764,7 +2765,7 @@ button.usage-badge:hover {
     var(--shadow-md);
 }
 .composer-input {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: 500;
   letter-spacing: -0.01em;
 }

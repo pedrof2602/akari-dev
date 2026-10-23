@@ -106,93 +106,117 @@ export function Composer() {
   }
 
   return (
-    <section className="composer" aria-label={t('composer.label')} onDragOver={att.handlers.onDragOver} onDrop={att.handlers.onDrop}>
-      <label htmlFor="goal" className="sr-only">
-        {t('composer.placeholder')}
-      </label>
-      <div className="slash-anchor">
-        <textarea
-          id="goal"
-          ref={ref}
-          className="composer-input"
-          placeholder={t('composer.placeholder')}
-          value={goal}
-          rows={goal.split('\n').length > 2 ? 5 : 2}
-          {...slash.inputProps}
-          onPaste={att.handlers.onPaste}
-          onChange={(e) => setGoal(e.target.value)}
-          onKeyDown={(e) => {
-            if (slash.onKeyDown(e)) return
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              void start()
-            }
-          }}
-        />
-        {slash.menu}
-      </div>
-      <AttachmentStrip items={att.items} onRemove={att.remove} />
-      <div className="composer-row">
-        {!procedureId && !flow && (
-          <div className="composer-mode">
-            <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
-            <UsageBadge provider={model.provider} quiet />
-            <Help term="model" />
+    <div className="composer-wrap">
+      <section className="composer" aria-label={t('composer.label')} onDragOver={att.handlers.onDragOver} onDrop={att.handlers.onDrop}>
+        <label htmlFor="goal" className="sr-only">
+          {t('composer.placeholder')}
+        </label>
+        <div className="slash-anchor">
+          <textarea
+            id="goal"
+            ref={ref}
+            className="composer-input"
+            placeholder={t('composer.placeholder')}
+            value={goal}
+            rows={goal.split('\n').length > 2 ? 5 : 2}
+            {...slash.inputProps}
+            onPaste={att.handlers.onPaste}
+            onChange={(e) => setGoal(e.target.value)}
+            onKeyDown={(e) => {
+              if (slash.onKeyDown(e)) return
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                void start()
+              }
+            }}
+          />
+          {slash.menu}
+        </div>
+        <AttachmentStrip items={att.items} onRemove={att.remove} />
+        <div className="composer-row">
+          {!procedureId && !flow && (
+            <div className="composer-mode">
+              <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
+              <UsageBadge provider={model.provider} quiet />
+              <Help term="model" />
+            </div>
+          )}
+          <div className="composer-actions">
+            <div className="composer-group">
+              {!!flows?.length && (
+                <>
+                  <span className="muted small" aria-hidden>
+                    {t('composer.assignTo')}
+                  </span>
+                  <PopUp
+                    label={t('composer.assignTo')}
+                    value={flowId}
+                    onChange={setFlowId}
+                    options={[{ value: '', label: t('composer.noFlow') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]}
+                  />
+                </>
+              )}
+              {botProcedures.length > 0 && !flow && (
+                <PopUp
+                  label={t('composer.procedure')}
+                  value={procedureId}
+                  onChange={setProcedureId}
+                  options={[{ value: '', label: t('composer.noProcedure') }, ...botProcedures.map((r) => ({ value: r.id, label: r.name }))]}
+                />
+              )}
+              <AttachButton onFiles={(f) => void att.add(f)} />
+            </div>
+            <div className="composer-group">
+              <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
+                {t('composer.fromIssue')}
+              </Button>
+              <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId || tooMany}>
+                {t('composer.start')}
+              </Button>
+            </div>
+          </div>
+        </div>
+        {bot && !tooMany && !flow && (
+          <div className="composer-bot" role="note">
+            <BotIcon name={bot.icon} />
+            <span>{t('bots.assignedTo', { name: bot.name })}</span>
+            <span className="muted small">· {t(`bots.autonomy.${bot.autonomy}`)}</span>
+            <DegradeList keys={degradations(bot, model.provider)} />
           </div>
         )}
-        <div className="composer-actions">
-          <div className="composer-group">
-            {!!flows?.length && (
-              <>
-                <span className="muted small" aria-hidden>
-                  {t('composer.assignTo')}
-                </span>
-                <PopUp
-                  label={t('composer.assignTo')}
-                  value={flowId}
-                  onChange={setFlowId}
-                  options={[{ value: '', label: t('composer.noFlow') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]}
-                />
-              </>
-            )}
-            {botProcedures.length > 0 && !flow && (
-              <PopUp
-                label={t('composer.procedure')}
-                value={procedureId}
-                onChange={setProcedureId}
-                options={[{ value: '', label: t('composer.noProcedure') }, ...botProcedures.map((r) => ({ value: r.id, label: r.name }))]}
-              />
-            )}
-            <AttachButton onFiles={(f) => void att.add(f)} />
-          </div>
-          <div className="composer-group">
-            <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
-              {t('composer.fromIssue')}
-            </Button>
-            <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId || tooMany}>
-              {t('composer.start')}
-            </Button>
+        {flow && !flowAndBot && (
+          <p className="composer-bot muted small" role="note">
+            {t('composer.flowHint', { name: flow.name })}
+          </p>
+        )}
+        {tooMany && (
+          <p className="callout callout-warning" role="alert">
+            {t(flowAndBot ? 'composer.flowAndBot' : 'bots.oneBotPerTask')}
+          </p>
+        )}
+        <div className="composer-more">
+          <div className="field-inline">
+            <span>{t('composer.baseBranch')}</span>
+            <PopUp label={t('composer.baseBranch')} value={baseRef} onChange={setBaseRef} options={[{ value: '', label: t('composer.currentBranch') }, ...branches.map((b) => ({ value: b, label: b }))]} />
           </div>
         </div>
-      </div>
-      {bot && !tooMany && !flow && (
-        <div className="composer-bot" role="note">
-          <BotIcon name={bot.icon} />
-          <span>{t('bots.assignedTo', { name: bot.name })}</span>
-          <span className="muted small">· {t(`bots.autonomy.${bot.autonomy}`)}</span>
-          <DegradeList keys={degradations(bot, model.provider)} />
-        </div>
-      )}
-      {flow && !flowAndBot && (
-        <p className="composer-bot muted small" role="note">
-          {t('composer.flowHint', { name: flow.name })}
-        </p>
-      )}
-      {tooMany && (
-        <p className="callout callout-warning" role="alert">
-          {t(flowAndBot ? 'composer.flowAndBot' : 'bots.oneBotPerTask')}
-        </p>
-      )}
+        {!projectId && (
+          <p className="callout callout-info">
+            <CircleAlert size={16} aria-hidden /> {t('composer.noProject')}
+          </p>
+        )}
+        {issueOpen && projectId && (
+          <IssuePicker
+            projectId={projectId}
+            onClose={() => setIssueOpen(false)}
+            onPick={async (issue) => {
+              setIssueOpen(false)
+              const task = await attempt(() => call<Task>('task:create', { id: newId(), projectId, goal: issue.title, model, issueNumber: issue.number }))
+              if (task) created(task)
+            }}
+          />
+        )}
+      </section>
       <div className="composer-foot">
         {guide !== 'guided' && (
           <span className="muted small">
@@ -208,28 +232,6 @@ export function Composer() {
         {guide === 'guided' && <span className="muted small">{t('composer.guidedHint')}</span>}
         {guide !== 'expert' && visibleBots.length > 0 && mention.kind === 'none' && !flow && <span className="muted small">{t('composer.mentionHint')}</span>}
       </div>
-      <div className="composer-more">
-        <div className="field-inline">
-          <span>{t('composer.baseBranch')}</span>
-          <PopUp label={t('composer.baseBranch')} value={baseRef} onChange={setBaseRef} options={[{ value: '', label: t('composer.currentBranch') }, ...branches.map((b) => ({ value: b, label: b }))]} />
-        </div>
-      </div>
-      {!projectId && (
-        <p className="callout callout-info">
-          <CircleAlert size={16} aria-hidden /> {t('composer.noProject')}
-        </p>
-      )}
-      {issueOpen && projectId && (
-        <IssuePicker
-          projectId={projectId}
-          onClose={() => setIssueOpen(false)}
-          onPick={async (issue) => {
-            setIssueOpen(false)
-            const task = await attempt(() => call<Task>('task:create', { id: newId(), projectId, goal: issue.title, model, issueNumber: issue.number }))
-            if (task) created(task)
-          }}
-        />
-      )}
-    </section>
+    </div>
   )
 }
