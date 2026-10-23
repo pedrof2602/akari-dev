@@ -5,7 +5,7 @@ import { call } from '../api'
 import { attempt, newId } from '../lib'
 import { toast, useStore } from '../store'
 import { AUTONOMY_LEVELS, BOT_ICONS, agentPolicy, type AuditEntry, type Bot, type Autonomy } from '../../../shared/bots'
-import type { ModelChoice, Recipe, SkillInfo } from '../../../shared/types'
+import type { ModelChoice, Procedure, SkillInfo } from '../../../shared/types'
 import { Button, Spinner, useGuide } from './ui'
 import { Toolbar } from './chrome'
 import { PopUp } from './PopUp'
@@ -14,7 +14,7 @@ import { BotIcon, DegradeList } from './botParts'
 import { BotApproveDialog } from './BotDialogs'
 import { BotTrigger } from './BotTrigger'
 import { BotHistory } from './BotHistory'
-import { RecipeEditor } from '../screens/RecipesScreen'
+import { ProcedureEditor, blankStep } from './ProcedureEditor'
 
 export type BotDraftInput = Omit<Bot, 'id' | 'routine' | 'pending' | 'createdAt' | 'updatedAt' | 'paused' | 'pausedReason' | 'approved' | 'origin'> & { id?: string }
 
@@ -35,24 +35,24 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
   const [tried, setTried] = useState(false)
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const [connectors, setConnectors] = useState<string[]>([])
-  const [recipes, setRecipes] = useState<Recipe[]>([])
+  const [procedures, setProcedures] = useState<Procedure[]>([])
   const [audit, setAudit] = useState<AuditEntry[]>([])
-  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null)
+  const [editing, setEditing] = useState<{ procedure: Procedure; isNew: boolean } | null>(null)
   const [approving, setApproving] = useState(false)
   const [pending, setPending] = useState(bot.pending ?? null)
   const [routine, setRoutine] = useState(bot.routine ?? null)
 
-  const loadRecipes = useCallback(async () => {
-    if (id) setRecipes(((await attempt(() => call<Recipe[]>('recipes:list'))) ?? []).filter((r) => r.botId === id))
+  const loadProcedures = useCallback(async () => {
+    if (id) setProcedures((await attempt(() => call<Procedure[]>('procedures:list', { botId: id }))) ?? [])
   }, [id])
   useEffect(() => {
     void call<SkillInfo[]>('skills:installed').then(setSkills).catch(() => setSkills([]))
     void call<string[]>('connectors:list').then(setConnectors).catch(() => setConnectors([]))
   }, [])
   useEffect(() => {
-    void loadRecipes()
+    void loadProcedures()
     if (id) void call<AuditEntry[]>('bots:audit', { id }).then(setAudit).catch(() => setAudit([]))
-  }, [id, pending, loadRecipes])
+  }, [id, pending, loadProcedures])
 
   const set = (patch: Partial<BotDraftInput>) => setB((x) => ({ ...x, ...patch }))
   const nameOk = b.name.trim().length > 0
@@ -81,8 +81,8 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
     if (r) toast({ kind: 'success', text: t('bots.exported', { path: r.path }), detail: r.redactions ? t('bots.exportedRedacted', { count: r.redactions }) : undefined })
   }
 
-  if (editingRecipe && id) {
-    return <RecipeEditor recipe={editingRecipe} botMode={b.suggested} onClose={() => setEditingRecipe(null)} onSaved={loadRecipes} />
+  if (editing && id) {
+    return <ProcedureEditor procedure={editing.procedure} isNew={editing.isNew} botMode={b.suggested} onClose={() => setEditing(null)} onSaved={loadProcedures} />
   }
 
   const provider = mode.provider
@@ -271,29 +271,28 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
           </>
         )}
 
-        <section className="stack" aria-label={t('bots.editor.recipes')}>
+        <section className="stack" aria-labelledby="bot-procedures">
           <div className="row-between">
-            <h2 className="section-title">{t('bots.editor.recipes')}</h2>
+            <h2 id="bot-procedures" className="section-title">{t('bots.editor.procedures')}</h2>
             <Button
               variant="ghost"
               icon={<Plus size={14} aria-hidden />}
               disabled={!id}
-              onClick={() =>
-                setEditingRecipe({ id: newId(), name: t('recipes.newName'), builtin: false, botId: id, nodes: [{ id: newId(), name: t('recipes.newStep'), model: null, run: 'solo', prompt: 'Objetivo: {{objetivo}}' }], edges: [] })
-              }
+              onClick={() => id && setEditing({ isNew: true, procedure: { id: newId(), botId: id, name: t('procedures.newName'), steps: [blankStep(t('procedures.newStep'))] } })}
             >
-              {t('bots.editor.addRecipe')}
+              {t('bots.editor.addProcedure')}
             </Button>
           </div>
-          <p className="muted small">{id ? t('bots.editor.recipesHint') : t('bots.editor.saveFirst')}</p>
+          <p className="muted small">{id ? t('bots.editor.proceduresHint') : t('bots.editor.saveFirst')}</p>
+          {id && procedures.length === 0 && <p className="muted small">{t('bots.editor.noProcedures')}</p>}
           <ul className="plain-list">
-            {recipes.map((r) => (
+            {procedures.map((r) => (
               <li key={r.id} className="row-between">
                 <span>
-                  {r.name} <span className="muted small">· {t('bots.editor.stepsCount', { count: r.nodes.length })}</span>
+                  {r.name} <span className="muted small">· {t('procedures.stepsCount', { count: r.steps.length })}</span>
                 </span>
-                <Button variant="ghost" onClick={() => setEditingRecipe(structuredClone(r))}>
-                  {t('bots.edit')}
+                <Button variant="ghost" onClick={() => setEditing({ isNew: false, procedure: structuredClone(r) })}>
+                  {t('procedures.edit')}
                 </Button>
               </li>
             ))}
@@ -302,10 +301,10 @@ export function BotEditor({ bot, onClose, onSaved }: { bot: BotDraftInput & { pe
 
         {id && (
           <BotTrigger
-            key={`${routine?.id ?? 'none'}-${recipes.length}`}
+            key={`${routine?.id ?? 'none'}-${procedures.length}`}
             botId={id}
             projectId={b.projectId}
-            recipes={recipes}
+            procedures={procedures}
             routine={routine}
             mode={mode}
             onChanged={async () => {

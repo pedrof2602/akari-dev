@@ -12,7 +12,7 @@ import { CommandPalette } from './components/CommandPalette'
 import { TasksScreen } from './screens/TasksScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
-import { RecipesScreen } from './screens/RecipesScreen'
+import { FlowsScreen } from './screens/FlowsScreen'
 import { BotsScreen } from './screens/BotsScreen'
 import { SkillsScreen } from './screens/SkillsScreen'
 import { Spinner } from './components/ui'
@@ -160,7 +160,7 @@ export function App() {
         </div>
       )}
       <main className="content" id="main">
-        {view === 'settings' ? <SettingsScreen /> : view === 'recipes' ? <RecipesScreen /> : view === 'bots' ? <BotsScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
+        {view === 'settings' ? <SettingsScreen /> : view === 'flows' ? <FlowsScreen /> : view === 'bots' ? <BotsScreen /> : view === 'skills' ? <SkillsScreen /> : <TasksScreen />}
       </main>
       <Toasts />
       <MissedDialog />

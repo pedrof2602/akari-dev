@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, screen } from 'electron'
 import { invokeSchemas, INVOKE_CHANNELS, type IpcResult } from '../shared/ipc'
 import { createApp, type AppContext } from './app'
-import { FutureDatabaseError } from './db'
+import { FutureDatabaseError, revertFlowsFile } from './db'
 import { t } from './i18n'
 import { ensurePaths, resolvePaths } from './paths'
 import { hasTrayHost, hideOnClose } from './tray'
@@ -168,6 +168,13 @@ async function syncTray(c: AppContext): Promise<void> {
 app.on('second-instance', showWindow)
 
 app.whenReady().then(() => {
+  // Volver a una versión anterior: deshace la migración de flujos (v10) y sale (docs/ASSUMPTIONS.md §6).
+  if (process.env.AKARI_REVERT_FLOWS === '1') {
+    const done = revertFlowsFile(paths.db)
+    console.warn(done ? 'Base de datos devuelta a v9.' : 'La base no está en v10: no hay nada que deshacer.')
+    app.exit(0)
+    return
+  }
   try {
     ctx = createApp(paths, hookScript)
   } catch (e) {

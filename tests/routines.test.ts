@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createRecipes } from '../src/main/recipes'
+import { createProcedures } from '../src/main/procedures'
 import { MAX_DEPTH, createRoutines, due } from '../src/main/routines'
 import { nextAt } from '../src/shared/routines'
 import { defaultSettings } from '../src/shared/settings'
-import type { RecipeNode, Routine } from '../src/shared/types'
+import type { ProcedureStep, Routine } from '../src/shared/types'
 import { OR, makeRepo, setup, waitFor } from './helpers'
 
 // Hora local: la rutina "a las 09:00" es la hora de la compu de quien la usa.
@@ -39,7 +39,7 @@ describe('rutinas: cuándo toca', () => {
   })
 
   it('"después de" no depende del reloj', () => {
-    expect(due(r({ kind: 'after', recipeId: 'x' }), 0, at(9), 0)).toBe(false)
+    expect(due(r({ kind: 'after', procedureId: 'x' }), 0, at(9), 0)).toBe(false)
   })
 
   it('la próxima vez salta al día marcado', () => {
@@ -65,37 +65,39 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
     let clock = at(8)
     const settings = defaultSettings()
     const failures: string[] = []
-    // `routines` se crea después: la receta le avisa cuando termina.
-    const recipes = createRecipes({
+    // `routines` se crea después: el procedimiento le avisa cuando termina.
+    const procs = createProcedures({
       store: ctx.store,
       tasks: ctx.tm,
       settings: () => settings,
       hasKey: () => true,
       changed() {},
-      onDone: (run, task) => void routines.onRecipeDone(run, task)
+      onDone: (run, task) => void routines.onProcedureDone(run, task)
     })
-    const routines = createRoutines({ store: ctx.store, recipes, now: () => clock, ran: (_r, code) => void (code && failures.push(code)) })
-    ctx.tm.onTurnDone = (t) => void recipes.onTurnDone(t)
-    const step = (model: RecipeNode['model'], run: RecipeNode['run'] = 'solo', id = 's'): RecipeNode => ({ id, name: id, model, run, prompt: 'Paso {{objetivo}}\n{{resultado_anterior}}' })
-    return { ...ctx, recipes, routines, prompts, failures, step, setClock: (t: number) => (clock = t) }
+    const routines = createRoutines({ store: ctx.store, procedures: procs, now: () => clock, ran: (_r, code) => void (code && failures.push(code)) })
+    ctx.tm.onTurnDone = (t) => void procs.onTurnDone(t)
+    const step = (model: ProcedureStep['model'], pause = false, id = 's'): ProcedureStep => ({ id, name: id, model, pause, prompt: 'Paso {{objetivo}}\n{{resultado_anterior}}' })
+    const botId = ctx.bots.save({ projectId: null, name: 'Rutinero', icon: 'bot', description: '', basePrompt: 'x', suggested: null, autonomy: 'auto', expert: { web: true }, skills: [], connectors: [], monthlyCapUsd: null, codexRunsCap: null }).id
+    const save = (id: string, steps: ProcedureStep[]) => procs.save({ id, botId, name: id, steps })
+    return { ...ctx, procs, routines, prompts, failures, step, save, setClock: (t: number) => (clock = t) }
   }
 
-  it('rutinas "después de": la receta B arranca con el resultado de A, y una cadena en ciclo se corta', async () => {
+  it('rutinas "después de": la el procedimiento B arranca con el resultado de A, y una cadena en ciclo se corta', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
-    h.recipes.save({ id: 'A', name: 'A', nodes: [h.step(OR)], edges: [] })
-    h.recipes.save({ id: 'B', name: 'B', nodes: [h.step(OR)], edges: [] })
-    const b = h.routines.save({ recipeId: 'B', projectId: p.id, goal: 'Meta de B', trigger: { kind: 'after', recipeId: 'A' }, enabled: true })
-    await h.recipes.start({ recipeId: 'A', projectId: p.id, goal: 'Meta de A' })
-    await waitFor(() => h.store.listTasks().length === 2 && h.store.listTasks().every((t) => h.recipes.status(t.id)?.status === 'done'))
+    h.save('A', [h.step(OR)])
+    h.save('B', [h.step(OR)])
+    const b = h.routines.save({ procedureId: 'B', projectId: p.id, goal: 'Meta de B', trigger: { kind: 'after', procedureId: 'A' }, enabled: true })
+    await h.procs.start({ procedureId: 'A', projectId: p.id, goal: 'Meta de A' })
+    await waitFor(() => h.store.listTasks().length === 2 && h.store.listTasks().every((t) => h.procs.status(t.id)?.status === 'done'))
     expect(h.prompts[1]).toContain('Paso Meta de B')
     expect(h.prompts[1]).toContain('respuesta 1')
 
     // A después de A: cada corrida dispara la siguiente hasta el tope (la rutina de B ya no cuenta).
     h.routines.remove(b.id)
-    h.routines.save({ recipeId: 'A', projectId: p.id, goal: 'Otra vez', trigger: { kind: 'after', recipeId: 'A' }, enabled: true })
+    h.routines.save({ procedureId: 'A', projectId: p.id, goal: 'Otra vez', trigger: { kind: 'after', procedureId: 'A' }, enabled: true })
     const before = h.store.listTasks().length
-    await h.recipes.start({ recipeId: 'A', projectId: p.id, goal: 'Meta de A' })
+    await h.procs.start({ procedureId: 'A', projectId: p.id, goal: 'Meta de A' })
     await waitFor(() => h.store.listTasks().length >= before + 1 + MAX_DEPTH, 15_000)
     await new Promise((res) => setTimeout(res, 400))
     expect(h.store.listTasks().length).toBe(before + 1 + MAX_DEPTH)
@@ -105,34 +107,33 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
     // Sin modelo propio, el paso usa el de tareas nuevas (Claude por defecto).
-    h.recipes.save({ id: 'C', name: 'C', nodes: [h.step(null)], edges: [] })
-    h.routines.save({ recipeId: 'C', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
-    const t = await h.recipes.start({ recipeId: 'C', projectId: p.id, goal: 'x', routineId: 'r' })
+    h.save('C', [h.step(null)])
+    h.routines.save({ procedureId: 'C', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    const t = await h.procs.start({ procedureId: 'C', projectId: p.id, goal: 'x', routineId: 'r' })
     expect(h.store.getTask(t.id)).toMatchObject({ status: 'prepared', origin: 'trigger' })
     await new Promise((res) => setTimeout(res, 150))
     expect(h.launcher.launched).toHaveLength(0)
     expect(h.prompts).toHaveLength(0)
   })
 
-  it('borrar una receta propia borra sus rutinas; resetear una incluida no', async () => {
+  it('borrar un procedimiento borra sus rutinas', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
-    const builtin = h.recipes.list().find((x) => x.builtin)
-    h.recipes.save({ id: 'F', name: 'F', nodes: [h.step(OR)], edges: [] })
-    h.routines.save({ recipeId: 'F', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
-    if (builtin) h.routines.save({ recipeId: builtin.id, projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
-    for (const id of ['F', builtin?.id].filter(Boolean) as string[]) {
-      h.recipes.remove(id)
-      h.routines.forgetRecipe(id)
-    }
-    expect(h.routines.list().map((x) => x.recipeId)).toEqual(builtin ? [builtin.id] : [])
+    h.save('F', [h.step(OR)])
+    h.save('K', [h.step(OR)])
+    h.routines.save({ procedureId: 'F', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.routines.save({ procedureId: 'K', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.procs.remove('F')
+    h.routines.forgetProcedure('F')
+    h.routines.forgetProcedure('K')
+    expect(h.routines.list().map((x) => x.procedureId)).toEqual(['K'])
   })
 
   it('dos disparos a la vez arrancan una sola corrida', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
-    h.recipes.save({ id: 'G', name: 'G', nodes: [h.step(OR, 'interactive')], edges: [] })
-    h.routines.save({ recipeId: 'G', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.save('G', [h.step(OR, true)])
+    h.routines.save({ procedureId: 'G', projectId: p.id, goal: 'x', trigger: { kind: 'every', hours: 1 }, enabled: true })
     h.setClock(at(9, 0, 5))
     await Promise.all([h.routines.tick(), h.routines.tick()])
     expect(h.store.listTasks()).toHaveLength(1)
@@ -141,8 +142,8 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
   it('no arranca otra corrida mientras la anterior sigue activa, y avisa si no pudo arrancar', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
-    h.recipes.save({ id: 'I', name: 'I', nodes: [h.step(OR, 'interactive', 'a'), h.step(OR, 'solo', 'b')], edges: [] })
-    h.routines.save({ recipeId: 'I', projectId: p.id, goal: 'Meta', trigger: { kind: 'every', hours: 1 }, enabled: true })
+    h.save('I', [h.step(OR, true, 'a'), h.step(OR, false, 'b')])
+    h.routines.save({ procedureId: 'I', projectId: p.id, goal: 'Meta', trigger: { kind: 'every', hours: 1 }, enabled: true })
 
     h.setClock(at(8, 59))
     await h.routines.tick()
@@ -151,7 +152,7 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
     await h.routines.tick()
     expect(h.store.listTasks()).toHaveLength(1)
     const t = h.store.listTasks()[0]!
-    await waitFor(() => h.recipes.status(t.id)?.status === 'approval')
+    await waitFor(() => h.procs.status(t.id)?.status === 'approval')
 
     h.setClock(at(10, 1))
     await h.routines.tick()
@@ -159,7 +160,7 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
     await h.routines.tick()
     expect(h.store.listTasks()).toHaveLength(1) // sigue esperando tu aprobación
 
-    h.recipes.stop(t.id)
+    h.procs.stop(t.id)
     h.setClock(at(11, 5))
     await h.routines.tick()
     h.setClock(at(11, 6))
@@ -172,8 +173,8 @@ describe('rutinas: de punta a punta (agente simulado)', () => {
   it('días y hora: arranca una vez; lo que cae mientras la compu dormía no se recupera', async () => {
     const h = harness()
     const p = await h.tm.addProject(makeRepo())
-    h.recipes.save({ id: 'D', name: 'D', nodes: [h.step(OR)], edges: [] })
-    h.routines.save({ recipeId: 'D', projectId: p.id, goal: 'Meta', trigger: { kind: 'at', days: [WED], at: '09:00' }, enabled: true })
+    h.save('D', [h.step(OR)])
+    h.routines.save({ procedureId: 'D', projectId: p.id, goal: 'Meta', trigger: { kind: 'at', days: [WED], at: '09:00' }, enabled: true })
     h.setClock(at(8, 59, 40))
     await h.routines.tick()
     h.setClock(at(9, 0, 40))

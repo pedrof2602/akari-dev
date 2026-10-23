@@ -19,7 +19,7 @@ const FIX_TAB: Record<string, AppState['settingsTab']> = {
   auth_key: 'accounts',
   not_logged_in: 'accounts',
   no_anthropic_key: 'advanced',
-  recipe_missing: 'recipes'
+  procedure_missing: 'accounts'
 }
 
 /** El botón que lleva a resolver el error, si lo hay (errores accionables). */

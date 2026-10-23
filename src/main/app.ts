@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeTheme, safeStorage, shell } from 'electron'
@@ -23,7 +22,8 @@ import { createLearnings } from './botLearning'
 import { createBotFiles } from './botFile'
 import { draftFromTemplate, draftWithModel } from './botDraft'
 import { TEMPLATES } from './botTemplates'
-import { createRecipes } from './recipes'
+import { createProcedures } from './procedures'
+import { REPORT_KEY } from './flowMigration'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
 import { createUsage, monthOf } from './usage'
@@ -259,19 +259,19 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     }
   })
   tasks.startInactivityWatch()
-  const recipes = createRecipes({
+  const procedures = createProcedures({
     store,
     tasks,
     settings: () => settings.get(),
     hasKey: (name) => secrets.has(name),
-    changed: (taskId, run) => send('recipe:changed', { taskId, run }),
-    onDone: (run, task) => void routines.onRecipeDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
+    changed: (taskId, run) => send('procedure:changed', { taskId, run }),
+    onDone: (run, task) => void routines.onProcedureDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
   })
   // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
   if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_LAST_TICK) store.setKv('lastTickAt', process.env.AKARI_E2E_LAST_TICK)
   const routines = createRoutines({
     store,
-    recipes,
+    procedures,
     gh,
     missedChanged: (list) => send('routines:missed', list),
     ran: (r, error) => {
@@ -281,7 +281,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   })
   const routineTimer = setInterval(() => void routines.tick().catch((e: Error) => log.error(`rutina: ${e.message}`)), TICK_MS)
   routineTimer.unref()
-  tasks.onTurnDone = (t) => void recipes.onTurnDone(t).catch((e: Error) => log.error(`receta: ${e.message}`))
+  tasks.onTurnDone = (t) => void procedures.onTurnDone(t).catch((e: Error) => log.error(`procedimiento: ${e.message}`))
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
   const notices = new Set<Notification>()
@@ -433,8 +433,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'project:commands': ({ projectId }) => tasks.projectCommands(projectId),
     'task:create': async (input) => {
       let issue: { number: number; url: string; title: string } | null = null
-      // El bot sale del selector o de un `@nombre` que escribió la persona: nunca del cuerpo de un issue.
-      const assigned = bots.resolve(input.goal, input.projectId, input.botId)
+      // El bot sale de un `@nombre` que escribió la persona: nunca del cuerpo de un issue.
+      const assigned = bots.resolve(input.goal, input.projectId)
       let goal = assigned.goal
       if (input.issueNumber) {
         const p = store.getProject(input.projectId)
@@ -555,28 +555,28 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'skills:own': ({ name }) => skills.own(name),
     'skills:edit': (a) => skills.edit(a),
     'skills:toggle': ({ name, enabled }) => skills.toggle(name, enabled),
-    'recipes:list': () => recipes.list(),
-    'recipes:save': (r) => recipes.save(r),
-    'recipes:delete': ({ id }) => {
-      recipes.remove(id)
-      routines.forgetRecipe(id)
+    'procedures:list': ({ botId }) => procedures.list(botId),
+    'procedures:save': (p) => {
+      const saved = procedures.save(p)
+      send('bots:changed', null)
+      return saved
+    },
+    'procedures:delete': ({ id }) => {
+      procedures.remove(id)
+      routines.forgetProcedure(id)
       send('routines:changed', null)
+      send('bots:changed', null)
     },
-    'recipes:hide': ({ id }) => {
-      recipes.hide(id)
-      routines.forgetRecipe(id)
-      send('routines:changed', null)
+    'procedures:start': ({ images, id, ...input }) => {
+      // Idempotente por id de cliente; las imágenes del primer paso van a la carpeta de la tarea.
+      const existing = store.getTask(id)
+      if (existing) return existing
+      return procedures.start({ ...input, id, images: images?.length ? attachments.adopt(id, images) : [] })
     },
-    'recipes:hidden': () => recipes.hidden(),
-    'recipes:unhide': () => recipes.unhide(),
-    'recipes:start': ({ images, ...input }) => {
-      // Las imágenes del primer paso van a la carpeta de la tarea: el id se fija antes de crearla.
-      const id = randomUUID()
-      return recipes.start({ ...input, id, images: images?.length ? attachments.adopt(id, images) : [] })
-    },
-    'recipes:continue': ({ taskId }) => recipes.continue(taskId),
-    'recipes:stop': ({ taskId }) => recipes.stop(taskId),
-    'recipes:status': ({ taskId }) => recipes.status(taskId),
+    'procedures:continue': ({ taskId }) => procedures.continue(taskId),
+    'procedures:stop': ({ taskId }) => procedures.stop(taskId),
+    'procedures:status': ({ taskId }) => procedures.status(taskId),
+    'migration:report': () => JSON.parse(store.getKv(REPORT_KEY) ?? 'null'),
     'bots:list': () => bots.list(),
     'bots:save': (b) => {
       const saved = bots.save(b)

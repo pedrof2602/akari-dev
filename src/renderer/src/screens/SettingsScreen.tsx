@@ -11,7 +11,6 @@ import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
 import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
 import { ModelPicker, useModels } from '../components/ModelPicker'
 import { Toolbar } from '../components/chrome'
-import { RunField, StepModelField, recipeName, stepName, useRecipes } from '../components/recipeParts'
 import { PopUp } from '../components/PopUp'
 
 export function GuidePicker() {
@@ -190,62 +189,24 @@ function Accounts() {
   )
 }
 
-/** El modelo y la forma de correr de cada paso de cada receta. Nombres, textos y pasos se editan en Recetas. */
-function RecipeSettings() {
+/** Lo que pasó con los pasos guardados de la versión anterior (migración v10): se muestra mientras exista el reporte. */
+function MigrationReport() {
   const { t } = useTranslation()
-  const { recipes, save, reload } = useRecipes()
-  if (!recipes) return <Spinner />
+  const [r, setR] = useState<{ generalBotId: string | null; moved: { name: string }[]; kept: { name: string }[]; skipped: { name: string; reason: string }[] } | null>(null)
+  useEffect(() => void call<typeof r>('migration:report').then(setR).catch(() => setR(null)), [])
+  if (!r || !(r.moved.length + r.kept.length + r.skipped.length)) return null
   return (
-    <>
-      <p className="muted">{t('recipes.settingsIntro')}</p>
-      {recipes.map((r) => (
-        <section key={r.id} className="recipe-settings" aria-labelledby={`rs-${r.id}`}>
-          <div className="row-between">
-            <h2 id={`rs-${r.id}`} className="section-title">
-              {recipeName(t, r)}
-            </h2>
-            {r.builtin && (
-              <button
-                type="button"
-                className="link small"
-                onClick={async () => {
-                  await attempt(() => call('recipes:delete', { id: r.id }))
-                  await reload()
-                }}
-              >
-                {t('recipes.restore')}
-              </button>
-            )}
-          </div>
-          <table className="usage-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('recipes.step')}</th>
-                <th scope="col">{t('recipes.model')}</th>
-                <th scope="col">{t('recipes.when')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.nodes.map((n, i) => {
-                const set = (patch: Partial<typeof n>) => void save({ ...r, nodes: r.nodes.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
-                return (
-                  <tr key={n.id}>
-                    <td>{stepName(t, r.id, n)}</td>
-                    <td>
-                      <StepModelField value={n.model} onChange={(model) => set({ model })} label={t('recipes.modelOf', { step: stepName(t, r.id, n) })} />
-                    </td>
-                    <td>
-                      <RunField value={n.run} onChange={(run) => set({ run })} label={t('recipes.whenOf', { step: stepName(t, r.id, n) })} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </section>
-      ))}
-      <p className="muted small">{t('recipes.subscriptionNote')}</p>
-    </>
+    <Field label={t('settings.migration.title')} hint={t('settings.migration.hint')}>
+      <ul className="plain-list small">
+        {r.moved.length > 0 && <li>{t('settings.migration.moved', { names: r.moved.map((x) => x.name).join(', ') })}</li>}
+        {r.kept.length > 0 && <li>{t('settings.migration.kept', { names: r.kept.map((x) => x.name).join(', ') })}</li>}
+        {r.skipped.map((x) => (
+          <li key={x.name} className="muted">
+            {t(`settings.migration.${x.reason}`, { name: x.name })}
+          </li>
+        ))}
+      </ul>
+    </Field>
   )
 }
 
@@ -544,6 +505,7 @@ function Advanced() {
           </ul>
         </Field>
       )}
+      <MigrationReport />
       <Field label={t('advanced.data')} hint={dataDir}>
         <div className="row">
           <Button onClick={() => void call('app:openDataDir')}>{t('advanced.openData')}</Button>
@@ -579,7 +541,7 @@ export function SettingsScreen() {
   const tab = useStore((s) => s.settingsTab)
   const recovered = useStore((s) => s.settingsRecovered)
   const version = useStore((s) => s.version)
-  const tabs: AppState['settingsTab'][] = ['general', 'accounts', 'models', 'recipes', 'budget', 'advanced']
+  const tabs: AppState['settingsTab'][] = ['general', 'accounts', 'models', 'budget', 'advanced']
   return (
     <div className="screen-frame">
       <Toolbar title={t('nav.settings')}>
@@ -602,7 +564,6 @@ export function SettingsScreen() {
         {tab === 'general' && <General />}
         {tab === 'accounts' && <Accounts />}
         {tab === 'models' && <Models />}
-        {tab === 'recipes' && <RecipeSettings />}
         {tab === 'budget' && <Budget />}
         {tab === 'advanced' && <Advanced />}
       </div>

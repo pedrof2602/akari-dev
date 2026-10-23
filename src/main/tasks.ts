@@ -89,16 +89,21 @@ export interface CreateTaskInput {
   goal: string
   model: ModelChoice
   baseRef?: string
-  recipeId?: string | null
-  recipeStep?: number | null
+  procedureId?: string | null
+  procedureStep?: number | null
   issue?: { number: number; url: string; title: string } | null
-  /** Para recetas: Codex con permiso de escritura. */
+  /** Para procedimientos: Codex con permiso de escritura. */
   sandbox?: 'read-only' | 'workspace-write'
-  /** Primer mensaje al agente si no es el objetivo (recetas: el texto del primer paso). */
+  /** Primer mensaje al agente si no es el objetivo (procedimientos: el texto del primer paso). */
   firstPrompt?: string
   /** Imágenes adjuntas al primer mensaje (ya en la carpeta de la tarea). */
   images?: string[]
-  recipeRunId?: string
+  procedureRunId?: string
+  /** Etapa de un flujo: trabaja en la rama y el worktree de esta tarea (la del flujo), sin crear otros. */
+  shareWith?: string
+  /** Flujo al que pertenece. Con `flowStage` null es la tarea del flujo: prepara el worktree y no lanza agente. */
+  flowRunId?: string
+  flowStage?: number | null
   /** Bot al que se asigna la tarea; `origin: 'trigger'` si la arrancó su disparador. */
   botId?: string | null
   origin?: 'manual' | 'trigger'
@@ -121,6 +126,10 @@ export type AcceptResult =
 
 const ACTIVE: TaskStatus[] = ['preparing', 'working', 'needs_approval', 'integrating']
 
+/** La tarea de un flujo (dueña de la rama, el worktree y la revisión), no la de una de sus etapas. */
+export const isFlowTask = (t: Pick<Task, 'flowRunId' | 'flowStage'>) => !!t.flowRunId && t.flowStage == null
+const isStageTask = (t: Pick<Task, 'flowRunId' | 'flowStage'>) => !!t.flowRunId && t.flowStage != null
+
 export function titleFromGoal(goal: string): string {
   const first = goal.trim().split('\n')[0] ?? ''
   return first.length > 80 ? first.slice(0, 77).trimEnd() + '…' : first || goal.slice(0, 80)
@@ -141,8 +150,12 @@ export class TaskManager {
   private transcriptBuf = new Map<string, string>()
   private sandboxes = new Map<string, 'read-only' | 'workspace-write'>()
   private ticker: NodeJS.Timeout | null = null
-  /** Avisa cuando un turno termina (lo usa el ejecutor de recetas). */
+  /** Avisa cuando un turno termina (lo usa el ejecutor de procedimientos). */
   onTurnDone: ((t: Task) => void) | null = null
+  /** La tarea de un flujo terminó de preparar su worktree: arranca la primera etapa. */
+  onFlowReady: ((t: Task) => void) | null = null
+  /** Cada vez que una tarea suma gasto (el tope de un flujo lo mira). */
+  onCost: ((t: Task) => void) | null = null
 
   constructor(private readonly d: TaskManagerDeps) {}
 
@@ -194,6 +207,8 @@ export class TaskManager {
     const project = this.mustProject(input.projectId)
     if (!existsSync(project.path)) throw new TaskError('project_missing', project.path)
     const folder = project.kind === 'folder'
+    // Un flujo necesita git: cada etapa deja su commit en la rama compartida.
+    if (folder && input.flowRunId) throw new TaskError('flow_needs_git')
     if (folder) {
       // Sin git no hay worktree ni integración: solo un bot puede trabajar acá, sobre una copia.
       if (!input.botId) throw new TaskError('not_git_bot_only')
@@ -230,7 +245,15 @@ export class TaskManager {
       let branch = 'copia'
       let worktreePath: string
       let warning: string | null = null
-      if (folder) {
+      const shared = input.shareWith ? this.mustTask(input.shareWith) : null
+      if (shared) {
+        // Etapa de un flujo: misma rama y misma copia; su base es lo que había al empezar la etapa.
+        if (!existsSync(shared.worktreePath)) throw new TaskError('worktree_missing')
+        baseRef = shared.baseRef
+        branch = shared.branch
+        worktreePath = shared.worktreePath
+        baseCommit = await revParse(worktreePath, 'HEAD')
+      } else if (folder) {
         let n = 1
         const base = slugify(input.goal)
         while (existsSync(join(root, n === 1 ? base : `${base}-${n}`))) n++
@@ -252,16 +275,18 @@ export class TaskManager {
       const t: Task = {
         id, projectId: project.id, title: titleFromGoal(input.issue ? `#${input.issue.number} ${input.issue.title}` : input.goal),
         goal: input.goal, provider: input.model.provider, model: input.model.model, effort: input.model.effort, status: 'preparing', branch, worktreePath, baseRef, baseCommit,
-        sessionId: randomUUID(), agentSessionId: null, agentVersion: null, recipeId: input.recipeId ?? null,
-        recipeStep: input.recipeStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
+        sessionId: randomUUID(), agentSessionId: null, agentVersion: null, procedureId: input.procedureId ?? null,
+        procedureStep: input.procedureStep ?? null, issueNumber: input.issue?.number ?? null, issueUrl: input.issue?.url ?? null,
         summary: null, prUrl: null, mergeCommit: null, error: warning ? { code: 'worktree_warning', detail: warning } : null,
-        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', workdirKind: folder ? 'copy' : 'worktree', createdAt: now, updatedAt: now
+        pendingApproval: null, approximate: false, costUsd: 0, botId: input.botId ?? null, botSnapshot, origin: input.origin ?? 'manual', workdirKind: folder ? 'copy' : 'worktree', flowRunId: input.flowRunId ?? null, flowStage: input.flowStage ?? null, createdAt: now, updatedAt: now
       }
       try {
         this.d.store.insertTask(t)
       } catch (e) {
         // Transacción (FR-004): sin registro no queda worktree ni rama.
-        if (folder) rmSync(worktreePath, { recursive: true, force: true })
+        if (shared) {
+          /* la copia es del flujo: queda */
+        } else if (folder) rmSync(worktreePath, { recursive: true, force: true })
         else {
           await removeWorktree(project.path, worktreePath).catch(() => undefined)
           await deleteBranch(project.path, branch, true)
@@ -271,7 +296,7 @@ export class TaskManager {
       return t
     })
     if (fresh) {
-      if (input.recipeRunId) this.d.store.setRecipeRun(task.id, input.recipeRunId)
+      if (input.procedureRunId) this.d.store.setProcedureRun(task.id, input.procedureRunId)
       const first = this.withImages(task, input.firstPrompt ?? task.goal, input.images ?? [])
       if (first.text !== task.goal) this.firstPrompts.set(task.id, first.text)
       if (first.images.length) this.firstImages.set(task.id, first.images)
@@ -279,7 +304,7 @@ export class TaskManager {
       if (input.prepared) {
         this.d.store.setFirstPrompt(task.id, first.text)
         this.update(task.id, { status: 'prepared' })
-      } else void this.prepareAndStart(task.id)
+      } else void this.prepareAndStart(task.id, !!input.shareWith)
     }
     return task
   }
@@ -287,6 +312,8 @@ export class TaskManager {
   private async prepareAndStart(taskId: string, skipSetup = false): Promise<void> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    // La preparación del worktree la hizo la tarea del flujo.
+    if (t.flowStage != null) skipSetup = true
     // Una carpeta sin git no tiene comandos de preparación: lo que trae es de terceros hasta que se apruebe.
     if (!skipSetup && project.kind !== 'folder') {
       const cmds = this.projectCommands(project.id)
@@ -305,11 +332,16 @@ export class TaskManager {
         }
       }
     }
+    if (isFlowTask(t)) {
+      this.update(taskId, { status: 'working', error: null })
+      this.onFlowReady?.(this.mustTask(taskId))
+      return
+    }
     await this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null, this.firstImages.get(taskId))
   }
 
   /**
-   * Paso de receta: mismo modelo y sesión viva → otro mensaje en la misma conversación; si no, sesión nueva con
+   * Paso de un procedimiento: mismo modelo y sesión viva → otro mensaje en la misma conversación; si no, sesión nueva con
    * el texto del paso (que ya trae el objetivo, el resultado anterior y el diff).
    */
   async runStep(taskId: string, m: ModelChoice, prompt: string): Promise<void> {
@@ -359,6 +391,8 @@ export class TaskManager {
   private async startAgent(taskId: string, prompt: string, resumeId: string | null, images?: string[]): Promise<void> {
     const t = this.mustTask(taskId)
     if (this.sessions.has(taskId) || this.starting.has(taskId)) return
+    // La tarea de un flujo no tiene agente propio: trabajan las de sus etapas.
+    if (isFlowTask(t)) throw new TaskError('flow_task')
     this.starting.add(taskId)
     // Reanudar sin mensaje deja al agente esperando: no está "Trabajando".
     this.update(taskId, { status: prompt ? 'working' : 'waiting', error: null, pendingApproval: null })
@@ -463,7 +497,7 @@ export class TaskManager {
       case 'cost':
         if (s.usd > 0) {
           this.d.store.addSpend(taskId, t.provider, s.usd, s.tokens)
-          this.update(taskId, { costUsd: t.costUsd + s.usd })
+          this.onCost?.(this.update(taskId, { costUsd: t.costUsd + s.usd }))
           // Tope del bot: al llegar, la sesión se detiene y el bot queda pausado (con aviso).
           if (t.botId && this.d.bots?.overCap(t.botId, t.provider)) {
             await this.stop(taskId)
@@ -704,6 +738,7 @@ export class TaskManager {
   async acceptMerge(taskId: string, opts: { confirmBranch?: boolean; noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
     if (t.workdirKind === 'copy') return this.applyToFolder(t, project)
     return this.lock.run(project.path, async () => {
       const prev = t.status
@@ -712,6 +747,7 @@ export class TaskManager {
       this.update(taskId, { status: 'integrating' })
       const restore = () => this.update(taskId, { status: prev })
       await this.stop(taskId).catch(() => undefined)
+      await this.stopStages(t)
       const commitErr = await this.commitPending(t, !!opts.noVerify)
       if (commitErr) {
         restore()
@@ -751,6 +787,7 @@ export class TaskManager {
       const mergeCommit = await revParse(project.path, 'HEAD')
       this.d.store.updateTask(taskId, { mergeCommit, error: null })
       const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: squash ? 'force' : 'merged' })
+      this.closeStages(t, 'merged')
       return { ok: true, task: this.update(taskId, { status: 'merged' }), orphans }
     })
   }
@@ -780,12 +817,14 @@ export class TaskManager {
   async acceptPr(taskId: string, opts: { noVerify?: boolean } = {}): Promise<AcceptResult> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
     if (t.workdirKind === 'copy') return { ok: false, reason: 'no_github' }
     const remote = await remoteUrl(project.path)
     if (!remote || !/github\.com/.test(remote) || !(await this.d.gh.authOk())) return { ok: false, reason: 'no_github' }
     return this.lock.run(project.path, async () => {
       const prev = t.status
       await this.stop(taskId).catch(() => undefined)
+      await this.stopStages(t)
       this.update(taskId, { status: 'integrating' })
       const restore = () => this.update(taskId, { status: prev })
       const commitErr = await this.commitPending(t, !!opts.noVerify)
@@ -813,6 +852,7 @@ export class TaskManager {
       }
       this.d.store.updateTask(taskId, { prUrl: pr.url, error: null })
       const orphans = await this.cleanup(this.mustTask(taskId), { deleteBranch: 'keep' })
+      this.closeStages(t, 'pr_open')
       return { ok: true, task: this.update(taskId, { status: 'pr_open' }), orphans }
     })
   }
@@ -854,12 +894,15 @@ export class TaskManager {
   async discard(taskId: string): Promise<{ orphans: { pid: number; cmd: string }[] }> {
     const t = this.mustTask(taskId)
     const project = this.mustProject(t.projectId)
+    this.mustNotBeStage(t)
     return this.lock.run(project.path, async () => {
       const prev = t.status
       this.d.store.setPrevStatus(taskId, prev)
       this.update(taskId, { status: 'closing' })
       try {
+        await this.stopStages(t)
         const orphans = await this.cleanup(t, { deleteBranch: 'force' })
+        this.closeStages(t, 'discarded')
         this.update(taskId, { status: 'discarded', pendingApproval: null })
         return { orphans }
       } catch (e) {
@@ -1003,6 +1046,35 @@ export class TaskManager {
     if (this.ticker) clearInterval(this.ticker)
     for (const id of [...this.watchers.keys()]) this.unwatch(id)
     await Promise.all([...this.sessions.keys()].map((id) => this.stop(id).catch(() => undefined)))
+  }
+
+  // ---------- Flujos ----------
+
+  /** Las etapas de un flujo no se aceptan ni se descartan sueltas: se acepta o descarta el flujo entero. */
+  private mustNotBeStage(t: Task): void {
+    if (isStageTask(t)) throw new TaskError('flow_stage_task')
+  }
+
+  private stages(t: Task): Task[] {
+    return isFlowTask(t) ? this.d.store.listTasks(t.projectId).filter((x) => x.flowRunId === t.flowRunId && x.flowStage != null) : []
+  }
+
+  private async stopStages(t: Task): Promise<void> {
+    for (const s of this.stages(t)) await this.stop(s.id).catch(() => undefined)
+  }
+
+  /** Comparten el worktree del flujo (que ya se limpió): solo cambian de estado. */
+  private closeStages(t: Task, status: TaskStatus): void {
+    for (const s of this.stages(t)) {
+      this.unwatch(s.id)
+      this.unstale(s.id)
+      if (!FINAL_STATUSES.includes(s.status)) this.update(s.id, { status, pendingApproval: null })
+    }
+  }
+
+  /** El motor de flujos refleja el estado del flujo en su tarea. */
+  setFlowTaskState(taskId: string, patch: Pick<Partial<Task>, 'status' | 'error' | 'costUsd'>): Task {
+    return this.update(taskId, patch)
   }
 
   // ---------- Helpers ----------

@@ -5,7 +5,7 @@ import { call } from '../api'
 import { attempt, errorText, fixAction, newId } from '../lib'
 import { getState, openTask, setState, toast, upsertTask, useStore } from '../store'
 import { botsFor, findMention } from '../../../shared/bots'
-import type { ModelChoice, Recipe, Task } from '../../../shared/types'
+import type { ModelChoice, Procedure, Task } from '../../../shared/types'
 import { Button, Help, Kbd, useGuide } from './ui'
 import { ModelPicker } from './ModelPicker'
 import { UsageBadge } from './UsageBadge'
@@ -28,9 +28,8 @@ export function Composer() {
     const s = getState().settings
     return s.newTaskModel === 'fixed' ? s.defaultModel : s.lastModel
   })
-  const [recipes, setRecipes] = useState<Recipe[]>([])
-  const [recipeId, setRecipeId] = useState('')
-  const [pickedBot, setPickedBot] = useState('')
+  const [procedures, setProcedures] = useState<Procedure[]>([])
+  const [procedureId, setProcedureId] = useState('')
   const [baseRef, setBaseRef] = useState('')
   const [branches, setBranches] = useState<string[]>([])
   const [more, setMore] = useState(false)
@@ -41,10 +40,11 @@ export function Composer() {
   const commands = useSlashCommands(projectId, model.provider === 'claude' || model.provider === 'openrouter' || model.provider === 'anthropic')
   const visibleBots = botsFor(useBots().bots ?? [], projectId)
   const slash = useSlashMenu({ text: goal, setText: setGoal, inputRef: ref, commands, bots: visibleBots, placement: 'below' })
-  // Un bot por tarea: el del selector o el que se nombra con @ en el texto.
+  // Un bot por tarea: el que se nombra con @ en el texto.
   const mention = findMention(goal, visibleBots)
-  const bot = mention.kind === 'one' ? mention.bot : visibleBots.find((b) => b.id === pickedBot)
-  const tooMany = mention.kind === 'many' || (mention.kind === 'one' && !!pickedBot && pickedBot !== mention.bot.id)
+  const bot = mention.kind === 'one' ? mention.bot : undefined
+  const tooMany = mention.kind === 'many'
+  const botProcedures = bot ? procedures.filter((p) => p.botId === bot.id) : []
   const att = useAttachments()
 
   useEffect(() => ref.current?.focus(), [focusTick, projectId])
@@ -55,17 +55,10 @@ export function Composer() {
     const suggested = JSON.parse(suggestedKey) as ModelChoice | null
     if (suggested) setModel(suggested)
   }, [botKey, suggestedKey])
-  useEffect(() => setRecipeId(''), [botKey])
-  // "Usar receta" desde la pantalla Recetas.
-  const chosenRecipe = useStore((s) => s.composerRecipe)
+  useEffect(() => setProcedureId(''), [botKey])
   useEffect(() => {
-    if (!chosenRecipe) return
-    setRecipeId(chosenRecipe)
-    setState({ composerRecipe: null })
-  }, [chosenRecipe])
-  useEffect(() => {
-    void call<Recipe[]>('recipes:list').then(setRecipes).catch(() => setRecipes([]))
-  }, [])
+    void call<Procedure[]>('procedures:list', {}).then(setProcedures).catch(() => setProcedures([]))
+  }, [botKey])
   useEffect(() => {
     if ((more || guide === 'expert') && projectId) void call<string[]>('project:branches', { projectId }).then(setBranches).catch(() => setBranches([]))
   }, [more, guide, projectId])
@@ -80,17 +73,17 @@ export function Composer() {
     if (!goal.trim() || !projectId || busy || tooMany) return
     setBusy(true)
     try {
-      if (recipeId) {
-        const task = await call<Task>('recipes:start', { recipeId, projectId, goal: mention.kind === 'one' ? mention.text : goal, images: att.items.map((a) => a.path) })
+      if (procedureId && mention.kind === 'one') {
+        const task = await call<Task>('procedures:start', { id: pendingId, procedureId, projectId, goal: mention.text, images: att.items.map((a) => a.path) })
         att.clear()
         upsertTask(task)
         openTask(task.id)
       } else {
-        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, botId: bot?.id, baseRef: baseRef || undefined, images: att.items.map((a) => a.path) }))
+        created(await call<Task>('task:create', { id: pendingId, projectId, goal, model, baseRef: baseRef || undefined, images: att.items.map((a) => a.path) }))
         att.clear()
       }
       setGoal('')
-      setRecipeId('')
+      setProcedureId('')
       setPendingId(newId())
     } catch (e) {
       const err = errorText(e)
@@ -129,7 +122,7 @@ export function Composer() {
       </div>
       <AttachmentStrip items={att.items} onRemove={att.remove} />
       <div className="composer-row">
-        {!recipeId && (
+        {!procedureId && (
           <div className="composer-mode">
             <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
             <UsageBadge provider={model.provider} quiet />
@@ -137,21 +130,12 @@ export function Composer() {
           </div>
         )}
         <div className="composer-actions">
-          {visibleBots.length > 0 && <span className="muted small">{t('bots.assignTo')}</span>}
-          {visibleBots.length > 0 && (
+          {botProcedures.length > 0 && (
             <PopUp
-              label={t('bots.assignTo')}
-              value={mention.kind === 'one' ? mention.bot.id : pickedBot}
-              onChange={setPickedBot}
-              options={[{ value: '', label: t('bots.noBot') }, ...visibleBots.map((b) => ({ value: b.id, label: b.paused ? `${b.name} (${t('bots.pausedTag')})` : b.name }))]}
-            />
-          )}
-          {recipes.filter((r) => (r.botId ?? '') === (bot?.id ?? '')).length > 0 && (
-            <PopUp
-              label={t('composer.recipe')}
-              value={recipeId}
-              onChange={setRecipeId}
-              options={[{ value: '', label: t('composer.noRecipe') }, ...recipes.filter((r) => (r.botId ?? '') === (bot?.id ?? '')).map((r) => ({ value: r.id, label: r.builtin ? t(`recipes.builtin.${r.id}`, { defaultValue: r.name }) : r.name }))]}
+              label={t('composer.procedure')}
+              value={procedureId}
+              onChange={setProcedureId}
+              options={[{ value: '', label: t('composer.noProcedure') }, ...botProcedures.map((r) => ({ value: r.id, label: r.name }))]}
             />
           )}
           <AttachButton onFiles={(f) => void att.add(f)} />

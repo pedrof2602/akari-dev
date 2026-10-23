@@ -11,7 +11,7 @@ import { TerminalView } from './TerminalView'
 import { ChangesPanel, useChanges } from './ChangesPanel'
 import { Review } from './Review'
 import { ModelPicker } from './ModelPicker'
-import { RecipeProgress } from './RecipeProgress'
+import { ProcedureProgress } from './ProcedureProgress'
 import { UsageBadge } from './UsageBadge'
 import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
 import { BotIcon, BotReceivedDialog } from './botParts'
@@ -21,8 +21,8 @@ export function TaskDetail({ task }: { task: Task }) {
   const guide = useGuide()
   const mode = useStore((s) => s.detailMode)
   const panelOpen = useStore((s) => s.settings.changesPanelOpen)
-  // Con la receta esperando "Aprobar y continuar", ese es el botón principal: revisar pasa a secundario.
-  const recipeWaiting = useStore((s) => s.recipeRuns[task.id] === 'approval')
+  // Con el procedimiento esperando "Aprobar y continuar", ese es el botón principal: revisar pasa a secundario.
+  const procedureWaiting = useStore((s) => s.procedureRuns[task.id] === 'approval')
   const stale = useStore((s) => s.stale[task.id])
   const files = useChanges(task.id)
   const [focusTick, setFocusTick] = useState(0)
@@ -87,7 +87,7 @@ export function TaskDetail({ task }: { task: Task }) {
         ) : null
       case 'ready':
         return (
-          <Button variant={recipeWaiting ? 'secondary' : 'primary'} onClick={() => setState({ detailMode: 'review' })}>
+          <Button variant={procedureWaiting ? 'secondary' : 'primary'} onClick={() => setState({ detailMode: 'review' })}>
             {t('detail.reviewChanges')}
           </Button>
         )
@@ -192,7 +192,7 @@ export function TaskDetail({ task }: { task: Task }) {
         </div>
       </header>
 
-      {task.recipeId && <RecipeProgress task={task} />}
+      {task.procedureId && <ProcedureProgress task={task} />}
       <StatusBanner task={task} stale={!!stale} busy={busy} act={act} onShowTerminal={() => setFocusTick((n) => n + 1)} onAskAgent={(msg) => keepWorking(msg)} onDiscard={() => void askDiscard()} />
 
       <div className={`detail-body ${panelOpen ? 'with-panel' : ''}`}>

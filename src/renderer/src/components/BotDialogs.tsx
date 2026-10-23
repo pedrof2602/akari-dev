@@ -166,14 +166,14 @@ export function BotImportDialog({ preview, onInstalled, onClose }: { preview: Im
             <pre className="code-block">{s.body}</pre>
           </details>
         ))}
-        <h3 className="section-title">{t('bots.editor.recipes')}</h3>
-        {preview.recipes.map((r) => (
-          <details key={r.name} open>
+        <h3 className="section-title">{t('bots.editor.procedures')}</h3>
+        {preview.procedures.map((r, ri) => (
+          <details key={ri} open>
             <summary>{r.name}</summary>
             <ol>
               {r.steps.map((s, i) => (
                 <li key={i}>
-                  <strong>{s.name}</strong> <span className="muted small">({s.run === 'solo' ? t('recipes.runSolo') : t('recipes.runInteractive')})</span>
+                  <strong>{s.name}</strong> {s.pause && <span className="muted small">({t('procedures.pausesTag')})</span>}
                   <pre className="code-block">{s.prompt}</pre>
                 </li>
               ))}
