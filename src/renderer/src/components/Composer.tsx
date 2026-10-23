@@ -141,34 +141,38 @@ export function Composer() {
           </div>
         )}
         <div className="composer-actions">
-          {!!flows?.length && (
-            <>
-              <span className="muted small" aria-hidden>
-                {t('composer.assignTo')}
-              </span>
+          <div className="composer-group">
+            {!!flows?.length && (
+              <>
+                <span className="muted small" aria-hidden>
+                  {t('composer.assignTo')}
+                </span>
+                <PopUp
+                  label={t('composer.assignTo')}
+                  value={flowId}
+                  onChange={setFlowId}
+                  options={[{ value: '', label: t('composer.noFlow') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]}
+                />
+              </>
+            )}
+            {botProcedures.length > 0 && !flow && (
               <PopUp
-                label={t('composer.assignTo')}
-                value={flowId}
-                onChange={setFlowId}
-                options={[{ value: '', label: t('composer.noFlow') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]}
+                label={t('composer.procedure')}
+                value={procedureId}
+                onChange={setProcedureId}
+                options={[{ value: '', label: t('composer.noProcedure') }, ...botProcedures.map((r) => ({ value: r.id, label: r.name }))]}
               />
-            </>
-          )}
-          {botProcedures.length > 0 && !flow && (
-            <PopUp
-              label={t('composer.procedure')}
-              value={procedureId}
-              onChange={setProcedureId}
-              options={[{ value: '', label: t('composer.noProcedure') }, ...botProcedures.map((r) => ({ value: r.id, label: r.name }))]}
-            />
-          )}
-          <AttachButton onFiles={(f) => void att.add(f)} />
-          <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
-            {t('composer.fromIssue')}
-          </Button>
-          <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId || tooMany}>
-            {t('composer.start')}
-          </Button>
+            )}
+            <AttachButton onFiles={(f) => void att.add(f)} />
+          </div>
+          <div className="composer-group">
+            <Button variant="ghost" icon={<CircleDot size={15} aria-hidden />} onClick={() => setIssueOpen(true)} disabled={!projectId}>
+              {t('composer.fromIssue')}
+            </Button>
+            <Button variant="primary" onClick={() => void start()} busy={busy} disabled={!goal.trim() || !projectId || tooMany}>
+              {t('composer.start')}
+            </Button>
+          </div>
         </div>
       </div>
       {bot && !tooMany && !flow && (
