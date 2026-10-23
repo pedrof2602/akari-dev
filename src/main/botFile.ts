@@ -247,8 +247,8 @@ export function createBotFiles(d: BotFileDeps) {
     return preview
   }
 
-  /** Instala con el nivel más bajo y sin conectores ni habilidades; lo pedido queda pendiente de aprobación. Devuelve los ids de sus procedimientos por nombre. */
-  function installPreview(previewId: string, projectId: string | null, via = ''): { bot: Bot; procedures: Map<string, string> } {
+  /** Instala con el nivel más bajo y sin conectores ni habilidades; lo pedido queda pendiente de aprobación. Devuelve los ids de sus procedimientos, en orden. */
+  function installPreview(previewId: string, projectId: string | null, via = ''): { bot: Bot; procedures: string[] } {
     const p = previews.get(previewId)
     if (!p) throw new TaskError('preview_expired')
     if (projectId && !d.store.getProject(projectId)) throw new TaskError('project_not_found')
@@ -260,11 +260,11 @@ export function createBotFiles(d: BotFileDeps) {
       paused: false, pausedReason: null, origin: 'import', approved: false
     })
     d.store.setBotPending(id, { autonomy: p.autonomy, connectors: p.connectors, ownSkills: p.ownSkills, skills: p.librarySkills.map(({ installed: _, ...s }) => s) })
-    const procedures = new Map<string, string>()
+    const procedures: string[] = []
     for (const r of p.procedures) {
       const pid = randomUUID()
       d.store.saveProcedure({ id: pid, name: r.name, botId: id, ...(r.key ? { key: r.key } : {}), steps: r.steps.map((s) => ({ id: randomUUID(), ...s })) })
-      if (!procedures.has(r.name)) procedures.set(r.name, pid)
+      procedures.push(pid)
     }
     previews.delete(previewId)
     audit({ botId: id, action: 'import', source: `${p.source}${via}`, detail: `${p.warnings.length} avisos` })

@@ -3272,3 +3272,13 @@ button.usage-badge:hover {
 .warn-icon {
   color: var(--warning);
 }
+.canvas-legend {
+  margin-top: calc(-1 * var(--space-2));
+}
+.legend-back {
+  display: inline-block;
+  width: 22px;
+  border-top: 2px dashed var(--warning);
+  vertical-align: middle;
+  margin-right: 4px;
+}

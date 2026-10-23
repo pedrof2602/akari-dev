@@ -677,6 +677,9 @@ export class TaskManager {
     if (!t || !existsSync(t.worktreePath)) return []
     const files = await changedFiles(t.worktreePath, t.baseCommit).catch(() => [] as FileChange[])
     this.d.events.changes(taskId, files)
+    // Lo que cambia una etapa también cambia lo acumulado del flujo (su tarea no tiene sesión que lo vigile).
+    const parent = isStageTask(t) ? this.d.store.listTasks(t.projectId).find((x) => x.flowRunId === t.flowRunId && x.flowStage == null) : undefined
+    if (parent) this.d.events.changes(parent.id, await changedFiles(parent.worktreePath, parent.baseCommit).catch(() => [] as FileChange[]))
     return files
   }
 

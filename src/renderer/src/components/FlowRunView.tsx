@@ -124,6 +124,14 @@ export function FlowRunView({ task }: { task: Task }) {
         {run.status === 'running' && <span className="flow-run-cancel">{cancel}</span>}
       </div>
       {banner}
+      {run.status === 'running' && curTask?.status === 'needs_approval' && (
+        <div className="banner banner-warning" role="alert">
+          <span>{t('flows.stageAsks', { stage: cur ? cur.botName : '' })}</span>
+          <Button variant="primary" onClick={() => openTask(curTask.id)}>
+            {t('flows.openStage')}
+          </Button>
+        </div>
+      )}
       {waitingInside && curTask && (
         <div className="banner banner-info" role="status">
           <span>{t('flows.stageWaitsApproval')}</span>
@@ -228,7 +236,8 @@ function AttemptRow({ run, a, live, task }: { run: FlowRun; a: StageAttempt; liv
   const { t } = useTranslation()
   const s = run.stages[a.stage]!
   const failed = !live && !a.result && (run.status === 'failed' || run.status === 'paused')
-  const waiting = task?.status === 'prepared'
+  // Preparada (la lanzás vos), pidiendo permiso, o en Revisión con el flujo en curso: su procedimiento te espera.
+  const waiting = task?.status === 'prepared' || (live && (task?.status === 'needs_approval' || task?.status === 'ready'))
   const state = a.result ? 'done' : waiting ? 'waiting' : failed ? 'failed' : live ? 'running' : 'done'
   return (
     <li className={`flow-stage ${state}`} aria-current={live || undefined}>

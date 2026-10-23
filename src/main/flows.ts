@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { botsFor } from '../shared/bots'
+import { botsFor, type Bot } from '../shared/bots'
 import { DEFAULT_MAX_LOOPS, STAGE_INPUTS, type Flow, type FlowRun, type FlowStage, type StageSnapshot } from '../shared/flows'
 import type { Settings } from '../shared/settings'
 import { runsInTerminal, type ModelChoice, type ProcedureRun, type Task } from '../shared/types'
@@ -9,6 +9,8 @@ import { changedFiles, commitAll, git, worktreeTree } from './git'
 import { ASK_VERDICT, VERDICT_INSTRUCTION, parseStageResult, reduce, stageText, type FlowEffect, type FlowEvent } from './flowEngine'
 import { diffForPrompt, resolveModel, type Procedures } from './procedures'
 import { TaskError, isFlowTask, type TaskManager } from './tasks'
+import { FLOW_TEMPLATES } from './flowTemplates'
+import { templateById, templateProcedures } from './botTemplates'
 
 // Flujos de trabajo (spec: docs/specs/flujos.md): cada etapa es una tarea de su bot que trabaja en la rama y el worktree
 // de la tarea del flujo, una después de otra, y deja su commit. Todo se lanza por el punto único (`TaskManager` → launcher).
@@ -21,6 +23,9 @@ export interface FlowsDeps {
   settings: () => Settings
   /** Avisa a la interfaz que cambió una ejecución. */
   changed: (run: FlowRun) => void
+  /** Flujos de fábrica: crea un bot desde su plantilla (en el idioma de la app). */
+  fromTemplate?: (templateId: string) => Bot
+  lang?: () => 'es' | 'en'
 }
 
 const RESULT_MAX = 12_000
@@ -186,6 +191,31 @@ export function createFlows(d: FlowsDeps) {
     },
 
     remove: (id: string) => d.store.deleteFlow(id),
+
+    /** Los flujos de fábrica y si ya los agregaste. */
+    factory: () => FLOW_TEMPLATES.map((t) => ({ key: t.key, templates: t.stages.map((s) => s.template), added: d.store.listFlows().some((f) => f.key === t.key) })),
+
+    /** Un clic: usa los bots de plantilla que ya tengas (o los crea) y el procedimiento que corresponde de cada uno. */
+    addFactory(key: string): Flow {
+      const tpl = FLOW_TEMPLATES.find((t) => t.key === key)
+      if (!tpl || !d.fromTemplate) throw new TaskError('template_not_found')
+      const had = d.store.listFlows().find((f) => f.key === key)
+      if (had) return had
+      const lang = d.lang?.() ?? 'es'
+      const ids = tpl.stages.map(() => randomUUID())
+      const stages: FlowStage[] = tpl.stages.map((s, i) => {
+        const bot = d.store.listBots().find((b) => b.origin === `template:${s.template}` && !b.projectId) ?? d.fromTemplate!(s.template)
+        let proc = d.store.listProcedures().find((p) => p.botId === bot.id && p.key === s.procedure)
+        if (!proc) {
+          // El bot ya existía pero no tiene ese procedimiento (lo borraste o es de antes): se le agrega el de fábrica.
+          const fresh = templateProcedures(templateById(s.template)!, lang, randomUUID).find((p) => p.key === s.procedure)!
+          proc = { id: randomUUID(), botId: bot.id, ...fresh }
+          d.store.saveProcedure(proc)
+        }
+        return { id: ids[i]!, botId: bot.id, procedureId: proc.id, inputs: s.inputs, pauseAfter: false, backTo: s.backTo != null ? ids[s.backTo]! : null, readOnly: !!s.readOnly }
+      })
+      return this.save({ id: randomUUID(), name: tpl[lang], key, stages, maxLoops: DEFAULT_MAX_LOOPS, capUsd: null })
+    },
 
     validate,
 

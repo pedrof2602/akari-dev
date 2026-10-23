@@ -24,6 +24,7 @@ import { draftFromTemplate, draftWithModel } from './botDraft'
 import { TEMPLATES } from './botTemplates'
 import { createProcedures } from './procedures'
 import { createFlows, type Flows } from './flows'
+import { createFlowFiles } from './flowFile'
 import { REPORT_KEY } from './flowMigration'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
@@ -279,7 +280,11 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       void flows?.onProcedureDone(run, task).catch((e: Error) => log.error(`flujo: ${e.message}`))
     }
   })
-  flows = createFlows({ store, tasks, procedures, settings: () => settings.get(), changed: (run) => send('flow:changed', run) })
+  flows = createFlows({
+    store, tasks, procedures, settings: () => settings.get(), changed: (run) => send('flow:changed', run), lang,
+    fromTemplate: (id) => bots.fromTemplate(id, lang(), null)
+  })
+  const flowFiles = createFlowFiles({ store, botFiles, flows })
   tasks.onFlowReady = (t) => flows?.onReady(t)
   tasks.onCost = (t) => flows?.onCost(t)
   // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
@@ -607,6 +612,35 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'flows:run': ({ id, flowId, projectId, goal }) => flows!.run({ id, flowId, projectId, goal }),
     'flows:status': ({ taskId }) => flows!.status(taskId),
     'flows:act': ({ taskId, ...a }) => flows!.act(taskId, a),
+    'flows:factory': () => flows!.factory(),
+    'flows:addFactory': ({ key }) => {
+      const f = flows!.addFactory(key)
+      send('bots:changed', null)
+      return f
+    },
+    'flows:export': async ({ id }) => {
+      const out = await flowFiles.export(id)
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_EXPORT
+          ? process.env.AKARI_E2E_EXPORT
+          : (await dialog.showSaveDialog(win!, { defaultPath: out.filename, filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePath
+      if (!path) return null
+      writeFileSync(path, out.markdown)
+      return { path, redactions: out.redactions }
+    },
+    'flows:importPick': async () => {
+      const path =
+        process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_IMPORT
+          ? process.env.AKARI_E2E_IMPORT
+          : (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md'] }] })).filePaths[0]
+      if (!path) return null
+      return flowFiles.preview(readFileSync(path, 'utf8'), path)
+    },
+    'flows:importInstall': ({ previewId, projectId }) => {
+      const f = flowFiles.install(previewId, projectId)
+      send('bots:changed', null)
+      return f
+    },
     'flows:switchModel': ({ taskId, model }) => {
       if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
       return flows!.switchModel(taskId, model)

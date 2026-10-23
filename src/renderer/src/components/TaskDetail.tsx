@@ -151,8 +151,8 @@ export function TaskDetail({ task }: { task: Task }) {
                   <BotIcon name={task.botSnapshot.icon} size={13} /> {task.botSnapshot.name} · {t('bots.receivedButton')}
                 </button>
               )}
-              <ModelName model={current} />
-              {!final && <UsageBadge provider={task.provider} />}
+              {!flowTask && <ModelName model={current} />}
+              {!final && !flowTask && <UsageBadge provider={task.provider} />}
               <StatusLabel status={task.status} approximate={task.approximate} />
               {guide === 'expert' && (
                 <span className="mono small muted truncate" title={task.worktreePath}>

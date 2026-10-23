@@ -56,7 +56,9 @@ export function StageChain({ flow, bots, procedures }: { flow: Flow; bots: Bot[]
 /** "Ejecutar": pide el objetivo (y el proyecto) y abre la tarea del flujo. */
 export function FlowRunDialog({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const { t } = useTranslation()
-  const projects = useStore((s) => s.projects.filter((p) => p.kind === 'git'))
+  // El selector devuelve el arreglo del store tal cual (uno nuevo en cada lectura haría renderizar sin fin).
+  const all = useStore((s) => s.projects)
+  const projects = all.filter((p) => p.kind === 'git')
   const current = useStore((s) => s.projectId)
   const [projectId, setProjectId] = useState(projects.find((p) => p.id === current)?.id ?? projects[0]?.id ?? '')
   const [goal, setGoal] = useState('')

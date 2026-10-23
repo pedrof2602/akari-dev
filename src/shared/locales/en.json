@@ -1436,6 +1436,8 @@
     "nameRequired": "Give it a name.",
     "stageIncomplete": "Choose a bot and a procedure in every stage.",
     "openFlow": "Open the workflow",
-    "chip": "Workflow"
+    "chip": "Workflow",
+    "stageAsks": "“{{stage}}” is asking for your permission to continue.",
+    "legendHint": "drag from the orange dot under a stage to an earlier one, or pick it in “If it needs fixes, go back to”. To remove it, click the edge and choose “Don’t go back”."
   }
 }

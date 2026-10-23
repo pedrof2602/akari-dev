@@ -1436,6 +1436,8 @@
     "nameRequired": "Ponele un nombre.",
     "stageIncomplete": "Elegí bot y procedimiento en cada etapa.",
     "openFlow": "Abrir el flujo",
-    "chip": "Flujo"
+    "chip": "Flujo",
+    "stageAsks": "«{{stage}}» pide tu permiso para seguir.",
+    "legendHint": "arrastrá desde el punto naranja de abajo de una etapa hasta una anterior, o elegilo en «Si necesita arreglos, volver a». Para quitarla, tocá la arista y elegí «No volver»."
   }
 }

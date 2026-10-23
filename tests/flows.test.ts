@@ -257,3 +257,99 @@ describe('flujos de punta a punta (agentes simulados)', () => {
   })
 })
 
+
+describe('flujos de fábrica y exportar/importar', () => {
+  const api = { newTaskModel: 'fixed' as const, defaultModel: OR }
+  function withFactory(replies: Parameters<typeof harness>[0]) {
+    const h = harness(replies, api)
+    // Lo que hace la app: los bots de fábrica salen de sus plantillas.
+    const flows = createFlows({ store: h.store, tasks: h.tm, procedures: h.procs, settings: () => h.cfg, changed() {}, lang: () => 'es', fromTemplate: (id) => h.bots.fromTemplate(id, 'es', null) })
+    return { ...h, factory: flows }
+  }
+
+  it('los cuatro se agregan con un clic, crean los bots que faltan y reusan los que ya están', () => {
+    const h = withFactory(() => ({ text: '' }))
+    const dev = h.bots.fromTemplate('developer', 'es', null)
+    expect(h.factory.factory().map((f) => [f.key, f.added])).toEqual([['full-feature', false], ['bugfix-review', false], ['full-audit', false], ['document-project', false]])
+    const full = h.factory.addFactory('full-feature')
+    expect(full.name).toBe('Funcionalidad completa')
+    expect(full.stages[0]!.botId).toBe(dev.id)
+    expect(full.stages.map((s) => h.store.getBot(s.botId)!.name)).toEqual(['Desarrollador', 'Tester', 'Revisor', 'Seguridad'])
+    expect(full.stages.map((s) => h.store.getProcedure(s.procedureId)!.key)).toEqual(['implement', 'write-tests', 'review', 'audit'])
+    expect(full.stages.slice(1).map((s) => s.backTo)).toEqual([full.stages[0]!.id, full.stages[0]!.id, full.stages[0]!.id])
+    // Idempotente: otra vez devuelve el mismo.
+    expect(h.factory.addFactory('full-feature').id).toBe(full.id)
+    for (const k of ['bugfix-review', 'full-audit', 'document-project']) h.factory.addFactory(k)
+    const audit = h.store.listFlows().find((f) => f.key === 'full-audit')!
+    expect(audit.stages.map((s) => [h.store.getBot(s.botId)!.name, s.readOnly])).toEqual([['Seguridad', true], ['Revisor', true], ['Documentador', false]])
+    expect(h.store.getProcedure(h.store.listFlows().find((f) => f.key === 'bugfix-review')!.stages[0]!.procedureId)!.key).toBe('fix-bug')
+    // Un bot por plantilla, aunque lo usen varios flujos.
+    expect(h.store.listBots().map((b) => b.name).sort()).toEqual(['Desarrollador', 'Documentador', 'Investigador', 'Revisor', 'Seguridad', 'Tester'])
+    expect(() => h.factory.addFactory('nope')).toThrow('template_not_found')
+  })
+
+  it('"Funcionalidad completa" de fábrica corre de punta a punta; en Estándar pausa tras el plan del Desarrollador', async () => {
+    const h = withFactory((bot, prompt) => ({ text: `${bot}: ${prompt.includes('Plan') ? 'plan' : 'hecho'}.${block('listo')}`, file: bot === 'Desarrollador' || bot === 'Tester' ? `${bot}-${Math.random().toString(36).slice(2, 6)}.ts` : undefined }))
+    h.cfg.guide = 'standard'
+    const flow = h.factory.addFactory('full-feature')
+    const p = await h.tm.addProject(makeRepo())
+    const parent = await h.factory.run({ flowId: flow.id, projectId: p.id, goal: 'Agregar login' })
+    const devTask = () => h.runOf(parent.id).attempts[0]?.taskId ?? ''
+    // Requisitos → Plan: el plan espera tu aprobación dentro del procedimiento.
+    await waitFor(() => h.procs.status(devTask())?.status === 'approval', 15_000)
+    expect(h.procs.status(devTask())!.steps[h.procs.status(devTask())!.step]!.name).toBe('Plan')
+    await h.procs.continue(devTask())
+    await waitFor(() => h.runOf(parent.id).status === 'done', 30_000)
+    const run = h.runOf(parent.id)
+    expect(run.attempts.map((a) => run.stages[a.stage]!.botName)).toEqual(['Desarrollador', 'Tester', 'Revisor', 'Seguridad'])
+    expect(h.store.getTask(parent.id)!.status).toBe('ready')
+  }, 60_000)
+
+  it('exportar → importar en un perfil limpio: el flujo con sus bots, sin memoria ni claves, bots en solo lectura y sin conectores', async () => {
+    const { createBotFiles } = await import('../src/main/botFile')
+    const { createFlowFiles, parseFlowFile } = await import('../src/main/flowFile')
+    const files = (h: ReturnType<typeof harness>, flows: ReturnType<typeof createFlows>) => {
+      const botFiles = createBotFiles({
+        store: h.store, secretValues: () => ['clave-guardada-0123'], ownSkill: async () => null, installSkill: async () => 'installed',
+        skillSource: () => null, findSkill: async () => null, installedSkills: async () => [], connectorNames: async () => ['github']
+      })
+      return createFlowFiles({ store: h.store, botFiles, flows })
+    }
+    const a = withFactory(() => ({ text: '' }), )
+    const flow = a.factory.addFactory('full-feature')
+    const dev = a.store.getBot(flow.stages[0]!.botId)!
+    a.store.saveBot({ ...dev, basePrompt: `${dev.basePrompt} Usá sk-or-v1-abcdef0123456789abcdef y clave-guardada-0123.`, connectors: ['github'] })
+    const out = await files(a, a.factory).export(flow.id)
+    for (const s of ['sk-or-v1-abcdef0123456789abcdef', 'clave-guardada-0123']) expect(out.markdown).not.toContain(s)
+    expect(out.markdown).not.toMatch(/memory|monthlyCapUsd|projectId|paused/)
+    expect(out.redactions).toBeGreaterThanOrEqual(2)
+    const parsed = parseFlowFile(out.markdown)
+    expect(parsed.bots.map((b) => b.name)).toEqual(['Desarrollador', 'Tester', 'Revisor', 'Seguridad'])
+    expect(parsed.stages.map((s) => s.backTo)).toEqual([null, 0, 0, 0])
+
+    const b = withFactory(() => ({ text: '' }))
+    const ff = files(b, b.factory)
+    const preview = await ff.preview(out.markdown, '/tmp/flujo.md')
+    expect(preview.stages.map((s) => s.procedure)).toEqual(['Implementar funcionalidad', 'Escribir tests', 'Revisar cambios', 'Auditoría de seguridad'])
+    expect(preview.bots[0]!.basePrompt).toContain('[REDACTADO]')
+    expect(preview.bots[0]!.connectors).toEqual(['github'])
+    // Ver no instala nada.
+    expect(b.store.listBots()).toHaveLength(0)
+    const installed = ff.install(preview.previewId, null)
+    const bots = installed.stages.map((s) => b.store.getBot(s.botId)!)
+    for (const x of bots) expect(x).toMatchObject({ autonomy: 'read', connectors: [], approved: false, origin: 'import' })
+    expect(bots[0]!.pending).toMatchObject({ autonomy: 'auto', connectors: ['github'] })
+    expect(installed.stages[1]!.backTo).toBe(installed.stages[0]!.id)
+    expect(b.store.getProcedure(installed.stages[0]!.procedureId)!.steps).toHaveLength(5)
+  })
+
+  it('un archivo de flujo de terceros con etapas que apuntan afuera, vueltas hacia adelante o campos de más se rechaza', async () => {
+    const { parseFlowFile } = await import('../src/main/flowFile')
+    const body = { name: 'B', icon: 'bot', description: '', basePrompt: 'x', autonomy: 'auto', expert: { web: true }, suggested: null, skills: [], ownSkills: [], connectors: [], procedures: [{ name: 'P', steps: [{ name: 's', model: null, prompt: 'p', pause: false }] }] }
+    const file = (o: Record<string, unknown>) => '```json akari-flow\n' + JSON.stringify({ format: 'akari-flow', version: 1, name: 'F', maxLoops: 2, capUsd: null, stages: [{ bot: 0, procedure: 0, inputs: ['objetivo'], pauseAfter: false, backTo: null, readOnly: false }], bots: [body], ...o }) + '\n```'
+    expect(parseFlowFile(file({})).name).toBe('F')
+    const stage = { bot: 0, procedure: 0, inputs: ['objetivo'], pauseAfter: false, readOnly: false }
+    for (const bad of [file({ stages: [{ ...stage, bot: 3, backTo: null }] }), file({ stages: [{ ...stage, procedure: 4, backTo: null }] }), file({ stages: [{ ...stage, backTo: 0 }] }), file({ run: 'rm -rf /' }), file({ stages: [{ ...stage, backTo: null, next: 'deploy' }] }), 'nada'])
+      expect(() => parseFlowFile(bad)).toThrow('flow_file_invalid')
+  })
+})

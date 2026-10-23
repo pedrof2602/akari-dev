@@ -167,6 +167,11 @@ export const invokeSchemas = {
     z.object({ taskId: id, action: z.literal('verdict'), verdict: z.enum(VERDICTS) })
   ]),
   'flows:switchModel': z.object({ taskId: id, model }),
+  'flows:factory': z.undefined(),
+  'flows:addFactory': z.object({ key: z.string().min(1).max(40) }),
+  'flows:export': z.object({ id }),
+  'flows:importPick': z.undefined(),
+  'flows:importInstall': z.object({ previewId: id, projectId: id.nullable() }),
   'bots:list': z.undefined(),
   'bots:save': botSchema,
   'bots:delete': z.object({ id }),

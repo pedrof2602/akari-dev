@@ -73,14 +73,14 @@ export function FlowEditor({ flow, isNew, onClose, onSaved }: { flow: Flow; isNe
       data: { stage: s, index: i, bot: bots?.find((b) => b.id === s.botId), procedure: procedures.find((p) => p.id === s.procedureId && p.botId === s.botId) }
     }))
     const edges: Edge[] = [
-      ...f.stages.slice(1).map((s, i) => ({ id: `f-${f.stages[i]!.id}-${s.id}`, source: f.stages[i]!.id, target: s.id, markerEnd: { type: MarkerType.ArrowClosed } })),
+      ...f.stages.slice(1).map((s, i) => ({ id: `f-${f.stages[i]!.id}-${s.id}`, source: f.stages[i]!.id, target: s.id, deletable: false, markerEnd: { type: MarkerType.ArrowClosed } })),
       ...f.stages.filter((s) => s.backTo).map((s) => ({
-        id: `b-${s.id}`, source: s.id, sourceHandle: 'back', target: s.backTo!, targetHandle: 'back-in', type: 'smoothstep', className: 'back-edge', label: t('flows.backEdge'),
+        id: `b-${s.id}`, source: s.id, sourceHandle: 'back', target: s.backTo!, targetHandle: 'back-in', type: 'smoothstep', className: 'back-edge',
         markerEnd: { type: MarkerType.ArrowClosed }
       }))
     ]
     return { nodes, edges }
-  }, [f.stages, sel, bots, procedures, t])
+  }, [f.stages, sel, bots, procedures])
 
   const index = (id: string | null) => f.stages.findIndex((s) => s.id === id)
   const validBack = (c: Connection | Edge) => c.sourceHandle === 'back' && index(c.target) >= 0 && index(c.target) < index(c.source)
@@ -167,7 +167,8 @@ export function FlowEditor({ flow, isNew, onClose, onSaved }: { flow: Flow; isNe
             onNodeClick={(_, n) => setSel(index(n.id))}
             onConnect={onConnect}
             isValidConnection={validBack}
-            onEdgesDelete={(es) => setStages(f.stages.map((s) => (es.some((e) => e.id === `b-${s.id}`) ? { ...s, backTo: null } : s)))}
+            onEdgeClick={(_, e) => setSel(index(e.source))}
+            deleteKeyCode={null}
             nodesDraggable={false}
             fitView
             fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
@@ -177,6 +178,9 @@ export function FlowEditor({ flow, isNew, onClose, onSaved }: { flow: Flow; isNe
             <Background />
           </ReactFlow>
         </div>
+        <p className="muted small canvas-legend">
+          <span className="legend-back" aria-hidden /> {t('flows.backEdge')} · {t('flows.legendHint')}
+        </p>
         {tried && !stagesOk && (
           <p className="field-error" role="alert">
             {t('flows.stageIncomplete')}
