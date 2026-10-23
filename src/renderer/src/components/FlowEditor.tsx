@@ -187,6 +187,14 @@ export function FlowEditor({ flow, isNew, onClose, onSaved }: { flow: Flow; isNe
           </p>
         )}
 
+        {/* Elegir la etapa también con teclado (el lienzo es para el mouse). */}
+        <div className="row wrap stage-picker" role="group" aria-label={t('flows.importStages')}>
+          {f.stages.map((s, i) => (
+            <button key={s.id} type="button" className={`chip ${i === sel ? 'chip-selected' : ''}`} aria-pressed={i === sel} onClick={() => setSel(i)}>
+              {t('flows.stageN', { n: i + 1 })} · {bots?.find((b) => b.id === s.botId)?.name ?? t('flows.stageMissing')}
+            </button>
+          ))}
+        </div>
         {stage && (
           <section className="step-editor" aria-labelledby="stage-editor-title">
             <div className="row-between">

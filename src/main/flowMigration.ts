@@ -61,7 +61,7 @@ export function migrateToProcedures(db: Database.Database): void {
     db.prepare(
       `INSERT INTO bots (id, project_id, name, icon, description, base_prompt, suggested_json, autonomy, expert_json, skills_json, connectors_json,
          paused, origin, approved, created_at, updated_at) VALUES (?, NULL, ?, 'bot', ?, ?, NULL, 'ask', ?, '[]', '[]', 0, 'migrated', 1, ?, ?)`
-    ).run(botId, name, 'Tus recetas anteriores, ahora procedimientos.', 'Sos un desarrollador de software cuidadoso. Hacé lo que pide cada paso, con cambios chicos y verificados.', JSON.stringify({ web: true }), now, now)
+    ).run(botId, name, 'Lo que tenías guardado en la versión anterior, ahora como procedimientos.', 'Sos un desarrollador de software cuidadoso. Hacé lo que pide cada paso, con cambios chicos y verificados.', JSON.stringify({ web: true }), now, now)
     report.generalBotId = botId
     for (const o of orphan) {
       db.prepare('INSERT INTO procedures (id, name, builtin, steps_json, bot_id) VALUES (?, ?, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET bot_id = excluded.bot_id')

@@ -354,12 +354,13 @@ export function createFlows(d: FlowsDeps) {
     /** Al abrir la app: lo que quedó corriendo se detuvo con ella. Nada sigue solo. */
     reconcile(): void {
       for (const run of d.store.listFlowRuns()) {
-        if (run.status !== 'running' && run.status !== 'pending') continue
+        if (run.status === 'done' || run.status === 'cancelled') continue
         // Pendiente esperando que apruebes la preparación del worktree: sigue esperando.
         if (run.status === 'pending' && d.store.getTask(run.taskId)?.status !== 'interrupted') continue
-        const stopped: FlowRun = { ...run, status: 'failed', pause: { reason: 'error', detail: 'interrupted' } }
-        d.store.saveFlowRun(stopped)
-        syncParent(stopped)
+        const next: FlowRun = run.status === 'running' || run.status === 'pending' ? { ...run, status: 'failed', pause: { reason: 'error', detail: 'interrupted' } } : run
+        if (next !== run) d.store.saveFlowRun(next)
+        // Al abrir, las tareas "activas" quedan interrumpidas: la del flujo vuelve a mostrar lo que espera.
+        syncParent(next)
       }
     },
 

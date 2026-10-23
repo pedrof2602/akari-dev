@@ -101,7 +101,7 @@ export function FlowRunView({ task }: { task: Task }) {
           {(reason === 'error' || reason === 'no_quota' || reason === 'timeout') && curTask && (
             <Button onClick={() => setSwitching({ provider: curTask.provider, model: curTask.model, effort: curTask.effort })}>{t('flows.switchModel')}</Button>
           )}
-          {curTask && reason !== 'needs_you' && (
+          {curTask && reason !== 'needs_you' && run.status === 'failed' && (
             <Button variant="ghost" onClick={() => openTask(curTask.id)}>
               {t('flows.openStage')}
             </Button>

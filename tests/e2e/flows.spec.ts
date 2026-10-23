@@ -491,6 +491,7 @@ test('Rutinas: un procedimiento "después de" otro arranca solo con su propia ta
   // Los pasos sin modo propio usan el de tareas nuevas: acá, OpenRouter (una rutina no puede arrancar con la suscripción).
   const { app, page } = await launch(repo, 'es', { AKARI_FAKE_LOG: log }, { newTaskModel: 'fixed', defaultModel: { provider: 'openrouter', model: 'z-ai/glm-5.3-flash', effort: null } })
   await startWithKey(page)
+  await expect(page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
   const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
   const bot = (await invoke<{ id: string }>(page, 'bots:save', { ...TESTER, name: 'Encadenado', suggested: null })).data
   for (const name of ['Alfa', 'Beta'])

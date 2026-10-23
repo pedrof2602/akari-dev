@@ -29,7 +29,20 @@ Un **bot** es un especialista con nombre, descripción y prompt base (Tester, Re
 - **Memoria propia**: hay un punto de enganche (`src/main/botMemory.ts`); todavía no existe el módulo que la guarda.
 - **Segundo plano**: opción (apagada por defecto) para dejar Akari en la bandeja del sistema; solo se activa si el escritorio muestra bandeja.
 
-Detalle en `docs/specs/bots.md`, `docs/plan-bots.md` y `docs/ESTADO-bots.md` (la carpeta `docs/` no se versiona).
+## Flujos de trabajo
+
+Un **flujo de trabajo** encadena varios bots: cada **etapa** es un bot haciendo uno de sus procedimientos (por ejemplo Desarrollador → Tester → Revisor → Seguridad). Regla para elegir: si el trabajo cambia de rol (otro bot, otros permisos, otra memoria) es un flujo; si es el mismo rol haciendo varias cosas seguidas, es un procedimiento.
+
+- Se arma en **Flujos de trabajo** con un lienzo (o con el panel, todo con teclado): etapas en orden y, opcionalmente, una **vuelta atrás** (por ejemplo Revisor → Desarrollador con los hallazgos) con tope de vueltas (2 por defecto). Hay cuatro de fábrica: Funcionalidad completa, Arreglo de bug con revisión, Auditoría completa y Documentar un proyecto.
+- Se lanza con **Ejecutar** (pide el objetivo) o eligiéndolo en **Asignar a** de la caja de tarea. Los bots sueltos se nombran con `@Nombre`.
+- Todas las etapas trabajan en la **misma rama y el mismo worktree**, una después de otra, y cada una que escribe deja su commit. Cada etapa termina con un bloque `<resultado_etapa>` (veredicto `listo`, `necesita_arreglos` o `bloqueado`); si falta o no se entiende, el flujo pausa y pregunta. El veredicto solo elige entre las aristas que el flujo ya tiene.
+- **Pausas** según el nivel de guía (Guiado: entre todas las etapas; Estándar: tras el plan; Experto: solo las que agregues). Una falla, el tope de gasto del flujo o la falta de actividad pausan: reintentar, cambiar de modo, editar lo que pasa o cancelar. Una etapa con tu suscripción de Claude o Google nunca arranca sola: queda preparada.
+- **Una sola revisión** al final con el diff acumulado y lo que hizo cada etapa (veredicto, resumen, costo, aprendizajes). Aceptar o descartar se aplica a todo el flujo; ningún flujo hace merge, push ni PR por su cuenta.
+- **Exportar/importar** un flujo incluye sus bots (con procedimientos y habilidades propias), sin memoria ni credenciales; lo importado se ve completo antes de instalarse y sus bots arrancan en solo lectura y sin conectores.
+
+Al actualizar desde una versión con "recetas", la base se respalda (`db.sqlite.v9.bak`) y cada receta tuya pasa a ser un procedimiento de un bot **General** (reporte en Ajustes > Avanzado). Para volver a la versión anterior: `AKARI_REVERT_FLOWS=1 pnpm start` deshace la migración y sale.
+
+Detalle en `docs/specs/bots.md`, `docs/specs/flujos.md`, `docs/specs/procedimientos.md`, `docs/plan-flujos.md` y `docs/ESTADO-flujos.md` (la carpeta `docs/` no se versiona).
 
 ## Acceso directo (GNOME)
 

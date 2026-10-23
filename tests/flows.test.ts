@@ -353,3 +353,23 @@ describe('flujos de fábrica y exportar/importar', () => {
       expect(() => parseFlowFile(bad)).toThrow('flow_file_invalid')
   })
 })
+
+describe('flujos al reabrir la app', () => {
+  it('lo que corría queda detenido (no sigue solo) y lo que esperaba te sigue esperando', async () => {
+    const h = harness((bot) => ({ text: `${bot} ok${block('listo')}`, file: `${bot}.txt` }))
+    const a = h.bot('A')
+    h.flows.save({ id: 'r', name: 'R', maxLoops: 2, capUsd: null, stages: [h.stage('a', a.id, h.proc(a.id), { pauseAfter: true }), h.stage('b', a.id, h.proc(a.id))] })
+    const p = await h.tm.addProject(makeRepo())
+    const paused = await h.flows.run({ flowId: 'r', projectId: p.id, goal: 'Uno' })
+    await waitFor(() => h.runOf(paused.id).pause?.reason === 'approval', 10_000)
+    // Simula el cierre: la tarea del flujo quedó "interrumpida" y otra ejecución quedó "corriendo".
+    await h.tm.reconcile()
+    h.store.updateTask(paused.id, { status: 'interrupted' })
+    const other = h.runOf(paused.id)
+    h.store.saveFlowRun({ ...other, id: 'otra', status: 'running', taskId: 'sin-tarea' })
+    h.flows.reconcile()
+    expect(h.store.getFlowRun('otra')).toMatchObject({ status: 'failed', pause: { reason: 'error', detail: 'interrupted' } })
+    expect(h.runOf(paused.id).status).toBe('paused')
+    expect(h.store.getTask(paused.id)!.status).toBe('needs_approval')
+  }, 30_000)
+})
