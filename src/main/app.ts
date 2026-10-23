@@ -206,7 +206,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   const settingsListeners: (() => void)[] = []
   let visibleTask: string | null = null
   let windowFocused = false
-  const attentionCount = () => store.listTasks().filter((x) => ATTENTION_STATUSES.includes(x.status)).length
+  // Las etapas de un flujo avisan por su flujo: no se cuentan dos veces.
+  const attentionCount = () => store.listTasks().filter((x) => x.flowStage == null && ATTENTION_STATUSES.includes(x.status)).length
   const updateBadge = () => {
     const n = attentionCount()
     try {
@@ -262,7 +263,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
         send('task:stale', { taskId, stale })
         if (stale) flows?.onStale(taskId)
       },
-      attention: (x) => notify(x)
+      // Una etapa solo avisa cuando pide permiso para algo; lo demás lo avisa su flujo.
+      attention: (x) => (x.flowStage == null || x.status === 'needs_approval') && notify(x)
     }
   })
   tasks.startInactivityWatch()

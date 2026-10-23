@@ -6,6 +6,8 @@ import { attempt, errorText, fixAction, newId } from '../lib'
 import { getState, openTask, setState, toast, upsertTask, useStore } from '../store'
 import { botsFor, findMention } from '../../../shared/bots'
 import type { ModelChoice, Procedure, Task } from '../../../shared/types'
+import type { Flow } from '../../../shared/flows'
+import { useFlows } from './flowParts'
 import { Button, Help, Kbd, useGuide } from './ui'
 import { ModelPicker } from './ModelPicker'
 import { UsageBadge } from './UsageBadge'
@@ -30,6 +32,8 @@ export function Composer() {
   })
   const [procedures, setProcedures] = useState<Procedure[]>([])
   const [procedureId, setProcedureId] = useState('')
+  const [flowId, setFlowId] = useState('')
+  const { flows } = useFlows()
   const [baseRef, setBaseRef] = useState('')
   const [branches, setBranches] = useState<string[]>([])
   const [more, setMore] = useState(false)
@@ -43,7 +47,10 @@ export function Composer() {
   // Un bot por tarea: el que se nombra con @ en el texto.
   const mention = findMention(goal, visibleBots)
   const bot = mention.kind === 'one' ? mention.bot : undefined
-  const tooMany = mention.kind === 'many'
+  const flow: Flow | undefined = flows?.find((f) => f.id === flowId)
+  // Un flujo ya trae sus bots: con un flujo elegido, una @mención es ambigua.
+  const flowAndBot = !!flow && mention.kind !== 'none'
+  const tooMany = mention.kind === 'many' || flowAndBot
   const botProcedures = bot ? procedures.filter((p) => p.botId === bot.id) : []
   const att = useAttachments()
 
@@ -73,7 +80,11 @@ export function Composer() {
     if (!goal.trim() || !projectId || busy || tooMany) return
     setBusy(true)
     try {
-      if (procedureId && mention.kind === 'one') {
+      if (flow) {
+        const task = await call<Task>('flows:run', { id: pendingId, flowId: flow.id, projectId, goal })
+        upsertTask(task)
+        openTask(task.id)
+      } else if (procedureId && mention.kind === 'one') {
         const task = await call<Task>('procedures:start', { id: pendingId, procedureId, projectId, goal: mention.text, images: att.items.map((a) => a.path) })
         att.clear()
         upsertTask(task)
@@ -84,6 +95,7 @@ export function Composer() {
       }
       setGoal('')
       setProcedureId('')
+      setFlowId('')
       setPendingId(newId())
     } catch (e) {
       const err = errorText(e)
@@ -122,7 +134,7 @@ export function Composer() {
       </div>
       <AttachmentStrip items={att.items} onRemove={att.remove} />
       <div className="composer-row">
-        {!procedureId && (
+        {!procedureId && !flow && (
           <div className="composer-mode">
             <ModelPicker value={model} onChange={setModel} label={t('composer.modelLabel')} />
             <UsageBadge provider={model.provider} quiet />
@@ -130,7 +142,20 @@ export function Composer() {
           </div>
         )}
         <div className="composer-actions">
-          {botProcedures.length > 0 && (
+          {!!flows?.length && (
+            <>
+              <span className="muted small" aria-hidden>
+                {t('composer.assignTo')}
+              </span>
+              <PopUp
+                label={t('composer.assignTo')}
+                value={flowId}
+                onChange={setFlowId}
+                options={[{ value: '', label: t('composer.noFlow') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]}
+              />
+            </>
+          )}
+          {botProcedures.length > 0 && !flow && (
             <PopUp
               label={t('composer.procedure')}
               value={procedureId}
@@ -147,7 +172,7 @@ export function Composer() {
           </Button>
         </div>
       </div>
-      {bot && !tooMany && (
+      {bot && !tooMany && !flow && (
         <div className="composer-bot" role="note">
           <BotIcon name={bot.icon} />
           <span>{t('bots.assignedTo', { name: bot.name })}</span>
@@ -155,9 +180,14 @@ export function Composer() {
           <DegradeList keys={degradations(bot, model.provider)} />
         </div>
       )}
+      {flow && !flowAndBot && (
+        <p className="composer-bot muted small" role="note">
+          {t('composer.flowHint', { name: flow.name })}
+        </p>
+      )}
       {tooMany && (
         <p className="callout callout-warning" role="alert">
-          {t('bots.oneBotPerTask')}
+          {t(flowAndBot ? 'composer.flowAndBot' : 'bots.oneBotPerTask')}
         </p>
       )}
       <div className="composer-foot">
@@ -173,6 +203,7 @@ export function Composer() {
           </span>
         )}
         {guide === 'guided' && <span className="muted small">{t('composer.guidedHint')}</span>}
+        {guide !== 'expert' && visibleBots.length > 0 && mention.kind === 'none' && !flow && <span className="muted small">{t('composer.mentionHint')}</span>}
         <button type="button" className="link small" aria-expanded={more || guide === 'expert'} onClick={() => setMore((m) => !m)}>
           {t('common.moreOptions')}
         </button>

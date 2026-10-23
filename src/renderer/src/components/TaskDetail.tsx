@@ -12,6 +12,7 @@ import { ChangesPanel, useChanges } from './ChangesPanel'
 import { Review } from './Review'
 import { ModelPicker } from './ModelPicker'
 import { ProcedureProgress } from './ProcedureProgress'
+import { FlowRunView, FlowStageNote } from './FlowRunView'
 import { UsageBadge } from './UsageBadge'
 import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
 import { BotIcon, BotReceivedDialog } from './botParts'
@@ -37,6 +38,9 @@ export function TaskDetail({ task }: { task: Task }) {
   const [jumpTo, setJumpTo] = useState<string | null>(null)
   const terminal = runsInTerminal(task.provider)
   const final = ['merged', 'pr_open', 'discarded'].includes(task.status)
+  // La tarea de un flujo no tiene agente propio (la trabajan sus etapas); una etapa se acepta con su flujo.
+  const flowTask = !!task.flowRunId && task.flowStage == null
+  const stageTask = task.flowStage != null
 
   const act = useCallback(
     async (key: string, channel: Parameters<typeof call>[0], payload: unknown = { taskId: task.id }) => {
@@ -77,7 +81,8 @@ export function TaskDetail({ task }: { task: Task }) {
   }
 
   const primary = (() => {
-    if (final) return null
+    if (final || flowTask) return null
+    if (stageTask && task.status === 'ready') return null
     switch (task.status) {
       case 'needs_approval':
         return terminal ? (
@@ -171,12 +176,12 @@ export function TaskDetail({ task }: { task: Task }) {
             items={[
               { label: t('detail.openEditor'), icon: <Code2 size={15} />, onSelect: () => void act('editor', 'task:openEditor') },
               { label: t('detail.openFolder'), icon: <FolderOpen size={15} />, onSelect: () => void act('folder', 'task:openFolder') },
-              !final && task.status !== 'closing' ? { label: t('detail.stop'), icon: <Square size={15} />, onSelect: () => void act('stop', 'task:stop'), disabled: !['working', 'needs_approval', 'waiting', 'ready'].includes(task.status) } : null,
-              !final ? { label: t('detail.switchModel'), icon: <Shuffle size={15} />, onSelect: () => setSwitchOpen(true) } : null,
-              !final ? { label: t('detail.resetStatus'), icon: <RotateCcw size={15} />, onSelect: () => void act('reset', 'task:reset') } : null,
+              !final && !flowTask && task.status !== 'closing' ? { label: t('detail.stop'), icon: <Square size={15} />, onSelect: () => void act('stop', 'task:stop'), disabled: !['working', 'needs_approval', 'waiting', 'ready'].includes(task.status) } : null,
+              !final && !flowTask ? { label: t('detail.switchModel'), icon: <Shuffle size={15} />, onSelect: () => setSwitchOpen(true) } : null,
+              !final && !flowTask ? { label: t('detail.resetStatus'), icon: <RotateCcw size={15} />, onSelect: () => void act('reset', 'task:reset') } : null,
               task.prUrl ? { label: t('detail.openPr'), icon: <ExternalLink size={15} />, onSelect: () => void call('app:openExternal', { url: task.prUrl }) } : null,
               { label: t('detail.diagnostics'), icon: <Stethoscope size={15} />, onSelect: () => void call<string>('task:diagnostics', { taskId: task.id }).then(setDiag) },
-              !final ? { label: t('detail.discard'), danger: true, onSelect: () => void askDiscard() } : null
+              !final && !stageTask ? { label: t('detail.discard'), danger: true, onSelect: () => void askDiscard() } : null
             ]}
           />
           <button
@@ -192,13 +197,16 @@ export function TaskDetail({ task }: { task: Task }) {
         </div>
       </header>
 
+      {stageTask && <FlowStageNote task={task} />}
       {task.procedureId && <ProcedureProgress task={task} />}
-      <StatusBanner task={task} stale={!!stale} busy={busy} act={act} onShowTerminal={() => setFocusTick((n) => n + 1)} onAskAgent={(msg) => keepWorking(msg)} onDiscard={() => void askDiscard()} />
+      {(!flowTask || task.status === 'prep_failed') && <StatusBanner task={task} stale={!!stale} busy={busy} act={act} onShowTerminal={() => setFocusTick((n) => n + 1)} onAskAgent={(msg) => keepWorking(msg)} onDiscard={() => void askDiscard()} />}
 
       <div className={`detail-body ${panelOpen ? 'with-panel' : ''}`}>
         <div className="detail-main">
-          {mode === 'review' ? (
-            <Review task={task} jumpTo={jumpTo} onKeepWorking={() => keepWorking()} onDiscard={() => void askDiscard()} />
+          {mode === 'review' && !stageTask ? (
+            <Review task={task} jumpTo={jumpTo} onKeepWorking={() => (flowTask ? setState({ detailMode: 'conversation' }) : keepWorking())} onDiscard={() => void askDiscard()} />
+          ) : flowTask ? (
+            <FlowRunView task={task} />
           ) : terminal ? (
             <div
               className="terminal-wrap"

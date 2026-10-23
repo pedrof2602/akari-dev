@@ -16,7 +16,7 @@ export function Sidebar() {
   const add = useAddProject()
 
   const counts = useMemo(() => {
-    const list = Object.values(tasks).filter((x) => x.projectId === projectId)
+    const list = Object.values(tasks).filter((x) => x.projectId === projectId && x.flowStage == null)
     return {
       active: list.filter((x) => !FINAL_STATUSES.includes(x.status)).length,
       review: list.filter((x) => x.status === 'ready').length
@@ -24,7 +24,7 @@ export function Sidebar() {
   }, [tasks, projectId])
   const attentionByProject = useMemo(() => {
     const m: Record<string, number> = {}
-    for (const x of Object.values(tasks)) if (ATTENTION_STATUSES.includes(x.status)) m[x.projectId] = (m[x.projectId] ?? 0) + 1
+    for (const x of Object.values(tasks)) if (x.flowStage == null && ATTENTION_STATUSES.includes(x.status)) m[x.projectId] = (m[x.projectId] ?? 0) + 1
     return m
   }, [tasks])
 

@@ -3155,3 +3155,120 @@ button.usage-badge:hover {
 
 .bots .cards { width: 100%; }
 .card-title { font-size: var(--text-md); font-weight: 600; }
+
+/* ---------- Flujos de trabajo ---------- */
+.flow-run {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.flow-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.flow-run-cancel {
+  margin-left: auto;
+}
+.flow-status-running {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.flow-status-paused {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.flow-status-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.flow-status-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.flow-stages {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.summary .flow-stages {
+  padding: 0;
+}
+.flow-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+.flow-stage > svg {
+  margin-top: 3px;
+  flex: none;
+}
+.flow-stage.todo {
+  color: var(--text-3);
+  background: transparent;
+  border-style: dashed;
+}
+.flow-stage.done > svg:first-child {
+  color: var(--success);
+}
+.flow-stage.failed > svg:first-child,
+.flow-stage.waiting > svg:first-child {
+  color: var(--warning);
+}
+.flow-stage-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.flow-stage .chip {
+  margin-left: var(--space-2);
+}
+.verdict-listo {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.verdict-necesita_arreglos,
+.verdict-none {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.verdict-bloqueado {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.flow-node.broken {
+  border-style: dashed;
+  border-color: var(--warning);
+}
+.flow-node .back-handle {
+  background: var(--warning);
+  width: 9px;
+  height: 9px;
+}
+.react-flow__edge.back-edge .react-flow__edge-path {
+  stroke: var(--warning);
+  stroke-dasharray: 5 4;
+}
+.react-flow__edge.back-edge .react-flow__edge-text {
+  fill: var(--text-2);
+  font-size: 11px;
+}
+.warn-icon {
+  color: var(--warning);
+}

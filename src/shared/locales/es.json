@@ -52,7 +52,8 @@
     "procedure": "Procedimiento",
     "noProcedure": "Sin procedimiento",
     "flowHint": "Corre las etapas de «{{name}}» una tras otra, en la misma copia. Al final revisás todo junto.",
-    "mentionHint": "Escribí @ y el nombre de un bot para dársela a él."
+    "mentionHint": "Escribí @ y el nombre de un bot para dársela a él.",
+    "flowAndBot": "Elegiste un flujo: sus etapas ya tienen bots. Sacá la @mención o elegí «Sin flujo»."
   },
   "status": {
     "preparing": "Preparando",
@@ -379,7 +380,8 @@
     "askAgentMessage": "Lo último falló. Revisá el error, arreglalo y seguí con el objetivo.",
     "goBack": "Volver al estado anterior",
     "budget_exceeded": "Llegaste a tu tope mensual de gasto por API ({{detail}})",
-    "budgetBody": "Para seguir este mes, confirmalo. También podés cambiar el tope o seguir con un modelo de tu suscripción."
+    "budgetBody": "Para seguir este mes, confirmalo. También podés cambiar el tope o seguir con un modelo de tu suscripción.",
+    "interrupted": "se interrumpió (por ejemplo, porque se cerró la app)"
   },
   "errors": {
     "unexpected": "Algo salió mal. Probá de nuevo.",
@@ -1432,6 +1434,8 @@
     "dirty": "Cambios sin guardar",
     "invalidBack": "Una etapa solo puede volver a una anterior.",
     "nameRequired": "Ponele un nombre.",
-    "stageIncomplete": "Elegí bot y procedimiento en cada etapa."
+    "stageIncomplete": "Elegí bot y procedimiento en cada etapa.",
+    "openFlow": "Abrir el flujo",
+    "chip": "Flujo"
   }
 }

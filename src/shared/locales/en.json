@@ -52,7 +52,8 @@
     "procedure": "Procedure",
     "noProcedure": "No procedure",
     "flowHint": "Runs the stages of “{{name}}” one after another, in the same copy. You review everything together at the end.",
-    "mentionHint": "Type @ and a bot's name to give it to that bot."
+    "mentionHint": "Type @ and a bot's name to give it to that bot.",
+    "flowAndBot": "You chose a workflow: its stages already have bots. Remove the @mention or choose “No workflow”."
   },
   "status": {
     "preparing": "Preparing",
@@ -379,7 +380,8 @@
     "askAgentMessage": "The last step failed. Look at the error, fix it and continue with the goal.",
     "goBack": "Go back to the previous state",
     "budget_exceeded": "You reached your monthly API spend cap ({{detail}})",
-    "budgetBody": "To keep going this month, confirm it. You can also change the cap or continue with a model from your subscription."
+    "budgetBody": "To keep going this month, confirm it. You can also change the cap or continue with a model from your subscription.",
+    "interrupted": "it was interrupted (for example, because the app closed)"
   },
   "errors": {
     "unexpected": "Something went wrong. Try again.",
@@ -1432,6 +1434,8 @@
     "dirty": "Unsaved changes",
     "invalidBack": "A stage can only go back to an earlier one.",
     "nameRequired": "Give it a name.",
-    "stageIncomplete": "Choose a bot and a procedure in every stage."
+    "stageIncomplete": "Choose a bot and a procedure in every stage.",
+    "openFlow": "Open the workflow",
+    "chip": "Workflow"
   }
 }
