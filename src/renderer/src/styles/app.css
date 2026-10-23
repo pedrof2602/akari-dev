@@ -2329,8 +2329,9 @@ td.diff-add + .ln {
 .provider-edge-anthropic {
   border-left: 3px solid var(--provider-anthropic);
 }
-.flow-editor {
-  gap: var(--space-6);
+/* .screen es un bloque, no flex: un gap no hace nada acá. */
+.flow-editor > * + * {
+  margin-top: var(--space-6);
 }
 .title-input {
   font-size: var(--text-xl);
