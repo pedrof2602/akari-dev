@@ -300,9 +300,10 @@ export class TaskManager {
       const first = this.withImages(task, input.firstPrompt ?? task.goal, input.images ?? [])
       if (first.text !== task.goal) this.firstPrompts.set(task.id, first.text)
       if (first.images.length) this.firstImages.set(task.id, first.images)
+      // Guardado: si falla antes de hablar, reanudar vuelve a mandar este mensaje (no solo el objetivo).
+      this.d.store.setFirstPrompt(task.id, first.text)
       this.emit(task)
       if (input.prepared) {
-        this.d.store.setFirstPrompt(task.id, first.text)
         this.update(task.id, { status: 'prepared' })
       } else void this.prepareAndStart(task.id, !!input.shareWith)
     }
@@ -565,7 +566,7 @@ export class TaskManager {
     if (this.sessions.has(taskId)) return
     // Nunca llegó a correr (falló al arrancar): empieza con su primer mensaje en lugar de reanudar una sesión vacía.
     if (!t.agentSessionId && !this.d.store.listMessages(taskId).length && !this.d.store.getTranscript(taskId))
-      return this.startAgent(taskId, this.firstPrompts.get(taskId) ?? t.goal, null)
+      return this.startAgent(taskId, this.firstPrompts.get(taskId) ?? this.d.store.getFirstPrompt(taskId) ?? t.goal, null)
     const resumeId = t.provider === 'codex' ? t.agentSessionId : (t.agentSessionId ?? t.sessionId)
     if (!resumeId) return this.startAgent(taskId, t.goal, null)
     await this.startAgent(taskId, '', resumeId)

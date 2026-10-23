@@ -23,6 +23,7 @@ import { createBotFiles } from './botFile'
 import { draftFromTemplate, draftWithModel } from './botDraft'
 import { TEMPLATES } from './botTemplates'
 import { createProcedures } from './procedures'
+import { createFlows, type Flows } from './flows'
 import { REPORT_KEY } from './flowMigration'
 import { TICK_MS, createRoutines } from './routines'
 import { createAttachments } from './attachments'
@@ -229,6 +230,8 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       if (Notification.isSupported()) new Notification({ title: t(lang(), 'notify.botPaused.title'), body: b.name }).show()
     }
   })
+  // Se crea después de las tareas; los avisos de las tareas le llegan desde que existe.
+  let flows: Flows | null = null
   const tasks: TaskManager = new TaskManager({
     store,
     bots,
@@ -250,11 +253,15 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       task: (x) => {
         send('task:changed', x)
         updateBadge()
+        flows?.onTask(x)
       },
       entry: (taskId, entry) => send('task:entry', { taskId, entry }),
       data: (id, data) => send('term:data', { id, data }),
       changes: (taskId, files) => send('task:changes', { taskId, files }),
-      stale: (taskId, stale) => send('task:stale', { taskId, stale }),
+      stale: (taskId, stale) => {
+        send('task:stale', { taskId, stale })
+        if (stale) flows?.onStale(taskId)
+      },
       attention: (x) => notify(x)
     }
   })
@@ -265,8 +272,14 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     settings: () => settings.get(),
     hasKey: (name) => secrets.has(name),
     changed: (taskId, run) => send('procedure:changed', { taskId, run }),
-    onDone: (run, task) => void routines.onProcedureDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
+    onDone: (run, task) => {
+      void routines.onProcedureDone(run, task).catch((e: Error) => log.error(`rutina: ${e.message}`))
+      void flows?.onProcedureDone(run, task).catch((e: Error) => log.error(`flujo: ${e.message}`))
+    }
   })
+  flows = createFlows({ store, tasks, procedures, settings: () => settings.get(), changed: (run) => send('flow:changed', run) })
+  tasks.onFlowReady = (t) => flows?.onReady(t)
+  tasks.onCost = (t) => flows?.onCost(t)
   // e2e: simula el último latido de la app (para ejecuciones perdidas) sin esperar horas.
   if (process.env.AKARI_E2E === '1' && process.env.AKARI_E2E_LAST_TICK) store.setKv('lastTickAt', process.env.AKARI_E2E_LAST_TICK)
   const routines = createRoutines({
@@ -281,7 +294,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   })
   const routineTimer = setInterval(() => void routines.tick().catch((e: Error) => log.error(`rutina: ${e.message}`)), TICK_MS)
   routineTimer.unref()
-  tasks.onTurnDone = (t) => void procedures.onTurnDone(t).catch((e: Error) => log.error(`procedimiento: ${e.message}`))
+  tasks.onTurnDone = (t) => {
+    void procedures.onTurnDone(t).catch((e: Error) => log.error(`procedimiento: ${e.message}`))
+    void flows?.onTurnDone(t).catch((e: Error) => log.error(`flujo: ${e.message}`))
+  }
 
   // Avisos. Las notificaciones se guardan hasta que se cierran: si el recolector se las lleva, el clic deja de funcionar.
   const notices = new Set<Notification>()
@@ -468,8 +484,14 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       return tasks.switchModel(taskId, model)
     },
     'task:review': ({ taskId, ignoreWs }) => tasks.review(taskId, ignoreWs),
-    'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => tasks.acceptMerge(taskId, { confirmBranch, noVerify }),
-    'task:acceptPr': ({ taskId, noVerify }) => tasks.acceptPr(taskId, { noVerify }),
+    'task:acceptMerge': ({ taskId, confirmBranch, noVerify }) => {
+      flows?.mustBeSettled(taskId)
+      return tasks.acceptMerge(taskId, { confirmBranch, noVerify })
+    },
+    'task:acceptPr': ({ taskId, noVerify }) => {
+      flows?.mustBeSettled(taskId)
+      return tasks.acceptPr(taskId, { noVerify })
+    },
     'task:discardInfo': ({ taskId }) => tasks.discardInfo(taskId),
     'task:discard': ({ taskId }) => tasks.discard(taskId),
     'task:resolveConflicts': ({ taskId }) => tasks.resolveConflictsWithAgent(taskId),
@@ -577,6 +599,16 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'procedures:stop': ({ taskId }) => procedures.stop(taskId),
     'procedures:status': ({ taskId }) => procedures.status(taskId),
     'migration:report': () => JSON.parse(store.getKv(REPORT_KEY) ?? 'null'),
+    'flows:list': () => flows!.list(),
+    'flows:save': (f) => flows!.save(f),
+    'flows:delete': ({ id }) => flows!.remove(id),
+    'flows:run': ({ id, flowId, projectId, goal }) => flows!.run({ id, flowId, projectId, goal }),
+    'flows:status': ({ taskId }) => flows!.status(taskId),
+    'flows:act': ({ taskId, ...a }) => flows!.act(taskId, a),
+    'flows:switchModel': ({ taskId, model }) => {
+      if (model.provider === 'openrouter' && !secrets.has('openrouter')) throw new TaskError('no_openrouter_key')
+      return flows!.switchModel(taskId, model)
+    },
     'bots:list': () => bots.list(),
     'bots:save': (b) => {
       const saved = bots.save(b)
@@ -680,7 +712,10 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
 
   let reconciled: Promise<{ strayWorktrees: string[]; shellEnvOk: boolean | null }> | null = null
   function reconcileOnce() {
-    reconciled ??= tasks.reconcile().then((r) => ({ ...r, shellEnvOk: shellEnv ? shellEnv.ok : null }))
+    reconciled ??= tasks.reconcile().then((r) => {
+      flows?.reconcile()
+      return { ...r, shellEnvOk: shellEnv ? shellEnv.ok : null }
+    })
     return reconciled
   }
 

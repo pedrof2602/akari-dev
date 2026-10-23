@@ -69,6 +69,8 @@ export interface StageAttempt {
   stage: number
   taskId: string
   startCommit: string
+  /** Lo que recibió como {{resultado_anterior}} (para reintentarla igual). */
+  input: string
   result: StageResult | null
   costUsd: number
   startedAt: number
@@ -80,6 +82,8 @@ export interface StageSnapshot extends FlowStage {
   botName: string
   botIcon: string
   procedureName: string
+  /** El último paso de su procedimiento es de plan: en Guiado y Estándar pausa al terminar la etapa. */
+  endsWithPlan: boolean
 }
 
 export interface FlowRun {
@@ -98,6 +102,8 @@ export interface FlowRun {
   loops: Record<string, number>
   /** Lo que recibe la próxima etapa como {{resultado_anterior}} (se puede editar en una pausa). */
   carry: string
+  /** Se le pidió a la etapa que repita su bloque de resultado: la próxima respuesta lo trae. */
+  awaitingVerdict: boolean
   guide: GuideLevel
   maxLoops: number
   capUsd: number | null

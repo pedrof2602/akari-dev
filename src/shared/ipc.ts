@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { BOT_ICONS } from './bots'
 import { SPECKIT_COMMANDS } from './types'
+import { STAGE_INPUTS, VERDICTS } from './flows'
 import { modelChoiceSchema } from './settings'
 
 // Contrato IPC: cada canal valida su entrada con zod en el proceso principal (PROMPT, STACK: IPC mínimo y validado).
@@ -31,6 +32,18 @@ const triggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('after'), procedureId: id }),
   z.object({ kind: z.literal('github'), event: z.enum(['issue_label', 'pr_opened', 'pr_updated']), label: z.string().trim().min(1).max(100).optional() })
 ])
+
+const flowSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(120),
+  key: z.string().max(40).optional(),
+  maxLoops: z.number().int().min(0).max(10),
+  capUsd: z.number().positive().max(100_000).nullable(),
+  stages: z
+    .array(z.object({ id, botId: id, procedureId: id, inputs: z.array(z.enum(STAGE_INPUTS)).max(3), pauseAfter: z.boolean(), backTo: id.nullable(), readOnly: z.boolean() }))
+    .min(1)
+    .max(20)
+})
 
 const botSchema = z.object({
   id: id.optional(),
@@ -144,6 +157,16 @@ export const invokeSchemas = {
   'procedures:stop': z.object({ taskId: id }),
   'procedures:status': z.object({ taskId: id }),
   'migration:report': z.undefined(),
+  'flows:list': z.undefined(),
+  'flows:save': flowSchema,
+  'flows:delete': z.object({ id }),
+  'flows:run': z.object({ id, flowId: id, projectId: id, goal: z.string().trim().min(1).max(100_000) }),
+  'flows:status': z.object({ taskId: id }),
+  'flows:act': z.discriminatedUnion('action', [
+    z.object({ taskId: id, action: z.enum(['approve', 'retry', 'cancel']), carry: z.string().max(50_000).optional() }),
+    z.object({ taskId: id, action: z.literal('verdict'), verdict: z.enum(VERDICTS) })
+  ]),
+  'flows:switchModel': z.object({ taskId: id, model }),
   'bots:list': z.undefined(),
   'bots:save': botSchema,
   'bots:delete': z.object({ id }),
