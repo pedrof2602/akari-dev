@@ -36,7 +36,6 @@ export function Composer() {
   const { flows } = useFlows()
   const [baseRef, setBaseRef] = useState('')
   const [branches, setBranches] = useState<string[]>([])
-  const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [issueOpen, setIssueOpen] = useState(false)
   const [pendingId, setPendingId] = useState(newId)
@@ -67,8 +66,8 @@ export function Composer() {
     void call<Procedure[]>('procedures:list', {}).then(setProcedures).catch(() => setProcedures([]))
   }, [botKey])
   useEffect(() => {
-    if ((more || guide === 'expert') && projectId) void call<string[]>('project:branches', { projectId }).then(setBranches).catch(() => setBranches([]))
-  }, [more, guide, projectId])
+    if (projectId) void call<string[]>('project:branches', { projectId }).then(setBranches).catch(() => setBranches([]))
+  }, [projectId])
 
   // El principal guarda el último modelo; acá se refleja para que la próxima caja arranque con él.
   const created = (task: Task) => {
@@ -204,18 +203,13 @@ export function Composer() {
         )}
         {guide === 'guided' && <span className="muted small">{t('composer.guidedHint')}</span>}
         {guide !== 'expert' && visibleBots.length > 0 && mention.kind === 'none' && !flow && <span className="muted small">{t('composer.mentionHint')}</span>}
-        <button type="button" className="link small" aria-expanded={more || guide === 'expert'} onClick={() => setMore((m) => !m)}>
-          {t('common.moreOptions')}
-        </button>
       </div>
-      {(more || guide === 'expert') && (
-        <div className="composer-more">
-          <div className="field-inline">
-            <span>{t('composer.baseBranch')}</span>
-            <PopUp label={t('composer.baseBranch')} value={baseRef} onChange={setBaseRef} options={[{ value: '', label: t('composer.currentBranch') }, ...branches.map((b) => ({ value: b, label: b }))]} />
-          </div>
+      <div className="composer-more">
+        <div className="field-inline">
+          <span>{t('composer.baseBranch')}</span>
+          <PopUp label={t('composer.baseBranch')} value={baseRef} onChange={setBaseRef} options={[{ value: '', label: t('composer.currentBranch') }, ...branches.map((b) => ({ value: b, label: b }))]} />
         </div>
-      )}
+      </div>
       {!projectId && (
         <p className="callout callout-info">
           <CircleAlert size={16} aria-hidden /> {t('composer.noProject')}
