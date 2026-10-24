@@ -13,7 +13,6 @@ import { Review } from './Review'
 import { ModelPicker } from './ModelPicker'
 import { ProcedureProgress } from './ProcedureProgress'
 import { FlowRunView, FlowStageNote } from './FlowRunView'
-import { UsageBadge } from './UsageBadge'
 import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
 import { BotIcon, BotReceivedDialog } from './botParts'
 
@@ -152,7 +151,6 @@ export function TaskDetail({ task }: { task: Task }) {
                 </button>
               )}
               {!flowTask && <ModelName model={current} />}
-              {!final && !flowTask && <UsageBadge provider={task.provider} />}
               <StatusLabel status={task.status} approximate={task.approximate} />
               {guide === 'expert' && (
                 <span className="mono small muted truncate" title={task.worktreePath}>
