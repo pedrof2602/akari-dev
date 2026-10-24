@@ -10,7 +10,7 @@ import type { LimitWindow, Provider, ProviderUsage } from '../../../shared/types
 
 const REFRESH: Record<Provider, number> = { claude: 0, codex: 2 * 60_000, google: 0, openrouter: 60_000, anthropic: 60_000 }
 
-const ALL_PROVIDERS: Provider[] = ['claude', 'codex', 'google', 'openrouter', 'anthropic']
+const FOOTER_PROVIDERS: Provider[] = ['codex', 'claude', 'openrouter']
 
 export function useProviderUsage(provider: Provider): ProviderUsage | null {
   const [u, setU] = useState<ProviderUsage | null>(null)
@@ -99,70 +99,54 @@ export function UsageBadge({ provider, quiet }: { provider: Provider; quiet?: bo
   ) : null
 }
 
-/** Fila de uso de un único proveedor para el pie global. */
-function ProviderRow({ provider }: { provider: Provider }) {
+/** Tarjeta del pie global: Codex y Claude muestran solo su ventana más corta (5 h), OpenRouter el gasto del mes. */
+function ProviderCard({ provider }: { provider: Provider }) {
   const { t, i18n } = useTranslation()
   const budget = useStore((s) => s.settings.monthlyBudgetUsd)
   const u = useProviderUsage(provider)
   const open = () => setState({ view: 'settings', settingsTab: 'budget' })
 
   if (!u) return null
+  const label = t(`usage.short.${provider}`)
 
-  const label = t(`usage.of.${provider}`)
-
-  if (u.subscription) {
-    const stale = Date.now() - u.subscription.at > 15 * 60_000
-    const title = [
-      ...u.subscription.windows.map((w) => `${windowName(t, w)}: ${t('usage.used', { pct: Math.round(w.usedPercent) })} ${resetText(t, w.resetsAt, i18n.language)}`),
-      stale ? t('usage.asOf', { time: new Date(u.subscription.at).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : ''
-    ]
-      .filter(Boolean)
-      .join('\n')
-    return (
-      <button type="button" className="global-usage-row" title={title} onClick={open} aria-label={`${label}. ${title}`}>
-        <span className="global-usage-name muted">{label}</span>
-        <span className="global-usage-bars">
-          {u.subscription.windows.map((w, i) => (
-            <span key={i} className="usage-win">
-              <span className="muted">{windowName(t, w)}</span>
-              <span className={`usage-bar tone-${tone(w.usedPercent)}`} aria-hidden>
-                <span style={{ width: `${Math.min(100, w.usedPercent)}%` }} />
-              </span>
-              <span>{Math.round(w.usedPercent)}%</span>
-            </span>
-          ))}
-          {stale && <span className="muted">·</span>}
-        </span>
-      </button>
-    )
-  }
-
-  if (u.spend) {
+  if (provider === 'openrouter') {
+    if (!u.spend) return null
     const pct = budget > 0 ? (u.spend.monthUsd / budget) * 100 : 0
-    const parts = [t('usage.month', { spent: u.spend.monthUsd.toFixed(2) }) + (budget > 0 ? ` / ${budget}` : '')]
-    if (u.spend.keyRemainingUsd != null) parts.push(t('usage.keyLeft', { value: u.spend.keyRemainingUsd.toFixed(2) }))
+    const text = t('usage.month', { spent: u.spend.monthUsd.toFixed(2) }) + (budget > 0 ? ` / ${budget}` : '')
     return (
-      <button
-        type="button"
-        className={`global-usage-row tone-text-${budget > 0 ? tone(pct) : 'ok'}`}
-        onClick={open}
-        title={u.spend.source === 'local' ? t('usage.localNote') : t('usage.fromOpenRouter')}
-      >
-        <span className="global-usage-name muted">{label}</span>
-        <span className="global-usage-bars">{parts.join(' · ')}</span>
+      <button type="button" className={`global-usage-card tone-text-${budget > 0 ? tone(pct) : 'ok'}`} onClick={open} title={u.spend.source === 'local' ? t('usage.localNote') : t('usage.fromOpenRouter')}>
+        <span className="muted">{label}</span>
+        <span>{text}</span>
       </button>
     )
   }
 
-  return null
+  // Sin datos (p. ej. no tenés Codex) la tarjeta queda con un guion.
+  const w = u.subscription?.windows.reduce<LimitWindow | null>((m, x) => (!m || (x.windowMinutes ?? Infinity) < (m.windowMinutes ?? Infinity) ? x : m), null)
+  const title = w ? `${windowName(t, w)}: ${t('usage.used', { pct: Math.round(w.usedPercent) })} ${resetText(t, w.resetsAt, i18n.language)}` : t('usage.unavailable')
+  return (
+    <button type="button" className="global-usage-card" title={title} onClick={open} aria-label={`${label}. ${title}`}>
+      <span className="muted">{label}</span>
+      {w ? (
+        <span className="usage-win">
+          <span className={`usage-bar tone-${tone(w.usedPercent)}`} aria-hidden>
+            <span style={{ width: `${Math.min(100, w.usedPercent)}%` }} />
+          </span>
+          <span>{Math.round(w.usedPercent)}%</span>
+        </span>
+      ) : (
+        <span className="muted">—</span>
+      )}
+    </button>
+  )
 }
 
-/** Pie de pantalla inferior-izquierdo con el uso de todas las suscripciones activas. */
+/** Pie de pantalla inferior-izquierdo: Codex, Claude y OpenRouter, una tarjeta al lado de la otra. */
 export function GlobalUsageFooter() {
   return (
     <div className="global-usage-footer">
-      {ALL_PROVIDERS.map((p) => (
-        <ProviderRow key={p} provider={p} />
+      {FOOTER_PROVIDERS.map((p) => (
+        <ProviderCard key={p} provider={p} />
       ))}
     </div>
   )
