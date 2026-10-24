@@ -7,6 +7,7 @@ import { TaskDetail } from '../components/TaskDetail'
 import { Button, EmptyState } from '../components/ui'
 import { useAddProject } from '../components/AddProject'
 import { Resizer, Toolbar } from '../components/chrome'
+import { GlobalUsageFooter } from '../components/UsageBadge'
 
 /** Tres columnas como Mail o Notas (HIG "Split views"): barra lateral, lista de tareas y detalle. */
 export function TasksScreen() {
@@ -65,6 +66,7 @@ export function TasksScreen() {
           )}
         </section>
       </div>
+      <GlobalUsageFooter />
     </div>
   )
 }

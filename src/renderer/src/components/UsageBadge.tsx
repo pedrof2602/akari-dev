@@ -10,6 +10,8 @@ import type { LimitWindow, Provider, ProviderUsage } from '../../../shared/types
 
 const REFRESH: Record<Provider, number> = { claude: 0, codex: 2 * 60_000, google: 0, openrouter: 60_000, anthropic: 60_000 }
 
+const ALL_PROVIDERS: Provider[] = ['claude', 'codex', 'google', 'openrouter', 'anthropic']
+
 export function useProviderUsage(provider: Provider): ProviderUsage | null {
   const [u, setU] = useState<ProviderUsage | null>(null)
   useEffect(() => {
@@ -95,4 +97,73 @@ export function UsageBadge({ provider, quiet }: { provider: Provider; quiet?: bo
       {hint}
     </span>
   ) : null
+}
+
+/** Fila de uso de un único proveedor para el pie global. */
+function ProviderRow({ provider }: { provider: Provider }) {
+  const { t, i18n } = useTranslation()
+  const budget = useStore((s) => s.settings.monthlyBudgetUsd)
+  const u = useProviderUsage(provider)
+  const open = () => setState({ view: 'settings', settingsTab: 'budget' })
+
+  if (!u) return null
+
+  const label = t(`usage.of.${provider}`)
+
+  if (u.subscription) {
+    const stale = Date.now() - u.subscription.at > 15 * 60_000
+    const title = [
+      ...u.subscription.windows.map((w) => `${windowName(t, w)}: ${t('usage.used', { pct: Math.round(w.usedPercent) })} ${resetText(t, w.resetsAt, i18n.language)}`),
+      stale ? t('usage.asOf', { time: new Date(u.subscription.at).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : ''
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return (
+      <button type="button" className="global-usage-row" title={title} onClick={open} aria-label={`${label}. ${title}`}>
+        <span className="global-usage-name muted">{label}</span>
+        <span className="global-usage-bars">
+          {u.subscription.windows.map((w, i) => (
+            <span key={i} className="usage-win">
+              <span className="muted">{windowName(t, w)}</span>
+              <span className={`usage-bar tone-${tone(w.usedPercent)}`} aria-hidden>
+                <span style={{ width: `${Math.min(100, w.usedPercent)}%` }} />
+              </span>
+              <span>{Math.round(w.usedPercent)}%</span>
+            </span>
+          ))}
+          {stale && <span className="muted">·</span>}
+        </span>
+      </button>
+    )
+  }
+
+  if (u.spend) {
+    const pct = budget > 0 ? (u.spend.monthUsd / budget) * 100 : 0
+    const parts = [t('usage.month', { spent: u.spend.monthUsd.toFixed(2) }) + (budget > 0 ? ` / ${budget}` : '')]
+    if (u.spend.keyRemainingUsd != null) parts.push(t('usage.keyLeft', { value: u.spend.keyRemainingUsd.toFixed(2) }))
+    return (
+      <button
+        type="button"
+        className={`global-usage-row tone-text-${budget > 0 ? tone(pct) : 'ok'}`}
+        onClick={open}
+        title={u.spend.source === 'local' ? t('usage.localNote') : t('usage.fromOpenRouter')}
+      >
+        <span className="global-usage-name muted">{label}</span>
+        <span className="global-usage-bars">{parts.join(' · ')}</span>
+      </button>
+    )
+  }
+
+  return null
+}
+
+/** Pie de pantalla inferior-izquierdo con el uso de todas las suscripciones activas. */
+export function GlobalUsageFooter() {
+  return (
+    <div className="global-usage-footer">
+      {ALL_PROVIDERS.map((p) => (
+        <ProviderRow key={p} provider={p} />
+      ))}
+    </div>
+  )
 }
