@@ -2629,38 +2629,27 @@ button.usage-badge:hover {
   left: var(--space-3);
   z-index: 15;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  gap: var(--space-2);
   pointer-events: none;
 }
-.global-usage-row {
+.global-usage-card {
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 2px var(--space-2);
-  border: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: none;
+  background: var(--sidebar);
   font-size: var(--text-xs);
   color: var(--text-2);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-  text-align: left;
   line-height: 1.4;
 }
-.global-usage-row:hover {
-  background: var(--surface-2);
-}
-.global-usage-name {
-  min-width: 72px;
-  flex: none;
-}
-.global-usage-bars {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+.global-usage-card:hover {
+  border-color: var(--border-strong);
 }
 .sub-usage {
   display: flex;

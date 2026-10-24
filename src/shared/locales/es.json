@@ -924,6 +924,11 @@
     "resetsAt": "· se renueva a las {{time}}",
     "resetsOn": "· se renueva el {{day}} a las {{time}}",
     "asOf": "Dato de las {{time}}",
+    "short": {
+      "claude": "Claude 5 h",
+      "codex": "Codex 5 h",
+      "openrouter": "OpenRouter"
+    },
     "of": {
       "claude": "Cupo de tu suscripción de Claude",
       "codex": "Cupo de tu cuenta de ChatGPT",
