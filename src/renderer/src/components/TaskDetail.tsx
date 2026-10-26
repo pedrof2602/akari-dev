@@ -247,7 +247,8 @@ export function TaskDetail({ task }: { task: Task }) {
       ) : (
         (mode !== 'review' || stageTask) && (
           <footer className="detail-foot">
-            <UsageCards />
+            {/* Al terminar, los botones de revisar/finalizar van solos: los límites estorban. */}
+            {!['ready', 'waiting'].includes(task.status) && <UsageCards />}
             {mode === 'conversation' && primary}
           </footer>
         )
