@@ -501,6 +501,9 @@ describe('memoria: de punta a punta', () => {
     const other = h.bots.save(input({ name: 'Revisor', autonomy: 'read' }))
     const next = await h.task({ botId: other.id })
     expect(next.botSnapshot!.projectMemory).toBe('el build es pnpm build')
+    expect((await h.task()).botSnapshot!.projectMemory).toBeNull()
+    h.memory.seen(h.p.id)
+    expect((await h.task()).botSnapshot!.projectMemory).toBe('el build es pnpm build')
   })
 
   it('una tarea sin bot no recibe ni propone memoria', async () => {

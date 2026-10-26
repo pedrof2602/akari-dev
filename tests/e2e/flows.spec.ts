@@ -996,7 +996,11 @@ test('Memoria: lo aplicado solo en el proyecto queda sin revisar hasta marcarlo 
   await expect(page.getByText('Listo para revisar').first()).toBeVisible()
   await page.getByRole('button', { name: 'Revisar cambios' }).click()
   await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText('Sin revisar: los bots con más permisos lo reciben cuando lo marques como visto.')).toBeVisible()
+  const unseen = page.getByText('Sin revisar: los bots con más permisos lo reciben cuando lo marques como visto.')
+  await expect(unseen).toHaveCount(2)
+  // «Visto» en la Revisión marca solo ese cambio.
+  await page.getByRole('button', { name: 'Visto', exact: true }).first().click()
+  await expect(unseen).toHaveCount(1)
 
   // Ajustes > Memoria avisa cuántos hay y «Marcar todo como visto» los limpia (también en la Revisión).
   await page.getByRole('button', { name: 'Ajustes' }).click()
