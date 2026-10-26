@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { botSlug } from '../shared/bots'
 import type { MemoryTarget } from '../shared/memory'
 
@@ -53,7 +53,24 @@ function normalize(dir: string, id: string, want: string, ext: string, isDir: bo
   }
 }
 
-export function createMemoryFiles(root: string) {
+export function createMemoryFiles(dir: string) {
+  // Sin barra final ni tramos relativos: `inside` compara prefijos de ruta.
+  const root = resolve(dir)
+  /**
+   * Ningún tramo entre la raíz y `file` es un enlace simbólico (spec D18): un agente que pueda escribir en la carpeta no
+   * consigue que Akari lea o escriba fuera de ella. La raíz sí puede serlo (la carpeta de datos movida a otro disco).
+   */
+  function inside(file: string): boolean {
+    for (let p = file; p.startsWith(root + sep); p = dirname(p)) {
+      try {
+        if (lstatSync(p).isSymbolicLink()) return false
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return false
+      }
+    }
+    return true
+  }
+
   /** `fix`: renombrar al nombre actual lo que se encuentre por el sufijo (al escribir); si no, solo se busca. */
   const projectDir = (p: MemoryPlace, fix = false) => (fix ? normalize : find)(root, p.projectId, entryName(p.projectName, p.projectId), '', true)
 
@@ -77,8 +94,9 @@ export function createMemoryFiles(root: string) {
       for (let i = 0; ; i++) {
         try {
           const file = fileOf(target, p)
+          if (!inside(file)) return { text: '', unreadable: true }
           if (!existsSync(file)) return { text: '', unreadable: false }
-          if (!statSync(file).isFile()) return { text: '', unreadable: true }
+          if (!lstatSync(file).isFile()) return { text: '', unreadable: true }
           const text = readFileSync(file, 'utf8')
           return text.includes('\u0000') ? { text: '', unreadable: true } : { text, unreadable: false }
         } catch (e) {
@@ -91,12 +109,20 @@ export function createMemoryFiles(root: string) {
       }
     },
 
-    /** Escritura atómica (temporal + rename), carpetas `0700` y archivos `0600`. */
+    /** Escritura atómica (temporal + rename), carpetas `0700` y archivos `0600`. Nunca a través de un enlace simbólico. */
     write(target: MemoryTarget, p: MemoryPlace | undefined, text: string): void {
       const file = fileOf(target, p, true)
+      if (!inside(file)) throw new Error('memory: enlace simbólico en la carpeta de memoria')
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
       const tmp = `${file}.${process.pid}.tmp`
-      writeFileSync(tmp, text, { mode: 0o600 })
+      // `wx`: un temporal que ya existe (de un cierre a medias, o un enlace puesto ahí) no se sigue; se borra y se crea de nuevo.
+      try {
+        writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' })
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+        rmSync(tmp, { force: true })
+        writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' })
+      }
       renameSync(tmp, file)
     },
 
@@ -111,7 +137,8 @@ export function createMemoryFiles(root: string) {
       for (const d of readdirSync(root, { withFileTypes: true })) {
         if (!d.isDirectory()) continue
         const bots = join(root, d.name, 'bots')
-        if (!existsSync(bots)) continue
+        // Un `bots/` que es un enlace apunta fuera de la carpeta: no se borra nada ahí (spec D18).
+        if (!existsSync(bots) || lstatSync(bots).isSymbolicLink()) continue
         for (const f of readdirSync(bots)) if (f.endsWith(`-${id8(botId)}.md`)) rmSync(join(bots, f), { force: true })
       }
     }

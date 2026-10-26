@@ -6,7 +6,7 @@ import { createMemory } from '../src/main/botMemory'
 import { createMemoryFiles } from '../src/main/memoryFiles'
 import { TaskError } from '../src/main/tasks'
 import type { AgentCallbacks } from '../src/main/agents/types'
-import type { Task } from '../src/shared/types'
+import type { Provider, Task } from '../src/shared/types'
 import { OR, makeRepo, setup, waitFor } from './helpers'
 
 const input = (o: Partial<BotInput> = {}): BotInput => ({
@@ -77,15 +77,16 @@ describe('memoria: qué se aplica solo', () => {
 })
 
 describe('memoria: bots con acceso afuera y bots sin aprobar', () => {
-  it('con web o conectores, agregar y reemplazar esperan (external); quitar se aplica solo', async () => {
+  it('con web o conectores, agregar, reemplazar y quitar esperan (external)', async () => {
     for (const o of [{ expert: { web: true } }, { connectors: ['github'] }]) {
       const h = await harness('expert')
       h.memory.edit('project', h.p.id, null, 'viejo\nsobra')
       h.store.saveBot({ ...h.store.getBot(h.bot.id)!, ...o })
       const t = await h.task()
       const out = h.memory.propose(h.bot.id, t.id, block('<agregar>de la web</agregar>', '<reemplazar><viejo>viejo</viejo><nuevo>nuevo</nuevo></reemplazar>', '<quitar>sobra</quitar>', '<agregar destino="persona">x</agregar>'))
-      expect(out.map((c) => [c.op?.kind, c.status, c.reason])).toEqual([['add', 'pending', 'external'], ['replace', 'pending', 'external'], ['remove', 'applied', null], ['add', 'pending', 'external']])
-      expect(h.read('project')).toBe('viejo')
+      // Una página también puede pedirle que borre algo útil (spec D16).
+      expect(out.map((c) => [c.op?.kind, c.status, c.reason])).toEqual([['add', 'pending', 'external'], ['replace', 'pending', 'external'], ['remove', 'pending', 'external'], ['add', 'pending', 'external']])
+      expect(h.read('project')).toBe('viejo\nsobra')
     }
   })
 
@@ -102,6 +103,44 @@ describe('memoria: bots con acceso afuera y bots sin aprobar', () => {
     }
     const plain = await h.task()
     expect(h.memory.propose(h.bot.id, plain.id, block('<agregar>b</agregar>'))[0]).toMatchObject({ status: 'applied' })
+    h.store.updateTask(plain.id, { provider: 'codex' })
+    expect(h.memory.propose(h.bot.id, plain.id, block('<quitar>b</quitar>'))[0]).toMatchObject({ status: 'pending', reason: 'external' })
+  })
+
+  it('en un flujo, las marcas de cualquier tarea de la corrida pasan a las otras (spec D14)', async () => {
+    const h = await harness()
+    const [parent, s1, s2, other] = [await h.task(), await h.task(), await h.task(), await h.task()]
+    const run = (id: string, taskId: string, stages: string[]) => {
+      h.store.saveFlowRun({ id, flowId: 'f', projectId: h.p.id, taskId, status: 'running', attempts: stages.map((t, i) => ({ stage: i, taskId: t })), createdAt: 0 } as never)
+      for (const t of [taskId, ...stages]) h.store.updateTask(t, { flowRunId: id })
+    }
+    run('r1', parent.id, [s1.id, s2.id])
+    run('r2', other.id, [])
+    const add = (taskId: string, text: string) => h.memory.propose(h.bot.id, taskId, block(`<agregar>${text}</agregar>`))[0]
+    expect(add(s2.id, 'sin marcas')).toMatchObject({ status: 'applied' })
+    // La etapa 1 corrió con web (en su foto): la etapa 2, sin web, igual queda pendiente.
+    h.store.updateTask(s1.id, { botSnapshot: { ...s1.botSnapshot!, expert: { web: true } } })
+    expect(add(s2.id, 'después de la web')).toMatchObject({ status: 'pending', reason: 'external' })
+    // La tarea del flujo vino de un issue: terceros para todas sus etapas.
+    h.store.updateTask(parent.id, { issueNumber: 7 })
+    expect(add(s2.id, 'del issue')).toMatchObject({ status: 'pending', reason: 'third_party' })
+    // Otra corrida no hereda nada.
+    expect(add(other.id, 'otra corrida')).toMatchObject({ status: 'applied' })
+  })
+
+  it('un valor de clave queda pendiente (flagged) y el registro no la guarda', async () => {
+    const h = await harness('expert')
+    const t = await h.task()
+    const key = 'gh' + 'p_' + 'A'.repeat(36)
+    expect(h.memory.propose(h.bot.id, t.id, block(`<agregar>la clave es ${key}</agregar>`))[0]).toMatchObject({ status: 'pending', reason: 'flagged' })
+    // Aceptada por la persona y después deshecha: ninguna fila del registro trae la clave.
+    const [c] = h.memory.list({ taskId: t.id })
+    h.memory.accept(c!.id)
+    h.memory.undo(c!.id)
+    const audit = h.store.listAudit(h.bot.id)
+    expect(audit.map((e) => e.action)).toEqual(expect.arrayContaining(['memory_applied', 'memory_undone']))
+    for (const e of audit) expect(e.detail).not.toContain(key.slice(0, 12))
+    expect(audit.some((e) => e.detail?.includes('[oculto]'))).toBe(true)
   })
 
   it('el orden de los motivos: escáner, terceros, sin aprobar, acceso afuera, persona', async () => {
@@ -164,7 +203,8 @@ describe('memoria: errores, poda y avisos a la interfaz', () => {
   it('más de 50 cambios en una memoria: los viejos ya no se pueden deshacer, los recientes sí', async () => {
     const h = await harness()
     const t = await h.task()
-    const all = Array.from({ length: 52 }, (_, i) => h.memory.propose(h.bot.id, t.id, block(`<agregar>dato ${i}</agregar>`))[0]!)
+    // En la del bot: los cambios del proyecto sin revisar no se podan (spec FR-056).
+    const all = Array.from({ length: 52 }, (_, i) => h.memory.propose(h.bot.id, t.id, block(`<agregar destino="bot">dato ${i}</agregar>`))[0]!)
     expect(h.store.getMemoryChange(all[0]!.id)).toMatchObject({ status: 'applied', beforeText: null, afterText: null })
     expect(h.store.getMemoryChange(all[2]!.id)!.afterText).not.toBeNull()
     expect(() => h.memory.undo(all[0]!.id)).toThrow(TaskError)
@@ -332,6 +372,120 @@ describe('memoria: archivos editados a mano y ciclo de vida', () => {
   })
 })
 
+describe('memoria: lo no revisado y bots con más permisos (spec D13)', () => {
+  /** Un cambio automático a la memoria del proyecto, como lo dejaría un bot al terminar. */
+  const auto = async (h: Awaited<ReturnType<typeof harness>>, op: string) => {
+    const t = await h.task()
+    return h.memory.propose(h.bot.id, t.id, block(op))[0]!
+  }
+
+  it('un bot auto recibe el proyecto sin lo no revisado; uno read sin web lo recibe completo', async () => {
+    const h = await harness()
+    h.memory.edit('project', h.p.id, null, 'base\nviejo')
+    await auto(h, '<agregar>nuevo 1</agregar>')
+    await auto(h, '<reemplazar><viejo>viejo</viejo><nuevo>cambiado</nuevo></reemplazar>')
+    await auto(h, '<agregar>nuevo 2</agregar>')
+    expect(h.read('project')).toBe('base\ncambiado\nnuevo 1\nnuevo 2')
+    const r = h.memory.read(h.bot.id, h.p.id, { elevated: true })
+    expect(r).toMatchObject({ project: 'base\nviejo', filtered: 3, notes: ['filtered:project'], sizes: { project: 'base\ncambiado\nnuevo 1\nnuevo 2'.length } })
+    expect(h.memory.read(h.bot.id, h.p.id, { elevated: false })).toMatchObject({ project: 'base\ncambiado\nnuevo 1\nnuevo 2', notes: [] })
+    // La foto de una tarea también: el bot de prueba es auto.
+    const t = await h.task()
+    expect(t.botSnapshot).toMatchObject({ projectMemory: 'base\nviejo', memoryFiltered: 3, memoryNotes: ['filtered:project'] })
+    expect(h.memory.view(h.p.id).unreviewed).toBe(3)
+  })
+
+  it('cuenta como más permisos: auto, web, conectores, codex y google', async () => {
+    const { elevatedBot } = await import('../src/main/botMemory')
+    const b = { autonomy: 'ask' as const, expert: { web: false }, connectors: [] as string[] }
+    expect(elevatedBot(b, 'claude')).toBe(false)
+    expect(elevatedBot({ ...b, autonomy: 'read' }, 'openrouter')).toBe(false)
+    expect(elevatedBot({ ...b, autonomy: 'auto' }, 'claude')).toBe(true)
+    expect(elevatedBot({ ...b, expert: { web: true } }, 'claude')).toBe(true)
+    expect(elevatedBot({ ...b, connectors: ['github'] }, 'claude')).toBe(true)
+    expect(elevatedBot(b, 'codex')).toBe(true)
+    expect(elevatedBot(b, 'google')).toBe(true)
+  })
+
+  it('si un cambio sin revisar ya no se puede separar, no se manda la memoria del proyecto', async () => {
+    const h = await harness()
+    await auto(h, '<agregar>dato inyectado</agregar>')
+    // Una edición con otro editor que lo toca en el medio: no cuenta como visto y no se puede invertir.
+    writeFileSync(join(h.data, 'memoria', readdirSync(join(h.data, 'memoria'))[0]!, 'proyecto.md'), 'dato inyectado y editado')
+    expect(h.memory.read(h.bot.id, h.p.id, { elevated: true })).toMatchObject({ project: null, notes: ['withheld_unreviewed:project'] })
+  })
+
+  it('marcar como visto (uno, todos o guardando desde Ajustes) y deshacer hacen que llegue todo', async () => {
+    const h = await harness()
+    const a = await auto(h, '<agregar>uno</agregar>')
+    await auto(h, '<agregar>dos</agregar>')
+    const c = await auto(h, '<agregar>tres</agregar>')
+    const project = () => h.memory.read(h.bot.id, h.p.id, { elevated: true }).project
+    expect(project()).toBeNull()
+    expect(h.memory.seen(h.p.id, [a.id])).toBe(1)
+    expect(project()).toBe('uno')
+    h.memory.undo(c.id)
+    expect(project()).toBe('uno')
+    expect(h.memory.seen(h.p.id)).toBe(1)
+    expect(project()).toBe('uno\ndos')
+    await auto(h, '<agregar>cuatro</agregar>')
+    h.memory.edit('project', h.p.id, null, 'uno\ndos\ncuatro')
+    expect(project()).toBe('uno\ndos\ncuatro')
+    expect(h.memory.view(h.p.id).unreviewed).toBe(0)
+  })
+
+  it('marcar como visto sin nada que marcar no avisa a la interfaz', async () => {
+    let changed = 0
+    const h = await harness()
+    const memory = createMemory({ store: h.store, files: createMemoryFiles(join(h.data, 'memoria')), changed: () => changed++ })
+    expect(memory.seen(h.p.id)).toBe(0)
+    expect(changed).toBe(0)
+  })
+
+  it('con el archivo casi lleno, volver a poner lo quitado no deja al bot sin la memoria (se manda recortada)', async () => {
+    const h = await harness()
+    h.memory.edit('project', h.p.id, null, 'base\nquitado por el bot')
+    expect(await auto(h, '<quitar>quitado por el bot</quitar>')).toMatchObject({ status: 'applied' })
+    // Después la persona lo llena con otro editor (no cuenta como visto): devolver lo quitado pasa el tope.
+    const full = `base\n${'a'.repeat(2190)}`
+    writeFileSync(join(h.data, 'memoria', readdirSync(join(h.data, 'memoria'))[0]!, 'proyecto.md'), full)
+    const r = h.memory.read(h.bot.id, h.p.id, { elevated: true })
+    expect(r.notes).toEqual(['filtered:project', 'truncated:project'])
+    expect(r.project).toBe(`${full}\nquitado por el bot`.slice(0, 2200))
+  })
+
+  it('la memoria del bot no se filtra', async () => {
+    const h = await harness()
+    await auto(h, '<agregar destino="bot">del bot</agregar>')
+    expect(h.memory.read(h.bot.id, h.p.id, { elevated: true })).toMatchObject({ bot: 'del bot', notes: [] })
+  })
+})
+
+describe('memoria: el perfil según el proveedor (spec D17)', () => {
+  it('por defecto va a todos salvo OpenRouter; sin proveedor no se manda; el ajuste manda', async () => {
+    const h = await harness()
+    h.memory.edit('user', null, null, 'perfil')
+    const user = (provider: Provider | null, prefs: Partial<Record<Provider, boolean>> = {}) => {
+      const m = createMemory({ store: h.store, files: createMemoryFiles(join(h.data, 'memoria')), userProviders: () => prefs })
+      return m.read(h.bot.id, h.p.id, { provider })
+    }
+    for (const p of ['claude', 'codex', 'google', 'anthropic'] as const) expect(user(p).user).toBe('perfil')
+    expect(user('openrouter')).toMatchObject({ user: null, notes: ['withheld_provider:user'] })
+    expect(user(null)).toMatchObject({ user: null, notes: ['withheld_provider:user'] })
+    expect(user('openrouter', { openrouter: true }).user).toBe('perfil')
+    expect(user('claude', { claude: false }).user).toBeNull()
+    // La foto de una tarea en OpenRouter (el modelo de prueba) no lo trae.
+    const t = await h.task()
+    expect(t.botSnapshot).toMatchObject({ userMemory: null, memoryNotes: ['withheld_provider:user'] })
+  })
+
+  it('un bot sin aprobar se avisa como sin aprobar, no por el proveedor', async () => {
+    const h = await harness()
+    h.memory.edit('user', null, null, 'perfil')
+    expect(h.memory.read(h.bot.id, h.p.id, { approved: false, provider: 'openrouter' }).notes).toEqual(['withheld:user'])
+  })
+})
+
 describe('memoria: de punta a punta', () => {
   it('lo que guarda un bot al terminar lo recibe otro bot en la tarea siguiente; la tarea en curso no cambia', async () => {
     const h = await harness('standard', (task, cb) => {
@@ -343,7 +497,8 @@ describe('memoria: de punta a punta', () => {
     await waitFor(() => h.memory.list({ taskId: t.id }).length === 1)
     expect(h.memory.list({ taskId: t.id })[0]).toMatchObject({ status: 'applied', target: 'project' })
     expect(h.store.getTask(t.id)!.botSnapshot!.projectMemory).toBeNull()
-    const other = h.bots.save(input({ name: 'Revisor' }))
+    // Un bot sin más permisos lo recibe ya; uno con más permisos, recién cuando la persona lo ve (spec D13).
+    const other = h.bots.save(input({ name: 'Revisor', autonomy: 'read' }))
     const next = await h.task({ botId: other.id })
     expect(next.botSnapshot!.projectMemory).toBe('el build es pnpm build')
   })

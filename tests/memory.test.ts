@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyOp, invertOp, opKey, parseMemory } from '../src/main/memory'
+import { applyOp, hasSecretValue, invertOp, maskSecrets, opKey, parseMemory } from '../src/main/memory'
 import { wrapBotPrompt } from '../src/shared/bots'
 import { MEMORY_CAPS } from '../src/shared/memory'
 
@@ -100,6 +100,35 @@ describe('memoria: aplicar una operación', () => {
   })
 })
 
+// Valores falsos armados por partes, para que no los marque un escáner de secretos.
+const fakes = {
+  anthropic: 'sk-' + 'ant-' + 'a1'.repeat(12),
+  github: 'gh' + 'p_' + 'A'.repeat(36),
+  pat: 'github' + '_pat_' + 'B'.repeat(30),
+  aws: 'AK' + 'IA' + 'ABCDEFGHIJKLMNOP',
+  slack: 'xo' + 'xb-' + '1234567890-abc',
+  jwt: 'ey' + 'JhbGciOi.' + 'eyJzdWIiOi.' + 'c2lnbmF0dXJl',
+  pem: '-----BEGIN ' + 'RSA PRIVATE KEY-----',
+  password: 'pass' + 'word: hunter22hunter'
+}
+
+describe('memoria: valores de claves', () => {
+  it.each(Object.entries(fakes))('marca %s', (_, v) => {
+    expect(hasSecretValue(`la clave es ${v} ok`)).toBe(true)
+  })
+
+  it('no marca nombres sueltos, prefijos cortos ni la palabra password sin valor', () => {
+    for (const t of ['usar sk- como prefijo en los tests', 'el token se lee de GITHUB_TOKEN', 'password: corta', 'pedir el password al usuario', 'AKIA es el prefijo de AWS'])
+      expect(hasSecretValue(t), t).toBe(false)
+  })
+
+  it('enmascara cada valor y deja el resto', () => {
+    const m = maskSecrets(`a ${fakes.github} y ${fakes.anthropic} fin`)
+    expect(m).toBe('a [oculto] y [oculto] fin')
+    expect(hasSecretValue(m)).toBe(false)
+  })
+})
+
 describe('memoria: clave de una operación', () => {
   it('no depende del orden de las propiedades y distingue tipo, destino y textos', () => {
     expect(opKey({ kind: 'replace', target: 'bot', oldText: 'a', newText: 'b' })).toBe(opKey({ newText: 'b', oldText: 'a', target: 'bot', kind: 'replace' }))
@@ -134,6 +163,13 @@ describe('memoria: prompt', () => {
   it('a un bot sin aprobar solo se le muestra el espacio de su memoria', () => {
     const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: 'mío', memoryNotes: ['withheld:project', 'withheld:user'] }, 'y')
     expect(p).toContain('Espacio usado: bot 3/2200;')
+  })
+
+  it('pide no guardar claves; con el perfil apagado para el proveedor, lo muestra como no recibido', () => {
+    expect(wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: null }, 'y')).toContain('Nunca guardes claves')
+    const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: null, userMemory: null, memoryNotes: ['withheld_provider:user'] }, 'y')
+    expect(p).toContain('persona: no recibida')
+    expect(p).not.toContain('<perfil_de_la_persona>')
   })
 
   it('dice que el orden de los bloques del final no importa', () => {

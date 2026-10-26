@@ -89,7 +89,7 @@ export function BotReceivedDialog({ snapshot, provider, onClose }: { snapshot: B
                   const size = n === 'truncated' ? snapshot.memorySizes?.[target] : undefined
                   return (
                     <p key={n} className="muted small">
-                      {size ? t('bots.received.notes.truncatedSize', { n: size }) : t(`bots.received.notes.${n}`)}
+                      {size ? t('bots.received.notes.truncatedSize', { n: size }) : n === 'filtered' ? t('bots.received.notes.filtered', { count: snapshot.memoryFiltered ?? 0 }) : t(`bots.received.notes.${n}`)}
                     </p>
                   )
                 })}

@@ -1,3 +1,5 @@
+import type { Provider } from './types'
+
 // Memoria dinámica de los bots (spec: docs/specs/memoria.md). Tres memorias en archivos que solo escribe Akari:
 // la del proyecto (la leen todos sus bots), la de cada bot en ese proyecto y el perfil de la persona.
 
@@ -28,6 +30,8 @@ export interface MemoryChange {
   status: 'applied' | 'pending' | 'accepted' | 'dismissed' | 'undone' | 'stale' | 'rejected'
   reason: MemoryReason | null
   createdAt: number
+  /** Cuándo la persona marcó como visto un cambio automático a la memoria del proyecto (spec D13). */
+  seenAt: number | null
 }
 
 /** Lo que se ve en Ajustes > Memoria para un proyecto. */
@@ -38,4 +42,9 @@ export interface MemoryView {
   projectUnreadable?: boolean
   userUnreadable?: boolean
   bots: { botId: string; name: string; text: string; unreadable?: boolean }[]
+  /** Cambios automáticos a la memoria del proyecto que la persona todavía no vio (spec D13). */
+  unreviewed: number
 }
+
+/** Si el perfil de la persona se manda a ese proveedor (spec D17): por defecto a todos salvo OpenRouter. */
+export const sendsUserProfile = (prefs: Partial<Record<Provider, boolean>>, provider: Provider): boolean => prefs[provider] ?? provider !== 'openrouter'

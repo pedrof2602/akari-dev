@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { AUTONOMY_LEVELS, botSlug, botsFor, findMention, type Bot, type BotSnapshot } from '../shared/bots'
 import type { Provider, Task } from '../shared/types'
-import { noMemory, type BotMemory } from './botMemory'
+import { elevatedBot, noMemory, type BotMemory } from './botMemory'
 import { templateById, templateProcedures } from './botTemplates'
 import type { Store } from './db'
 import { TaskError } from './tasks'
@@ -118,11 +118,11 @@ export function createBots(d: BotsDeps) {
           throw new TaskError('bot_cap_reached', b.name)
         }
       }
-      const m = memory.read(b.id, projectId, { approved: b.approved })
+      const m = memory.read(b.id, projectId, { approved: b.approved, elevated: elevatedBot(b, ctx?.provider), provider: ctx?.provider ?? null })
       return {
         botId: b.id, name: b.name, icon: b.icon, basePrompt: b.basePrompt, autonomy: b.autonomy, expert: b.expert,
         skills: b.skills, connectors: b.connectors, memory: m.bot, projectMemory: m.project, userMemory: m.user,
-        ...(m.notes.length ? { memoryNotes: m.notes } : {}), ...(m.sizes ? { memorySizes: m.sizes } : {})
+        ...(m.notes.length ? { memoryNotes: m.notes } : {}), ...(m.sizes ? { memorySizes: m.sizes } : {}), ...(m.filtered ? { memoryFiltered: m.filtered } : {})
       }
     },
 

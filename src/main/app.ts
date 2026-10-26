@@ -222,7 +222,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   }
 
   const learnings = createLearnings({ store, guide: () => settings.get().guide, changed: () => send('learnings:changed', null) })
-  const memory = createMemory({ store, files: createMemoryFiles(paths.memory), changed: () => send('memory:changed', null) })
+  const memory = createMemory({ store, files: createMemoryFiles(paths.memory), changed: () => send('memory:changed', null), userProviders: () => settings.get().memoryUserProviders })
   const bots = createBots({
     store,
     memory,
@@ -757,6 +757,7 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
     'memory:accept': ({ id, newText }) => memory.accept(id, newText),
     'memory:dismiss': ({ id }) => memory.dismiss(id),
     'memory:undo': ({ id }) => memory.undo(id),
+    'memory:seen': ({ projectId, ids }) => memory.seen(projectId, ids),
     'memory:openFolder': ({ projectId }) => shell.openPath(memory.folder(projectId)),
     'bots:delete': ({ id }) => {
       bots.remove(id)

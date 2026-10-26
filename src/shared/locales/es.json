@@ -1016,6 +1016,10 @@
         "truncated": "El archivo pasaba el tope: se mandó recortado.",
         "truncatedSize": "El archivo tiene {{n}} caracteres y pasa el tope: se mandó recortado.",
         "withheld": "No se envió: el bot no está aprobado.",
+        "withheld_unreviewed": "No se envió: hay cambios automáticos sin revisar que no se pudieron separar.",
+        "withheld_provider": "No se envió tu perfil: está desactivado para este proveedor.",
+        "filtered_one": "Se omitió {{count}} cambio automático sin revisar.",
+        "filtered_other": "Se omitieron {{count}} cambios automáticos sin revisar.",
         "unreadable": "No se pudo leer el archivo: se mandó vacío."
       },
       "none": "Ninguna"
@@ -1269,6 +1273,8 @@
     "dismiss": "Descartar",
     "undo": "Deshacer",
     "pruned": "Ya no se puede deshacer: es un cambio viejo del historial.",
+    "seen": "Visto",
+    "unseen": "Sin revisar: los bots con más permisos lo reciben cuando lo marques como visto.",
     "status": {
       "applied": "Aplicado",
       "pending": "Pendiente",
@@ -1287,9 +1293,9 @@
       "write_failed": "no se pudo escribir el archivo",
       "unreadable": "no se pudo leer el archivo",
       "flagged": "el escáner marcó algo riesgoso",
-      "third_party": "la tarea recibió texto de un issue o PR",
+      "third_party": "la tarea (o el flujo) recibió texto de un issue o PR",
       "unapproved": "el bot todavía no está aprobado",
-      "external": "el bot tenía web o conectores: pudo leerlo de afuera",
+      "external": "el bot (o una etapa anterior del flujo) tenía web o conectores: pudo leerlo de afuera",
       "user": "tu perfil siempre lo aprobás vos"
     },
     "settings": {
@@ -1298,7 +1304,7 @@
       "projectMemory": "Memoria del proyecto",
       "projectHint": "La reciben todos los bots de este proyecto.",
       "user": "Tu perfil",
-      "userHint": "Lo reciben todos los bots. Lo que propongan cambiar espera que lo apruebes.",
+      "userHint": "Lo reciben los bots aprobados, según el proveedor (abajo). Lo que propongan cambiar espera que lo apruebes.",
       "bot": "Memoria de {{name}}",
       "botHint": "Solo la recibe este bot, en este proyecto.",
       "chars": "{{n}} / {{max}} caracteres",
@@ -1307,7 +1313,20 @@
       "openFolder": "Abrir carpeta",
       "noProjects": "Agregá un proyecto para ver su memoria.",
       "noBots": "Ningún bot trabaja en este proyecto todavía.",
-      "unreadable": "No se puede leer este archivo. Arreglalo desde la carpeta."
+      "unreadable": "No se puede leer este archivo. Arreglalo desde la carpeta.",
+      "codexReads": "En Codex y Antigravity el bot puede leer esta carpeta entera.",
+      "unreviewed_one": "{{count}} cambio automático sin revisar: los bots con autonomía total, web, conectores, Codex o Antigravity no lo reciben hasta que lo veas.",
+      "unreviewed_other": "{{count}} cambios automáticos sin revisar: los bots con autonomía total, web, conectores, Codex o Antigravity no los reciben hasta que los veas.",
+      "markAllSeen": "Marcar todo como visto",
+      "profileProviders": "Mandar tu perfil a",
+      "profileProvidersHint": "Tu perfil viaja en el prompt de cada bot aprobado al proveedor que lo corre.",
+      "providers": {
+        "claude": "Claude",
+        "codex": "Codex",
+        "google": "Google",
+        "openrouter": "OpenRouter",
+        "anthropic": "Anthropic API"
+      }
     }
   },
   "tray": {

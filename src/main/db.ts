@@ -102,7 +102,7 @@ export const MIGRATIONS: string[] = [
   `CREATE TABLE memory_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT REFERENCES bots(id) ON DELETE CASCADE,
      task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE, target TEXT, op_json TEXT, before_text TEXT, after_text TEXT,
-     status TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL);`
+     status TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);`
 ]
 
 /** Pasos de datos que corren dentro de la transacción de una migración (índice = versión que se alcanza − 1). */
@@ -199,6 +199,16 @@ export class Store {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
     this.migrate(file)
+    this.patchV11()
+  }
+
+  /**
+   * `seen_at` se sumó a la v11 después de que bases de desarrollo de esta rama ya la tuvieran (spec FR-053): ahí falta y
+   * cualquier consulta fallaría. No es una migración nueva, así que `revertFlowsFile` no cambia.
+   */
+  private patchV11(): void {
+    const cols = this.db.pragma('table_info(memory_changes)') as { name: string }[]
+    if (cols.length && !cols.some((c) => c.name === 'seen_at')) this.db.exec('ALTER TABLE memory_changes ADD COLUMN seen_at INTEGER')
   }
 
   private migrate(file: string): void {
@@ -534,7 +544,7 @@ export class Store {
   }
 
   // Cambios a la memoria
-  addMemoryChange(c: Omit<MemoryChange, 'id' | 'createdAt'>): MemoryChange {
+  addMemoryChange(c: Omit<MemoryChange, 'id' | 'createdAt' | 'seenAt'>): MemoryChange {
     const r = this.db
       .prepare('INSERT INTO memory_changes (bot_id, task_id, project_id, target, op_json, before_text, after_text, status, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(c.botId, c.taskId, c.projectId, c.target, c.op ? JSON.stringify(c.op) : null, c.beforeText, c.afterText, c.status, c.reason, Date.now())
@@ -545,7 +555,8 @@ export class Store {
       id: r.id as number, botId: (r.bot_id as string) ?? null, taskId: (r.task_id as string) ?? null, projectId: (r.project_id as string) ?? null,
       target: (r.target as MemoryChange['target']) ?? null, op: r.op_json ? JSON.parse(r.op_json as string) : null,
       beforeText: (r.before_text as string) ?? null, afterText: (r.after_text as string) ?? null,
-      status: r.status as MemoryChange['status'], reason: (r.reason as MemoryChange['reason']) ?? null, createdAt: r.created_at as number
+      status: r.status as MemoryChange['status'], reason: (r.reason as MemoryChange['reason']) ?? null, createdAt: r.created_at as number,
+      seenAt: (r.seen_at as number) ?? null
     }
   }
   getMemoryChange(id: number): MemoryChange | undefined {
@@ -563,16 +574,30 @@ export class Store {
     this.db.prepare('UPDATE memory_changes SET status = ?, op_json = ?, before_text = ?, after_text = ? WHERE id = ?').run(n.status, n.op ? JSON.stringify(n.op) : null, n.beforeText, n.afterText, id)
   }
 
+  /** Cambios automáticos a la memoria de un proyecto que la persona todavía no vio (spec D13), del más nuevo al más viejo. */
+  listUnreviewedMemory(projectId: string): MemoryChange[] {
+    return (this.db.prepare("SELECT * FROM memory_changes WHERE project_id = ? AND target = 'project' AND status = 'applied' AND seen_at IS NULL ORDER BY id DESC").all(projectId) as Row[]).map((r) => this.toMemoryChange(r))
+  }
+  /** Marca como vistos los sin revisar de un proyecto (todos, o solo `ids`). Devuelve cuántos cambió. */
+  markMemorySeen(projectId: string, ids?: number[]): number {
+    const only = ids ? ` AND id IN (${ids.map(() => '?').join(',') || 'NULL'})` : ''
+    return this.db
+      .prepare(`UPDATE memory_changes SET seen_at = ? WHERE project_id = ? AND target = 'project' AND status = 'applied' AND seen_at IS NULL${only}`)
+      .run(Date.now(), projectId, ...(ids ?? [])).changes
+  }
+
   /**
    * Poda del historial de una memoria (la persona, la de un proyecto o la de un bot en un proyecto): los cambios resueltos
-   * más allá de los últimos `keep` pierden el texto de antes y después (ya no se pueden deshacer). Lo pendiente no se toca.
+   * más allá de los últimos `keep` pierden el texto de antes y después (ya no se pueden deshacer). Lo pendiente no se toca, ni
+   * lo sin revisar: sin ese texto no se podría sacar de lo que reciben los bots con más permisos (spec FR-056).
    */
   pruneMemoryChanges(m: { target: MemoryTarget; projectId: string | null; botId: string | null }, keep = 50): void {
     const where = m.target === 'user' ? "target = 'user'" : m.target === 'project' ? "target = 'project' AND project_id = @projectId" : "target = 'bot' AND project_id = @projectId AND bot_id = @botId"
     this.db
       .prepare(
         `UPDATE memory_changes SET before_text = NULL, after_text = NULL WHERE id IN (
-           SELECT id FROM memory_changes WHERE ${where} AND status <> 'pending' ORDER BY id DESC LIMIT -1 OFFSET @keep)`
+           SELECT id FROM memory_changes WHERE ${where} AND status <> 'pending' ORDER BY id DESC LIMIT -1 OFFSET @keep)
+           AND NOT (target = 'project' AND status = 'applied' AND seen_at IS NULL)`
       )
       .run({ ...m, keep })
   }

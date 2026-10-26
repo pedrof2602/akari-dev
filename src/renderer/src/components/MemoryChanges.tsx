@@ -91,6 +91,15 @@ export function MemoryChanges({ task }: { task: Task }) {
                         {t('memory.undo')}
                       </Button>
                     ))}
+                  {/* Se aplicó solo en el proyecto: a los bots con más permisos les llega recién cuando la persona lo ve (spec D13). */}
+                  {c.status === 'applied' && c.target === 'project' && c.seenAt === null && c.projectId && (
+                    <>
+                      <span className="muted small">{t('memory.unseen')}</span>
+                      <Button variant="ghost" busy={busy === c.id} onClick={() => void run(c.id, () => call('memory:seen', { projectId: c.projectId, ids: [c.id] }))}>
+                        {t('memory.seen')}
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
             </li>

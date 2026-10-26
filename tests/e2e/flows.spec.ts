@@ -954,7 +954,7 @@ test('Memoria: lo que guarda un bot se ve en la Revisión, se deshace y se edita
   await expect(page.getByRole('heading', { name: 'Informe de Vigía' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible()
   await expect(page.locator('.diff-add')).toHaveText('el build es pnpm build')
-  await expect(page.getByText('el bot tenía web o conectores: pudo leerlo de afuera')).toBeVisible()
+  await expect(page.getByText('el bot (o una etapa anterior del flujo) tenía web o conectores: pudo leerlo de afuera')).toBeVisible()
   await expect(page.locator('.report')).not.toContainText('<memoria>')
   await shot(page, '110-memory-review')
   await page.getByRole('button', { name: 'Aceptar', exact: true }).click()

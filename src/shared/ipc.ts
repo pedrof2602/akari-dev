@@ -194,6 +194,7 @@ export const invokeSchemas = {
   'memory:accept': z.object({ id: z.number().int().positive(), newText: z.string().max(2200).optional() }),
   'memory:dismiss': z.object({ id: z.number().int().positive() }),
   'memory:undo': z.object({ id: z.number().int().positive() }),
+  'memory:seen': z.object({ projectId: id, ids: z.array(z.number().int().positive()).max(200).optional() }),
   'memory:openFolder': z.object({ projectId: id.nullable() }),
   'bots:templates': z.undefined(),
   'bots:fromTemplate': z.object({ templateId: z.string().min(1).max(60), projectId: id.nullable() }),

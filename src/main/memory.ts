@@ -91,3 +91,22 @@ export function opKey(op: MemoryOp | null): string {
 
 /** Texto nuevo que trae la operación (lo que se escanea en busca de algo riesgoso). */
 export const opText = (op: MemoryOp): string => (op.kind === 'add' ? op.text : op.kind === 'replace' ? op.newText : '')
+
+/**
+ * Valores de credenciales (no sus nombres: esos ya los marca `scanSkill`). Lista mínima: puede haber falsos positivos (quedan
+ * pendientes, no se pierden) y claves que no detecte.
+ */
+const SECRET_VALUES: RegExp[] = [
+  /\bsk-[A-Za-z0-9_-]{20,}/g, // Anthropic (sk-ant-), OpenRouter (sk-or-), OpenAI
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, // Slack
+  /\beyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]{5,}/g, // JWT
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+  /\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{8,}/gi
+]
+
+export const hasSecretValue = (text: string): boolean => SECRET_VALUES.some((re) => text.search(re) >= 0)
+
+/** El texto con cada valor de credencial reemplazado por `[oculto]` (para lo que se guarda en el registro). */
+export const maskSecrets = (text: string): string => SECRET_VALUES.reduce((t, re) => t.replace(re, '[oculto]'), text)

@@ -1016,6 +1016,10 @@
         "truncated": "The file was over the limit: it was sent truncated.",
         "truncatedSize": "The file has {{n}} characters and is over the limit: it was sent truncated.",
         "withheld": "Not sent: the bot isn't approved.",
+        "withheld_unreviewed": "Not sent: there are unreviewed automatic changes that couldn't be separated.",
+        "withheld_provider": "Your profile wasn't sent: it's turned off for this provider.",
+        "filtered_one": "{{count}} unreviewed automatic change was left out.",
+        "filtered_other": "{{count}} unreviewed automatic changes were left out.",
         "unreadable": "The file couldn't be read: it was sent empty."
       },
       "none": "None"
@@ -1269,6 +1273,8 @@
     "dismiss": "Dismiss",
     "undo": "Undo",
     "pruned": "Can't be undone anymore: it's an old change in the history.",
+    "seen": "Seen",
+    "unseen": "Unreviewed: bots with more permissions get it once you mark it as seen.",
     "status": {
       "applied": "Applied",
       "pending": "Pending",
@@ -1287,9 +1293,9 @@
       "write_failed": "the file couldn't be written",
       "unreadable": "the file couldn't be read",
       "flagged": "the scanner flagged something risky",
-      "third_party": "the task received text from an issue or PR",
+      "third_party": "the task (or the flow) received text from an issue or PR",
       "unapproved": "the bot isn't approved yet",
-      "external": "the bot had web or connectors: it may have read this from outside",
+      "external": "the bot (or an earlier flow stage) had web or connectors: it may have read this from outside",
       "user": "you always approve your profile"
     },
     "settings": {
@@ -1298,7 +1304,7 @@
       "projectMemory": "Project memory",
       "projectHint": "Every bot in this project receives it.",
       "user": "Your profile",
-      "userHint": "Every bot receives it. Changes they propose wait for your approval.",
+      "userHint": "Approved bots receive it, depending on the provider (below). Changes they propose wait for your approval.",
       "bot": "{{name}}'s memory",
       "botHint": "Only this bot receives it, in this project.",
       "chars": "{{n}} / {{max}} characters",
@@ -1307,7 +1313,20 @@
       "openFolder": "Open folder",
       "noProjects": "Add a project to see its memory.",
       "noBots": "No bot works in this project yet.",
-      "unreadable": "This file can't be read. Fix it from the folder."
+      "unreadable": "This file can't be read. Fix it from the folder.",
+      "codexReads": "In Codex and Antigravity the bot can read this whole folder.",
+      "unreviewed_one": "{{count}} unreviewed automatic change: bots with full autonomy, web, connectors, Codex or Antigravity don't get it until you see it.",
+      "unreviewed_other": "{{count}} unreviewed automatic changes: bots with full autonomy, web, connectors, Codex or Antigravity don't get them until you see them.",
+      "markAllSeen": "Mark all as seen",
+      "profileProviders": "Send your profile to",
+      "profileProvidersHint": "Your profile travels in the prompt of every approved bot to the provider that runs it.",
+      "providers": {
+        "claude": "Claude",
+        "codex": "Codex",
+        "google": "Google",
+        "openrouter": "OpenRouter",
+        "anthropic": "Anthropic API"
+      }
     }
   },
   "tray": {
