@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Circle, Hand, Loader2, Workflow } from 'lucide-react'
 import { call } from '../api'
@@ -10,6 +10,7 @@ import { Button, Confirm, Dialog, Spinner } from './ui'
 import { ModelPicker } from './ModelPicker'
 import { BotIcon } from './botParts'
 import { Learnings } from './Learnings'
+import { MemoryChanges } from './MemoryChanges'
 import { useFlowRun } from './flowParts'
 
 type Act = { action: 'approve' | 'retry' | 'cancel'; carry?: string } | { action: 'verdict'; verdict: Verdict }
@@ -281,7 +282,14 @@ export function FlowReviewSummary({ task }: { task: Task }) {
           <AttemptRow key={`${a.taskId}-${i}`} run={run} a={a} live={false} task={tasks[a.taskId]} />
         ))}
       </ol>
-      {[...new Set(run.attempts.map((a) => a.taskId))].map((id) => (tasks[id] ? <Learnings key={id} task={tasks[id]!} /> : null))}
+      {[...new Set(run.attempts.map((a) => a.taskId))].map((id) =>
+        tasks[id] ? (
+          <Fragment key={id}>
+            <Learnings task={tasks[id]!} />
+            <MemoryChanges task={tasks[id]!} />
+          </Fragment>
+        ) : null
+      )}
     </section>
   )
 }

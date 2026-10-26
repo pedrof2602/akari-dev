@@ -23,11 +23,14 @@ export const ASK_VERDICT = `Te faltó el bloque de resultado (o no se pudo leer)
 
 const BLOCK = new RegExp(`<${RESULT_TAG}>([\\s\\S]*?)</${RESULT_TAG}>`, 'gi')
 
-/** El ÚLTIMO bloque, si es lo último de la respuesta; `veredicto` una sola vez y con un valor permitido. Si no, null. */
+/** Bloques que el bot puede dejar al final de cualquier tarea (los procesa la app aparte). */
+const SIDE_BLOCKS = /<(aprendizaje|memoria)>[\s\S]*?<\/\1>/gi
+
+/** El ÚLTIMO bloque, si es lo último de la respuesta (salvo aprendizaje o memoria); `veredicto` una sola vez y con un valor permitido. Si no, null. */
 export function parseStageResult(text: string): { verdict: Verdict; summary: string; notes: string } | null {
   const blocks = [...text.matchAll(BLOCK)]
   const last = blocks.at(-1)
-  if (!last || text.slice(last.index! + last[0].length).trim()) return null
+  if (!last || text.slice(last.index! + last[0].length).replace(SIDE_BLOCKS, '').trim()) return null
   const fields = new Map<string, string[]>()
   for (const line of last[1]!.split('\n')) {
     const m = /^\s*([a-záéíóúñ_]+)\s*:\s*(.*?)\s*$/i.exec(line)
@@ -40,8 +43,8 @@ export function parseStageResult(text: string): { verdict: Verdict; summary: str
   return { verdict, summary: (fields.get('resumen')?.[0] ?? '').slice(0, 500), notes: (fields.get('notas')?.[0] ?? '').slice(0, 2000) }
 }
 
-/** La respuesta sin el bloque de resultado ni el de aprendizaje: lo que pasa a la próxima etapa. */
-export const stageText = (text: string) => text.replace(BLOCK, '').replace(/<aprendizaje>[\s\S]*?<\/aprendizaje>/gi, '').trim()
+/** La respuesta sin los bloques de resultado, aprendizaje ni memoria: lo que pasa a la próxima etapa. */
+export const stageText = (text: string) => text.replace(BLOCK, '').replace(SIDE_BLOCKS, '').trim()
 
 /** ¿Pausa al terminar esta etapa? Guiado: siempre. Estándar: si terminó en un paso de plan. Experto: solo la pausa manual. */
 export function pauseAfterStage(s: Pick<StageSnapshot, 'pauseAfter' | 'endsWithPlan'>, guide: GuideLevel): boolean {

@@ -11,6 +11,8 @@ export interface AppPaths {
   worktrees: string
   profiles: string
   sessions: string
+  /** Memoria de los bots en archivos (solo la escribe Akari). */
+  memory: string
   db: string
   settings: string
   secrets: string
@@ -32,6 +34,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): AppPaths {
     worktrees: join(data, 'worktrees'),
     profiles: join(data, 'profiles'),
     sessions: join(data, 'sessions'),
+    memory: join(data, 'memoria'),
     db: join(data, 'akari.sqlite'),
     settings: join(config, 'settings.json'),
     secrets: join(data, 'secrets.bin'),

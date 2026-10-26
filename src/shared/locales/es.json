@@ -446,6 +446,9 @@
     "not_prepared": "Esa tarea ya no está preparada.",
     "learning_not_found": "No encuentro ese aprendizaje.",
     "learning_stale": "Ese ajuste ya no se puede aplicar: el prompt base cambió.",
+    "memory_not_found": "No encuentro ese cambio de memoria.",
+    "memory_stale": "Ese cambio de memoria ya no se puede aplicar: el archivo cambió.",
+    "memory_full": "No entra: la memoria pasa su tope de caracteres.",
     "gh_failed": "No pude consultar GitHub con gh. Revisá que hayas iniciado sesión.",
     "skipped": "Se salteó una ejecución perdida.",
     "procedure_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en el procedimiento del bot o en Cuentas.",
@@ -608,7 +611,8 @@
       "accounts": "Cuentas",
       "models": "Modelos",
       "budget": "Presupuesto y uso",
-      "advanced": "Ajustes avanzados"
+      "advanced": "Ajustes avanzados",
+      "memory": "Memoria"
     },
     "guide": "Nivel de guía",
     "guideHint": "Cambia cuánto se explica, nunca las confirmaciones.",
@@ -1003,7 +1007,13 @@
       "alwaysAsk": "Comandos en tu compu, carpetas ajenas y conectores externos te piden aprobación cada vez. Nunca hace merge, push ni pull request.",
       "skills": "Habilidades",
       "connectors": "Conectores",
-      "memory": "Memoria",
+      "memory": "Memoria del bot",
+      "projectMemory": "Memoria del proyecto",
+      "userMemory": "Perfil de la persona",
+      "notes": {
+        "truncated": "El archivo pasaba el tope: se mandó recortado.",
+        "unreadable": "No se pudo leer el archivo: se mandó vacío."
+      },
       "none": "Ninguna"
     },
     "pausedToast": "El bot {{name}} llegó a su tope y quedó en pausa.",
@@ -1125,7 +1135,9 @@
       "import": "importado",
       "approve": "aprobado",
       "export": "exportado",
-      "create_template": "creado desde plantilla"
+      "create_template": "creado desde plantilla",
+      "memory_applied": "memoria actualizada",
+      "memory_undone": "cambio de memoria deshecho"
     },
     "pauseAll": "Pausar todos",
     "resumeAll": "Reanudar todos",
@@ -1231,6 +1243,63 @@
       "approveNote": "Al aprobar, las que tengas instaladas quedan asignadas al bot. Las que falten se pueden sumar después desde Editar."
     },
     "procedureOf": "Procedimientos de {{name}}"
+  },
+  "memory": {
+    "title": "Memoria",
+    "intro": "{{name}} actualizó la memoria. Lo aplicado se puede deshacer; lo pendiente espera que decidas.",
+    "target": {
+      "project": "Proyecto",
+      "bot": "Bot",
+      "user": "Persona"
+    },
+    "op": {
+      "add": "Agrega",
+      "replace": "Reemplaza",
+      "remove": "Quita"
+    },
+    "old": "Antes",
+    "new": "Después",
+    "accept": "Aceptar",
+    "edit": "Editar",
+    "saveAccept": "Guardar y aceptar",
+    "dismiss": "Descartar",
+    "undo": "Deshacer",
+    "status": {
+      "applied": "Aplicado",
+      "pending": "Pendiente",
+      "accepted": "Aceptado",
+      "dismissed": "Descartado",
+      "undone": "Deshecho",
+      "stale": "Vencido",
+      "rejected": "No aplicado"
+    },
+    "reason": {
+      "invalid_target": "el destino no existe",
+      "not_found": "no encontré ese texto en la memoria",
+      "ambiguous": "ese texto aparece más de una vez",
+      "duplicate": "ya estaba guardado",
+      "full": "no entra: hay que consolidar",
+      "flagged": "el escáner marcó algo riesgoso",
+      "third_party": "la tarea recibió texto de un issue o PR",
+      "unapproved": "el bot todavía no está aprobado",
+      "user": "tu perfil siempre lo aprobás vos"
+    },
+    "settings": {
+      "intro": "Lo que los bots recuerdan entre tareas. Son archivos Markdown que solo escribe Akari; podés editarlos acá o con cualquier editor.",
+      "project": "Proyecto",
+      "projectMemory": "Memoria del proyecto",
+      "projectHint": "La reciben todos los bots de este proyecto.",
+      "user": "Tu perfil",
+      "userHint": "Lo reciben todos los bots. Lo que propongan cambiar espera que lo apruebes.",
+      "bot": "Memoria de {{name}}",
+      "botHint": "Solo la recibe este bot, en este proyecto.",
+      "chars": "{{n}} / {{max}} caracteres",
+      "save": "Guardar",
+      "saved": "Memoria guardada.",
+      "openFolder": "Abrir carpeta",
+      "noProjects": "Agregá un proyecto para ver su memoria.",
+      "noBots": "Ningún bot trabaja en este proyecto todavía."
+    }
   },
   "tray": {
     "open": "Abrir Akari Dev",

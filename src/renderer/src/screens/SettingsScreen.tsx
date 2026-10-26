@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
-import { call } from '../api'
+import { call, on } from '../api'
 import { attempt, updateSettings } from '../lib'
 import { setState, toast, useStore, type AppState } from '../store'
 import type { Settings } from '../../../shared/settings'
 import type { BudgetStatus, Provider } from '../../../shared/types'
+import { MEMORY_CAPS, type MemoryTarget, type MemoryView } from '../../../shared/memory'
 import { resetText, useProviderUsage, windowName } from '../components/UsageBadge'
 import { AccountsList, OpenRouterKey, useTools } from '../components/Accounts'
 import { Button, Confirm, Help, ProviderDot, Spinner, useGuide } from '../components/ui'
@@ -536,12 +537,91 @@ function Advanced() {
   )
 }
 
+/** Una memoria editable, con el tope a la vista. */
+function MemoryField({ label, hint, target, value, onSave }: { label: string; hint: string; target: MemoryTarget; value: string; onSave: (text: string) => Promise<void> }) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(value)
+  const [busy, setBusy] = useState(false)
+  // Si cambia el archivo (un bot guardó algo), se ve; salvo que la persona esté a mitad de una edición.
+  const shown = useRef(value)
+  useEffect(() => {
+    setText((cur) => (cur === shown.current ? value : cur))
+    shown.current = value
+  }, [value])
+  const max = MEMORY_CAPS[target]
+  return (
+    <Field label={label} hint={hint}>
+      <textarea className="input mono" rows={6} value={text} aria-label={label} onChange={(e) => setText(e.target.value)} />
+      <div className="row">
+        <span className={`small ${text.length > max ? 'danger' : 'muted'}`}>{t('memory.settings.chars', { n: text.length, max })}</span>
+        <Button
+          disabled={text === value || text.length > max}
+          busy={busy}
+          onClick={async () => {
+            setBusy(true)
+            await onSave(text)
+            setBusy(false)
+          }}
+        >
+          {t('memory.settings.save')}
+        </Button>
+      </div>
+    </Field>
+  )
+}
+
+/** Ajustes > Memoria: la del proyecto, la de cada bot en ese proyecto y el perfil de la persona (spec: docs/specs/memoria.md). */
+function Memory() {
+  const { t } = useTranslation()
+  const projects = useStore((s) => s.projects)
+  const current = useStore((s) => s.projectId)
+  const [projectId, setProjectId] = useState(current ?? projects[0]?.id ?? null)
+  const [view, setView] = useState<MemoryView | null>(null)
+  const load = useCallback(async () => {
+    if (projectId) setView((await attempt(() => call<MemoryView>('memory:view', { projectId }), { retry: false })) ?? null)
+  }, [projectId])
+  useEffect(() => {
+    void load()
+    return on('memory:changed', () => void load())
+  }, [load])
+
+  if (!projectId) return <p className="muted">{t('memory.settings.noProjects')}</p>
+  const save = (target: MemoryTarget, botId: string | null = null) => async (text: string) => {
+    const ok = await attempt(() => call<boolean>('memory:edit', { target, projectId: target === 'user' ? null : projectId, botId, text }), { retry: false })
+    if (ok) toast({ kind: 'success', text: t('memory.settings.saved') })
+    await load()
+  }
+  return (
+    <>
+      <p className="muted small">{t('memory.settings.intro')}</p>
+      <Field label={t('memory.settings.project')}>
+        <div className="row">
+          <PopUp label={t('memory.settings.project')} value={projectId} options={projects.map((p) => ({ value: p.id, label: p.name }))} onChange={setProjectId} />
+          <Button variant="ghost" onClick={() => void attempt(() => call('memory:openFolder', { projectId }))}>
+            {t('memory.settings.openFolder')}
+          </Button>
+        </div>
+      </Field>
+      {view && (
+        <>
+          <MemoryField label={t('memory.settings.projectMemory')} hint={t('memory.settings.projectHint')} target="project" value={view.project} onSave={save('project')} />
+          <MemoryField label={t('memory.settings.user')} hint={t('memory.settings.userHint')} target="user" value={view.user} onSave={save('user')} />
+          {view.bots.length === 0 && <p className="muted small">{t('memory.settings.noBots')}</p>}
+          {view.bots.map((b) => (
+            <MemoryField key={b.botId} label={t('memory.settings.bot', { name: b.name })} hint={t('memory.settings.botHint')} target="bot" value={b.text} onSave={save('bot', b.botId)} />
+          ))}
+        </>
+      )}
+    </>
+  )
+}
+
 export function SettingsScreen() {
   const { t } = useTranslation()
   const tab = useStore((s) => s.settingsTab)
   const recovered = useStore((s) => s.settingsRecovered)
   const version = useStore((s) => s.version)
-  const tabs: AppState['settingsTab'][] = ['general', 'accounts', 'models', 'budget', 'advanced']
+  const tabs: AppState['settingsTab'][] = ['general', 'accounts', 'models', 'budget', 'memory', 'advanced']
   return (
     <div className="screen-frame">
       <Toolbar title={t('nav.settings')}>
@@ -565,6 +645,7 @@ export function SettingsScreen() {
         {tab === 'accounts' && <Accounts />}
         {tab === 'models' && <Models />}
         {tab === 'budget' && <Budget />}
+        {tab === 'memory' && <Memory />}
         {tab === 'advanced' && <Advanced />}
       </div>
       <p className="about muted small">

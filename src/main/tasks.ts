@@ -702,8 +702,8 @@ export class TaskManager {
       }
     }
     // El informe de un bot (su última respuesta) es parte de lo que hay que revisar.
-    // (el bloque de aprendizaje se ve aparte, en "Aprendizajes")
-    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text.replace(/<aprendizaje>[\s\S]*?<\/aprendizaje>/gi, '').trim() ?? null) : null
+    // (los bloques de aprendizaje y de memoria se ven aparte, en "Aprendizajes" y "Memoria")
+    const report = t.botId ? (this.d.store.listMessages(taskId).filter((m) => m.kind === 'assistant').at(-1)?.text.replace(/<aprendizaje>[\s\S]*?<\/aprendizaje>/gi, '').replace(/<memoria>[\s\S]*?<\/memoria>/gi, '').trim() ?? null) : null
     if (t.workdirKind === 'copy') {
       return { taskId, kind: 'copy', report, files, summary: { bullets, source, stats }, canPr: false, prBlockedReason: 'not_git', currentBranch: null, baseBranch: '', commands: { merge: '', pr: '' } }
     }

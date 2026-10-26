@@ -446,6 +446,9 @@
     "not_prepared": "That task is no longer prepared.",
     "learning_not_found": "I can't find that learning.",
     "learning_stale": "That change can no longer be applied: the base prompt changed.",
+    "memory_not_found": "I can't find that memory change.",
+    "memory_stale": "That memory change can no longer be applied: the file changed.",
+    "memory_full": "It doesn't fit: the memory goes over its character limit.",
     "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
     "skipped": "A missed run was skipped.",
     "procedure_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check the bot's procedure or Accounts.",
@@ -608,7 +611,8 @@
       "accounts": "Accounts",
       "models": "Models",
       "budget": "Budget and usage",
-      "advanced": "Advanced settings"
+      "advanced": "Advanced settings",
+      "memory": "Memory"
     },
     "guide": "Guidance level",
     "guideHint": "Changes how much is explained, never the confirmations.",
@@ -1003,7 +1007,13 @@
       "alwaysAsk": "Commands on your computer, other folders and external connectors ask for your approval every time. It never merges, pushes or opens a pull request.",
       "skills": "Skills",
       "connectors": "Connectors",
-      "memory": "Memory",
+      "memory": "Bot memory",
+      "projectMemory": "Project memory",
+      "userMemory": "Person profile",
+      "notes": {
+        "truncated": "The file was over the limit: it was sent truncated.",
+        "unreadable": "The file couldn't be read: it was sent empty."
+      },
       "none": "None"
     },
     "pausedToast": "The bot {{name}} reached its limit and is paused.",
@@ -1125,7 +1135,9 @@
       "import": "imported",
       "approve": "approved",
       "export": "exported",
-      "create_template": "created from template"
+      "create_template": "created from template",
+      "memory_applied": "memory updated",
+      "memory_undone": "memory change undone"
     },
     "pauseAll": "Pause all",
     "resumeAll": "Resume all",
@@ -1231,6 +1243,63 @@
       "approveNote": "When you approve, the ones you have installed are assigned to the bot. Missing ones can be added later from Edit."
     },
     "procedureOf": "{{name}} procedures"
+  },
+  "memory": {
+    "title": "Memory",
+    "intro": "{{name}} updated the memory. Applied changes can be undone; pending ones wait for you.",
+    "target": {
+      "project": "Project",
+      "bot": "Bot",
+      "user": "Person"
+    },
+    "op": {
+      "add": "Adds",
+      "replace": "Replaces",
+      "remove": "Removes"
+    },
+    "old": "Before",
+    "new": "After",
+    "accept": "Accept",
+    "edit": "Edit",
+    "saveAccept": "Save and accept",
+    "dismiss": "Dismiss",
+    "undo": "Undo",
+    "status": {
+      "applied": "Applied",
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "dismissed": "Dismissed",
+      "undone": "Undone",
+      "stale": "Stale",
+      "rejected": "Not applied"
+    },
+    "reason": {
+      "invalid_target": "that destination doesn't exist",
+      "not_found": "that text isn't in the memory",
+      "ambiguous": "that text appears more than once",
+      "duplicate": "it was already saved",
+      "full": "it doesn't fit: it needs consolidating",
+      "flagged": "the scanner flagged something risky",
+      "third_party": "the task received text from an issue or PR",
+      "unapproved": "the bot isn't approved yet",
+      "user": "you always approve your profile"
+    },
+    "settings": {
+      "intro": "What bots remember between tasks. They're Markdown files only Akari writes; edit them here or with any editor.",
+      "project": "Project",
+      "projectMemory": "Project memory",
+      "projectHint": "Every bot in this project receives it.",
+      "user": "Your profile",
+      "userHint": "Every bot receives it. Changes they propose wait for your approval.",
+      "bot": "{{name}}'s memory",
+      "botHint": "Only this bot receives it, in this project.",
+      "chars": "{{n}} / {{max}} characters",
+      "save": "Save",
+      "saved": "Memory saved.",
+      "openFolder": "Open folder",
+      "noProjects": "Add a project to see its memory.",
+      "noBots": "No bot works in this project yet."
+    }
   },
   "tray": {
     "open": "Open Akari Dev",

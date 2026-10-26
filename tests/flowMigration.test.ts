@@ -32,7 +32,7 @@ describe('migración v10: recetas → procedimientos', () => {
     const file = v9()
     const store = new Store(file)
     expect(existsSync(`${file}.v9.bak`)).toBe(true)
-    expect(store.db.pragma('user_version', { simple: true })).toBe(10)
+    expect(store.db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length)
     const report = JSON.parse(store.getKv(REPORT_KEY)!) as MigrationReport
     const general = store.getBot(report.generalBotId!)!
     expect(general).toMatchObject({ name: 'General (2)', autonomy: 'ask', origin: 'migrated', connectors: [] })
@@ -70,9 +70,11 @@ describe('migración v10: recetas → procedimientos', () => {
     const file = v9()
     new Store(file).close()
     expect(revertFlowsFile(file)).toBe(true)
-    expect(existsSync(`${file}.v10.bak`)).toBe(true)
+    expect(existsSync(`${file}.v${MIGRATIONS.length}.bak`)).toBe(true)
     const db = new Database(file)
     expect(db.pragma('user_version', { simple: true })).toBe(9)
+    // La v11 (registro de cambios de memoria) se deshace primero.
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'memory_changes'").get()).toBeUndefined()
     const rows = db.prepare('SELECT id, builtin, bot_id, graph_json FROM recipes ORDER BY id').all() as { id: string; builtin: number; bot_id: string | null; graph_json: string }[]
     expect(rows.map((r) => [r.id, r.builtin, r.bot_id])).toEqual([['del-bot', 0, 'b1'], ['mia', 0, null], ['plan-build-review', 1, null]])
     expect(JSON.parse(rows[1]!.graph_json).nodes.map((n: { run: string }) => n.run)).toEqual(['interactive', 'solo'])

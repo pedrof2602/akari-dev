@@ -9,6 +9,7 @@ import { Button, Dialog, EmptyState, Help, Spinner, useGuide } from './ui'
 import { DiffView } from './DiffView'
 import { orphanToast } from './TaskDetail'
 import { Learnings } from './Learnings'
+import { MemoryChanges } from './MemoryChanges'
 import { FlowReviewSummary } from './FlowRunView'
 
 type AcceptResult =
@@ -88,6 +89,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
           )}
           {flowTask && <FlowReviewSummary task={task} />}
           <Learnings task={task} />
+          <MemoryChanges task={task} />
         </div>
         <footer className="review-actions">
           <Button variant="primary" onClick={onDiscard}>
@@ -142,6 +144,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
 
         {flowTask && <FlowReviewSummary task={task} />}
         <Learnings task={task} />
+        <MemoryChanges task={task} />
         {data.report && (
           <details className="report-details">
             <summary>{t('review.report', { name: task.botSnapshot?.name ?? '' })}</summary>

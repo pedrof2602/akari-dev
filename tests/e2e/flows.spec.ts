@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -934,5 +934,44 @@ test('Bots fase 5: textos completos en inglés (sin claves sin traducir) y sin c
   await expect(page.getByText('Routine (optional)')).toBeVisible()
   const text = await page.locator('body').innerText()
   expect(text).not.toMatch(/\b(bots|routines|detail|review|nav|errors|settings)\.[a-zA-Z_]+/)
+  await app.close()
+})
+
+test('Memoria: lo que guarda un bot se ve en la Revisión, se deshace y se edita en Ajustes', async () => {
+  const repo = makeRepo()
+  const { app, page, data } = await launch(repo, 'es', { AKARI_FAKE_MEMORY: '1' })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  await expect(page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
+  const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
+  const bot = (await invoke<{ id: string }>(page, 'bots:save', { ...TESTER, name: 'Vigía', autonomy: 'read', suggested: { provider: 'codex', model: null, effort: null } })).data
+  expect((await invoke(page, 'bots:test', { id: bot.id, projectId })).ok).toBe(true)
+
+  // El bot dejó un bloque <memoria>: se aplica solo y queda en la Revisión, sin el bloque crudo en el informe.
+  await page.getByRole('button', { name: 'Para revisar' }).click()
+  await page.locator('.task-row', { hasText: 'Vigía' }).click()
+  await expect(page.getByRole('heading', { name: 'Informe de Vigía' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible()
+  await expect(page.locator('.diff-add')).toHaveText('el build es pnpm build')
+  await expect(page.locator('.report')).not.toContainText('<memoria>')
+  await shot(page, '110-memory-review')
+  const memDir = join(data, 'data', 'memoria')
+  const projectFile = () => join(memDir, readdirSync(memDir).find((d) => d.endsWith(projectId.slice(0, 8)))!, 'proyecto.md')
+  expect(readFileSync(projectFile(), 'utf8')).toBe('el build es pnpm build')
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByText('Deshecho')).toBeVisible()
+  expect(readFileSync(projectFile(), 'utf8')).toBe('')
+
+  // Ajustes > Memoria: editar a mano la del proyecto, con el tope a la vista.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Memoria' }).click()
+  const field = page.locator('.field', { hasText: 'Memoria del proyecto' })
+  await field.getByLabel('Memoria del proyecto').fill('usa pnpm, nunca npm')
+  await expect(field.getByText('19 / 2200 caracteres')).toBeVisible()
+  await field.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Memoria guardada.')).toBeVisible()
+  await expect(page.locator('.field', { hasText: 'Memoria de Vigía' })).toBeVisible()
+  await shot(page, '111-memory-settings')
+  expect(readFileSync(projectFile(), 'utf8')).toBe('usa pnpm, nunca npm')
   await app.close()
 })

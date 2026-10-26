@@ -83,7 +83,10 @@ export function createBots(d: BotsDeps) {
       return must(id)
     },
 
-    remove: (id: string) => d.store.deleteBot(id),
+    remove(id: string): void {
+      d.store.deleteBot(id)
+      memory.forget?.(id)
+    },
 
     /** Un clic: el bot de la plantilla, con sus procedimientos, listo para usar y editable. */
     fromTemplate(templateId: string, lang: 'es' | 'en', projectId: string | null): Bot {
@@ -115,9 +118,11 @@ export function createBots(d: BotsDeps) {
           throw new TaskError('bot_cap_reached', b.name)
         }
       }
+      const m = memory.read(b.id, projectId)
       return {
         botId: b.id, name: b.name, icon: b.icon, basePrompt: b.basePrompt, autonomy: b.autonomy, expert: b.expert,
-        skills: b.skills, connectors: b.connectors, memory: memory.read(b.id, projectId)
+        skills: b.skills, connectors: b.connectors, memory: m.bot, projectMemory: m.project, userMemory: m.user,
+        ...(m.notes.length ? { memoryNotes: m.notes } : {})
       }
     },
 

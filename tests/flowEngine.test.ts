@@ -25,6 +25,9 @@ describe('veredicto de una etapa', () => {
   it('válido: el último bloque al final, con uno de los tres valores', () => {
     expect(parseStageResult(block('listo'))).toEqual({ verdict: 'listo', summary: 'listo el login', notes: 'falta un test' })
     expect(parseStageResult(`${block('necesita_arreglos')}\n\n  `)?.verdict).toBe('necesita_arreglos')
+    // La memoria y el aprendizaje los procesa la app aparte: si quedan después del veredicto, no lo invalidan.
+    expect(parseStageResult(`${block('listo')}\n<memoria><agregar>x</agregar></memoria>\n<aprendizaje><viejo></viejo><nuevo>y</nuevo></aprendizaje>`)?.verdict).toBe('listo')
+    expect(parseStageResult(`${block('listo')}\n<memoria><agregar>x</agregar></memoria>\nY una cosa más.`)).toBeNull()
     expect(parseStageResult(block('BLOQUEADO'))?.verdict).toBe('bloqueado')
   })
 
@@ -46,8 +49,9 @@ describe('veredicto de una etapa', () => {
     expect(parseStageResult(quoted)?.verdict).toBe('necesita_arreglos')
   })
 
-  it('lo que pasa a la próxima etapa no lleva los bloques de resultado ni de aprendizaje', () => {
+  it('lo que pasa a la próxima etapa no lleva los bloques de resultado, aprendizaje ni memoria', () => {
     expect(stageText(`Hallazgos: X\n<aprendizaje><viejo></viejo><nuevo>y</nuevo></aprendizaje>\n${block('listo')}`)).toBe('Hallazgos: X\n\nHice cosas.')
+    expect(stageText(`Hallazgos: X\n<memoria><agregar>z</agregar></memoria>\n${block('listo')}`)).toBe('Hallazgos: X\n\nHice cosas.')
     expect(VERDICT_INSTRUCTION).toContain('veredicto: listo | necesita_arreglos | bloqueado')
   })
 })
