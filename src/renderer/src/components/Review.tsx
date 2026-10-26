@@ -10,6 +10,7 @@ import { DiffView } from './DiffView'
 import { orphanToast } from './TaskDetail'
 import { Learnings } from './Learnings'
 import { FlowReviewSummary } from './FlowRunView'
+import { UsageCards } from './UsageBadge'
 
 type AcceptResult =
   | { ok: true; task: Task; orphans: { pid: number; cmd: string }[]; skipped?: string[] }
@@ -74,6 +75,8 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
   if (error) return <EmptyState title={t('review.errorTitle')} body={error} action={<Button onClick={load}>{t('common.retry')}</Button>} />
   if (!data) return <div className="center pad"><Spinner label={t('review.loading')} /></div>
   const flowTask = !!task.flowRunId && task.flowStage == null
+  // En tareas terminadas los límites ya están en el pie de resultado.
+  const closed = ['merged', 'pr_open', 'discarded'].includes(task.status)
   if (!data.files.length && (data.report || flowTask)) {
     return (
       <div className="review">
@@ -94,6 +97,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
             {t('detail.closeTask')}
           </Button>
           <Button onClick={onKeepWorking}>{t('review.keepWorking')}</Button>
+          {!closed && <UsageCards />}
         </footer>
       </div>
     )
@@ -207,6 +211,7 @@ export function Review({ task, jumpTo, onKeepWorking, onDiscard }: { task: Task;
           {t('detail.discard')}
         </Button>
         {guide === 'expert' && <span className="mono small muted truncate">{task.branch}</span>}
+        {!closed && <UsageCards />}
       </footer>
 
       {accept && (

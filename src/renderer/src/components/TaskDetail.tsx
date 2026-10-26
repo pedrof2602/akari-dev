@@ -15,6 +15,7 @@ import { ProcedureProgress } from './ProcedureProgress'
 import { FlowRunView, FlowStageNote } from './FlowRunView'
 import { AttachButton, MAX_IMAGES, imageFiles, saveImage } from './Attachments'
 import { BotIcon, BotReceivedDialog } from './botParts'
+import { UsageCards } from './UsageBadge'
 
 export function TaskDetail({ task }: { task: Task }) {
   const { t } = useTranslation()
@@ -241,8 +242,16 @@ export function TaskDetail({ task }: { task: Task }) {
         )}
       </div>
 
-      {primary && mode === 'conversation' && <footer className="detail-foot">{primary}</footer>}
-      {final && <ResultFooter task={task} />}
+      {final ? (
+        <ResultFooter task={task} />
+      ) : (
+        (mode !== 'review' || stageTask) && (
+          <footer className="detail-foot">
+            <UsageCards />
+            {mode === 'conversation' && primary}
+          </footer>
+        )
+      )}
 
       {confirmDiscard && (
         <Confirm
@@ -481,6 +490,7 @@ function ResultFooter({ task }: { task: Task }) {
   const { t } = useTranslation()
   return (
     <footer className="detail-foot result">
+      <UsageCards />
       {task.status === 'merged' && <span>{t('result.merged', { commit: task.mergeCommit?.slice(0, 8) ?? '' })}</span>}
       {task.status === 'pr_open' && (
         <>

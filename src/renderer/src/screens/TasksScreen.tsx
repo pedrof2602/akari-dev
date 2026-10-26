@@ -66,7 +66,7 @@ export function TasksScreen() {
           )}
         </section>
       </div>
-      <GlobalUsageFooter />
+      {!(selected && task) && <GlobalUsageFooter />}
     </div>
   )
 }

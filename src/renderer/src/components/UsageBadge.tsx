@@ -141,13 +141,22 @@ function ProviderCard({ provider }: { provider: Provider }) {
   )
 }
 
-/** Pie de pantalla inferior-izquierdo: Codex, Claude y OpenRouter, una tarjeta al lado de la otra. */
-export function GlobalUsageFooter() {
+/** Codex, Claude y OpenRouter, una tarjeta al lado de la otra. Con una tarea abierta viven dentro de su barra de botones. */
+export function UsageCards() {
   return (
-    <div className="global-usage-footer">
+    <div className="usage-cards">
       {FOOTER_PROVIDERS.map((p) => (
         <ProviderCard key={p} provider={p} />
       ))}
+    </div>
+  )
+}
+
+/** Pie de pantalla inferior-izquierdo, para las pantallas sin tarea abierta. */
+export function GlobalUsageFooter() {
+  return (
+    <div className="global-usage-footer">
+      <UsageCards />
     </div>
   )
 }
