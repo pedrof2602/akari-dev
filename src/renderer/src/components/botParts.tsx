@@ -84,9 +84,15 @@ export function BotReceivedDialog({ snapshot, provider, onClose }: { snapshot: B
               <dt>{t(`bots.received.${label}`)}</dt>
               <dd>
                 {text ? <pre className="code-block">{text}</pre> : none}
-                {notes.map((n) => (
-                  <p key={n} className="muted small">{t(`bots.received.notes.${n}`)}</p>
-                ))}
+                {notes.map((n) => {
+                  // Las fotos nuevas traen el largo real de lo recortado; las viejas, solo el aviso.
+                  const size = n === 'truncated' ? snapshot.memorySizes?.[target] : undefined
+                  return (
+                    <p key={n} className="muted small">
+                      {size ? t('bots.received.notes.truncatedSize', { n: size }) : t(`bots.received.notes.${n}`)}
+                    </p>
+                  )
+                })}
               </dd>
             </Fragment>
           )

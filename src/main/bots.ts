@@ -118,11 +118,11 @@ export function createBots(d: BotsDeps) {
           throw new TaskError('bot_cap_reached', b.name)
         }
       }
-      const m = memory.read(b.id, projectId)
+      const m = memory.read(b.id, projectId, { approved: b.approved })
       return {
         botId: b.id, name: b.name, icon: b.icon, basePrompt: b.basePrompt, autonomy: b.autonomy, expert: b.expert,
         skills: b.skills, connectors: b.connectors, memory: m.bot, projectMemory: m.project, userMemory: m.user,
-        ...(m.notes.length ? { memoryNotes: m.notes } : {})
+        ...(m.notes.length ? { memoryNotes: m.notes } : {}), ...(m.sizes ? { memorySizes: m.sizes } : {})
       }
     },
 

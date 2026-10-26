@@ -82,11 +82,15 @@ export function MemoryChanges({ task }: { task: Task }) {
                 <div className="row">
                   <span className="chip">{t(`memory.status.${c.status}`)}</span>
                   {c.status === 'rejected' && c.reason && <span className="muted small">{t(`memory.reason.${c.reason}`)}</span>}
-                  {(c.status === 'applied' || c.status === 'accepted') && (
-                    <Button variant="ghost" busy={busy === c.id} onClick={() => void run(c.id, () => call('memory:undo', { id: c.id }))}>
-                      {t('memory.undo')}
-                    </Button>
-                  )}
+                  {(c.status === 'applied' || c.status === 'accepted') &&
+                    // Sin el texto de después, el historial ya se podó: no hay con qué deshacer.
+                    (c.afterText === null ? (
+                      <span className="muted small">{t('memory.pruned')}</span>
+                    ) : (
+                      <Button variant="ghost" busy={busy === c.id} onClick={() => void run(c.id, () => call('memory:undo', { id: c.id }))}>
+                        {t('memory.undo')}
+                      </Button>
+                    ))}
                 </div>
               )}
             </li>

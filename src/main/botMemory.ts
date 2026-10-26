@@ -2,7 +2,7 @@ import { botsFor } from '../shared/bots'
 import { MEMORY_CAPS, type MemoryChange, type MemoryOp, type MemoryReason, type MemoryTarget, type MemoryView } from '../shared/memory'
 import type { Store } from './db'
 import { hasThirdPartyData } from './github'
-import { applyOp, invertOp, opText, parseMemory, wholeLines } from './memory'
+import { applyOp, invertOp, opKey, opText, parseMemory, wholeLines } from './memory'
 import type { MemoryFiles, MemoryPlace } from './memoryFiles'
 import { scanSkill } from './skills'
 import { TaskError } from './tasks'
@@ -10,7 +10,8 @@ import { TaskError } from './tasks'
 // Memoria de los bots (spec: docs/specs/memoria.md): la del proyecto (compartida por sus bots), la de cada bot en cada
 // proyecto y el perfil de la persona. Lo que devuelve `read` entra congelado en la foto del bot y va al agente
 // delimitado como contexto. Los cambios los propone el bot con un bloque `<memoria>`; proyecto y bot se aplican solos
-// (con registro y "Deshacer") salvo texto de terceros, bot sin aprobar o algo que marque el escáner; la persona, nunca.
+// (con registro y "Deshacer") salvo texto de terceros, bot sin aprobar, bot con web o conectores (lo que agrega o cambia)
+// o algo que marque el escáner; la persona, nunca. Un bot sin aprobar solo recibe su propia memoria.
 
 /** Etiquetas con las que el prompt delimita datos e instrucciones: un texto que las trae podría cerrar el bloque de datos. */
 const PROMPT_TAGS = /<\/?\s*(memoria\w*|perfil_de_la_persona|instrucciones_del_bot|aprendizaje|resultado_etapa)\b/i
@@ -19,12 +20,15 @@ export interface MemoryRead {
   bot: string | null
   project: string | null
   user: string | null
-  /** Avisos para "Qué recibió": `truncated:project`, `unreadable:user`… */
+  /** Avisos para "Qué recibió": `truncated:project`, `unreadable:user`, `withheld:user`… */
   notes: string[]
+  /** Largo real de las memorias que pasaban el tope y se recortaron (para que el bot sepa que tiene que consolidar). */
+  sizes?: Partial<Record<MemoryTarget, number>>
 }
 
 export interface BotMemory {
-  read(botId: string, projectId: string): MemoryRead
+  /** `approved: false` (bot sin aprobar): solo su propia memoria, ni la del proyecto ni la de la persona. */
+  read(botId: string, projectId: string, opts?: { approved?: boolean }): MemoryRead
   /** Al borrar un bot. */
   forget?(botId: string): void
 }
@@ -58,31 +62,52 @@ export function createMemory(d: MemoryDeps) {
     store.addAudit({ botId: c.botId, action, source, detail: `${op.target}: ${(op.kind === 'add' ? op.text : op.oldText).slice(0, 80)}` })
   }
 
-  /** Por qué un cambio válido espera a la persona (null = se aplica solo). */
-  function hold(op: MemoryOp, thirdParty: boolean, approved: boolean): MemoryReason | null {
+  /** Por qué un cambio válido espera a la persona (null = se aplica solo). `external`: el bot tenía web o conectores. */
+  function hold(op: MemoryOp, f: { thirdParty: boolean; approved: boolean; external: boolean }): MemoryReason | null {
     const text = opText(op)
     if (PROMPT_TAGS.test(text) || scanSkill([{ path: 'memoria', text }]).length) return 'flagged'
-    if (thirdParty) return 'third_party'
-    if (!approved) return 'unapproved'
+    if (f.thirdParty) return 'third_party'
+    if (!f.approved) return 'unapproved'
+    // Lo que leyó de la web o de un conector pudo pedirle que guarde algo; quitar no mete texto nuevo.
+    if (f.external && op.kind !== 'remove') return 'external'
     return op.target === 'user' ? 'user' : null
   }
 
+  /** Lo resuelto de esa memoria más allá de los últimos 50 pierde el texto para deshacer (spec D10). */
+  function prune(c: MemoryChange): void {
+    if (c.target && c.status !== 'pending') store.pruneMemoryChanges({ target: c.target, projectId: c.projectId, botId: c.botId })
+  }
+
+  function record(c: Omit<MemoryChange, 'id' | 'createdAt'>): MemoryChange {
+    const added = store.addMemoryChange(c)
+    prune(added)
+    return added
+  }
+
   return {
-    read(botId: string, projectId: string): MemoryRead {
+    read(botId: string, projectId: string, opts: { approved?: boolean } = {}): MemoryRead {
       if (!store.getProject(projectId)) return noMemory.read(botId, projectId)
       const p = place(projectId, botId)
       const notes: string[] = []
+      const sizes: Partial<Record<MemoryTarget, number>> = {}
       const get = (t: MemoryTarget): string | null => {
+        // Un bot sin aprobar (p. ej. importado) no recibe lo del proyecto ni el perfil de la persona.
+        if (t !== 'bot' && opts.approved === false) {
+          if (files.read(t, p).text.trim()) notes.push(`withheld:${t}`)
+          return null
+        }
         const r = files.read(t, p)
         if (r.unreadable) notes.push(`unreadable:${t}`)
         let text = r.text.trim()
         if (text.length > MEMORY_CAPS[t]) {
+          sizes[t] = text.length
           text = text.slice(0, MEMORY_CAPS[t])
           notes.push(`truncated:${t}`)
         }
         return text || null
       }
-      return { project: get('project'), bot: p.botId ? get('bot') : null, user: get('user'), notes }
+      const out: MemoryRead = { project: get('project'), bot: p.botId ? get('bot') : null, user: get('user'), notes }
+      return Object.keys(sizes).length ? { ...out, sizes } : out
     },
 
     forget: (botId: string) => files.removeBot(botId),
@@ -99,42 +124,54 @@ export function createMemory(d: MemoryDeps) {
       // Por operación, el último cambio que no fue un rechazo (o, si todos lo fueron, el último rechazo).
       const prev = new Map<string, MemoryChange>()
       for (const c of store.listMemoryChanges({ taskId })) {
-        const k = JSON.stringify(c.op)
+        const k = opKey(c.op)
         const cur = prev.get(k)
         if (!cur || (cur.status === 'rejected' && c.status !== 'rejected')) prev.set(k, c)
       }
       const seen = new Set<string>()
       const thirdParty = task.issueNumber != null || (task.origin === 'trigger' && hasThirdPartyData(task.goal))
+      // Lo que el bot tenía al correr (la foto), no lo que tiene ahora. codex y agy cargan los MCP globales siempre.
+      const snap = task.botSnapshot ?? bot
+      const external = task.provider === 'codex' || task.provider === 'google' || snap.expert.web || snap.connectors.length > 0
       const p = place(task.projectId, botId)
       const out: MemoryChange[] = []
-      for (const op of ops) {
-        const key = JSON.stringify(op)
-        const old = prev.get(key)
-        if (seen.has(key) || (old && old.status !== 'rejected')) continue
-        seen.add(key)
-        const base = { botId, taskId, projectId: task.projectId, target: op?.target ?? null, op, beforeText: null, afterText: null }
-        if (!op) {
-          out.push(store.addMemoryChange({ ...base, status: 'rejected', reason: 'invalid_target' }))
-          continue
+      try {
+        for (const op of ops) {
+          const key = opKey(op)
+          const old = prev.get(key)
+          if (seen.has(key) || (old && old.status !== 'rejected')) continue
+          seen.add(key)
+          const base = { botId, taskId, projectId: task.projectId, target: op?.target ?? null, op, beforeText: null, afterText: null }
+          if (!op) {
+            if (old?.reason !== 'invalid_target') out.push(record({ ...base, status: 'rejected', reason: 'invalid_target' }))
+            continue
+          }
+          const before = files.read(op.target, p).text
+          const r = applyOp(before, op, MEMORY_CAPS[op.target])
+          if (!r.ok) {
+            if (old?.reason !== r.reason) out.push(record({ ...base, status: 'rejected', reason: r.reason }))
+            continue
+          }
+          const why = hold(op, { thirdParty, approved: bot.approved, external })
+          if (why) {
+            out.push(record({ ...base, status: 'pending', reason: why }))
+            continue
+          }
+          // Todo es sincrónico en el proceso principal: leer, validar y escribir no se intercala con otra tarea.
+          try {
+            files.write(op.target, p, r.text)
+          } catch {
+            // No es todo o nada: lo ya aplicado queda (con su "Deshacer") y las siguientes se intentan igual.
+            if (old?.reason !== 'write_failed') out.push(record({ ...base, status: 'rejected', reason: 'write_failed' }))
+            continue
+          }
+          const c = record({ ...base, beforeText: before, afterText: r.text, status: 'applied', reason: null })
+          audit(c, 'memory_applied', 'automático')
+          out.push(c)
         }
-        const before = files.read(op.target, p).text
-        const r = applyOp(before, op, MEMORY_CAPS[op.target])
-        if (!r.ok) {
-          if (old?.reason !== r.reason) out.push(store.addMemoryChange({ ...base, status: 'rejected', reason: r.reason }))
-          continue
-        }
-        const why = hold(op, thirdParty, bot.approved)
-        if (why) {
-          out.push(store.addMemoryChange({ ...base, status: 'pending', reason: why }))
-          continue
-        }
-        // Todo es sincrónico en el proceso principal: leer, validar y escribir no se intercala con otra tarea.
-        files.write(op.target, p, r.text)
-        const c = store.addMemoryChange({ ...base, beforeText: before, afterText: r.text, status: 'applied', reason: null })
-        audit(c, 'memory_applied', 'automático')
-        out.push(c)
+      } finally {
+        if (out.length) d.changed?.()
       }
-      if (out.length) d.changed?.()
       return out
     },
 
@@ -155,12 +192,15 @@ export function createMemory(d: MemoryDeps) {
       files.write(op.target, p, r.text)
       store.updateMemoryChange(id, { status: 'accepted', op, beforeText: before, afterText: r.text })
       audit(must(id), 'memory_applied', 'persona')
+      prune(must(id))
       d.changed?.()
       return must(id)
     },
 
     dismiss(id: number): void {
-      if (must(id).status === 'pending') store.updateMemoryChange(id, { status: 'dismissed' })
+      if (must(id).status !== 'pending') return
+      store.updateMemoryChange(id, { status: 'dismissed' })
+      prune(must(id))
       d.changed?.()
     },
 
@@ -168,6 +208,8 @@ export function createMemory(d: MemoryDeps) {
     undo(id: number): MemoryChange {
       const c = must(id)
       if ((c.status !== 'applied' && c.status !== 'accepted') || !c.op || !c.projectId) throw new TaskError('memory_stale')
+      // Podado (spec D10): ya no guarda con qué volver atrás. Queda aplicado en el historial.
+      if (c.afterText === null) throw new TaskError('memory_stale')
       const p = place(c.projectId, c.botId)
       const cur = files.read(c.op.target, p).text
       let back: string | null = cur === c.afterText ? c.beforeText : null
@@ -201,6 +243,8 @@ export function createMemory(d: MemoryDeps) {
     /** Edición a mano desde Ajustes (los mismos topes). */
     edit(target: MemoryTarget, projectId: string | null, botId: string | null, text: string): void {
       if (text.length > MEMORY_CAPS[target]) throw new TaskError('memory_full')
+      // Un archivo con NUL después se lee como ilegible para siempre.
+      if (text.includes('\u0000')) throw new TaskError('memory_invalid')
       if (target !== 'user' && !projectId) throw new TaskError('invalid_input')
       if (target === 'bot' && !botId) throw new TaskError('invalid_input')
       files.write(target, target === 'user' ? undefined : place(projectId!, botId), text)
@@ -209,7 +253,7 @@ export function createMemory(d: MemoryDeps) {
 
     /** Carpeta para "Abrir carpeta": la del proyecto o la raíz (se crea si no existe). */
     folder(projectId: string | null): string {
-      return files.ensureDir(projectId ? files.projectDir(place(projectId)) : files.root)
+      return files.ensureDir(projectId ? files.projectDir(place(projectId), true) : files.root)
     }
   }
 }

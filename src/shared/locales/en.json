@@ -449,6 +449,7 @@
     "memory_not_found": "I can't find that memory change.",
     "memory_stale": "That memory change can no longer be applied: the file changed.",
     "memory_full": "It doesn't fit: the memory goes over its character limit.",
+    "memory_invalid": "That text has characters that can't be saved in a memory file.",
     "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
     "skipped": "A missed run was skipped.",
     "procedure_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check the bot's procedure or Accounts.",
@@ -1012,6 +1013,8 @@
       "userMemory": "Person profile",
       "notes": {
         "truncated": "The file was over the limit: it was sent truncated.",
+        "truncatedSize": "The file has {{n}} characters and is over the limit: it was sent truncated.",
+        "withheld": "Not sent: the bot isn't approved.",
         "unreadable": "The file couldn't be read: it was sent empty."
       },
       "none": "None"
@@ -1264,6 +1267,7 @@
     "saveAccept": "Save and accept",
     "dismiss": "Dismiss",
     "undo": "Undo",
+    "pruned": "Can't be undone anymore: it's an old change in the history.",
     "status": {
       "applied": "Applied",
       "pending": "Pending",
@@ -1279,9 +1283,11 @@
       "ambiguous": "that text appears more than once",
       "duplicate": "it was already saved",
       "full": "it doesn't fit: it needs consolidating",
+      "write_failed": "the file couldn't be written",
       "flagged": "the scanner flagged something risky",
       "third_party": "the task received text from an issue or PR",
       "unapproved": "the bot isn't approved yet",
+      "external": "the bot had web or connectors: it may have read this from outside",
       "user": "you always approve your profile"
     },
     "settings": {

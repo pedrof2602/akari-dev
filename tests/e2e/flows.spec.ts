@@ -947,14 +947,18 @@ test('Memoria: lo que guarda un bot se ve en la Revisión, se deshace y se edita
   const bot = (await invoke<{ id: string }>(page, 'bots:save', { ...TESTER, name: 'Vigía', autonomy: 'read', suggested: { provider: 'codex', model: null, effort: null } })).data
   expect((await invoke(page, 'bots:test', { id: bot.id, projectId })).ok).toBe(true)
 
-  // El bot dejó un bloque <memoria>: se aplica solo y queda en la Revisión, sin el bloque crudo en el informe.
+  // El bot dejó un bloque <memoria>: queda en la Revisión, sin el bloque crudo en el informe. Corre en codex, que carga
+  // los MCP globales, así que lo que agrega espera a la persona (spec D8).
   await page.getByRole('button', { name: 'Para revisar' }).click()
   await page.locator('.task-row', { hasText: 'Vigía' }).click()
   await expect(page.getByRole('heading', { name: 'Informe de Vigía' })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible()
   await expect(page.locator('.diff-add')).toHaveText('el build es pnpm build')
+  await expect(page.getByText('el bot tenía web o conectores: pudo leerlo de afuera')).toBeVisible()
   await expect(page.locator('.report')).not.toContainText('<memoria>')
   await shot(page, '110-memory-review')
+  await page.getByRole('button', { name: 'Aceptar', exact: true }).click()
+  await expect(page.getByText('Aceptado')).toBeVisible()
   const memDir = join(data, 'data', 'memoria')
   const projectFile = () => join(memDir, readdirSync(memDir).find((d) => d.endsWith(projectId.slice(0, 8)))!, 'proyecto.md')
   expect(readFileSync(projectFile(), 'utf8')).toBe('el build es pnpm build')

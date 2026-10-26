@@ -449,6 +449,7 @@
     "memory_not_found": "No encuentro ese cambio de memoria.",
     "memory_stale": "Ese cambio de memoria ya no se puede aplicar: el archivo cambió.",
     "memory_full": "No entra: la memoria pasa su tope de caracteres.",
+    "memory_invalid": "Ese texto tiene caracteres que no se pueden guardar en un archivo de memoria.",
     "gh_failed": "No pude consultar GitHub con gh. Revisá que hayas iniciado sesión.",
     "skipped": "Se salteó una ejecución perdida.",
     "procedure_missing": "A estos pasos les falta algo para correr ({{detail}}): una key o un modelo de OpenRouter. Revisalo en el procedimiento del bot o en Cuentas.",
@@ -1012,6 +1013,8 @@
       "userMemory": "Perfil de la persona",
       "notes": {
         "truncated": "El archivo pasaba el tope: se mandó recortado.",
+        "truncatedSize": "El archivo tiene {{n}} caracteres y pasa el tope: se mandó recortado.",
+        "withheld": "No se envió: el bot no está aprobado.",
         "unreadable": "No se pudo leer el archivo: se mandó vacío."
       },
       "none": "Ninguna"
@@ -1264,6 +1267,7 @@
     "saveAccept": "Guardar y aceptar",
     "dismiss": "Descartar",
     "undo": "Deshacer",
+    "pruned": "Ya no se puede deshacer: es un cambio viejo del historial.",
     "status": {
       "applied": "Aplicado",
       "pending": "Pendiente",
@@ -1279,9 +1283,11 @@
       "ambiguous": "ese texto aparece más de una vez",
       "duplicate": "ya estaba guardado",
       "full": "no entra: hay que consolidar",
+      "write_failed": "no se pudo escribir el archivo",
       "flagged": "el escáner marcó algo riesgoso",
       "third_party": "la tarea recibió texto de un issue o PR",
       "unapproved": "el bot todavía no está aprobado",
+      "external": "el bot tenía web o conectores: pudo leerlo de afuera",
       "user": "tu perfil siempre lo aprobás vos"
     },
     "settings": {

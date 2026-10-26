@@ -2,7 +2,7 @@ import { copyFileSync, existsSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import type { AuditEntry, Bot, BotLearning, BotPending } from '../shared/bots'
 import type { Flow, FlowRun } from '../shared/flows'
-import type { MemoryChange } from '../shared/memory'
+import type { MemoryChange, MemoryTarget } from '../shared/memory'
 import { migrateRoutinesToBots } from './botMigration'
 import { migrateToProcedures, revertV10 } from './flowMigration'
 import { FINAL_STATUSES, type ChatEntry, type Procedure, type ProcedureStep, type Project, type Provider, type Routine, type Task, type TaskStatus } from '../shared/types'
@@ -99,7 +99,8 @@ export const MIGRATIONS: string[] = [
      task_id TEXT NOT NULL, status TEXT NOT NULL, state_json TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);`,
   // v11: cambios a la memoria de los bots. La memoria vive en archivos (memoryFiles.ts); acá queda qué se propuso, qué se
   // aplicó y el texto de antes y después para deshacer.
-  `CREATE TABLE memory_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT REFERENCES bots(id) ON DELETE CASCADE, task_id TEXT,
+  `CREATE TABLE memory_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT REFERENCES bots(id) ON DELETE CASCADE,
+     task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE, target TEXT, op_json TEXT, before_text TEXT, after_text TEXT,
      status TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL);`
 ]
@@ -560,6 +561,20 @@ export class Store {
     if (!cur) return
     const n = { ...cur, ...patch }
     this.db.prepare('UPDATE memory_changes SET status = ?, op_json = ?, before_text = ?, after_text = ? WHERE id = ?').run(n.status, n.op ? JSON.stringify(n.op) : null, n.beforeText, n.afterText, id)
+  }
+
+  /**
+   * Poda del historial de una memoria (la persona, la de un proyecto o la de un bot en un proyecto): los cambios resueltos
+   * más allá de los últimos `keep` pierden el texto de antes y después (ya no se pueden deshacer). Lo pendiente no se toca.
+   */
+  pruneMemoryChanges(m: { target: MemoryTarget; projectId: string | null; botId: string | null }, keep = 50): void {
+    const where = m.target === 'user' ? "target = 'user'" : m.target === 'project' ? "target = 'project' AND project_id = @projectId" : "target = 'bot' AND project_id = @projectId AND bot_id = @botId"
+    this.db
+      .prepare(
+        `UPDATE memory_changes SET before_text = NULL, after_text = NULL WHERE id IN (
+           SELECT id FROM memory_changes WHERE ${where} AND status <> 'pending' ORDER BY id DESC LIMIT -1 OFFSET @keep)`
+      )
+      .run({ ...m, keep })
   }
 
   /** Un intento de correr: `error` null = arrancó (cuenta como última corrida). */

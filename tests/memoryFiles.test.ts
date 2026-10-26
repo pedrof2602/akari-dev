@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
-import { MIGRATIONS, Store } from '../src/main/db'
+import { MIGRATIONS, Store, revertFlowsFile } from '../src/main/db'
 import { createMemoryFiles } from '../src/main/memoryFiles'
+import type { MemoryChange } from '../src/shared/memory'
 import { tmp } from './helpers'
 
 const P = { projectId: 'p1234567-aaaa', projectName: 'Mi App', botId: 'b7654321-bbbb', botName: 'Tester' }
@@ -43,8 +44,39 @@ describe('memoria: archivos', () => {
     const renamed = { ...P, projectName: 'Otra App', botName: 'QA' }
     expect(f.read('project', renamed).text).toBe('del proyecto')
     expect(f.read('bot', renamed).text).toBe('del bot')
+    // Leer no renombra nada; escribir sí deja los nombres nuevos.
+    expect(readdirSync(root)).toEqual(['mi-app-p1234567'])
+    f.write('bot', renamed, 'del bot, otra vez')
     expect(existsSync(join(root, 'otra-app-p1234567', 'bots', 'qa-b7654321.md'))).toBe(true)
     expect(existsSync(join(root, 'mi-app-p1234567'))).toBe(false)
+    expect(f.read('project', renamed).text).toBe('del proyecto')
+  })
+
+  it('por el sufijo, un proyecto solo es una carpeta y un bot solo es un archivo .md', () => {
+    const root = tmp()
+    const f = createMemoryFiles(root)
+    writeFileSync(join(root, 'a-p1234567'), 'no es una carpeta')
+    mkdirSync(join(root, 'z-p1234567', 'bots', 'x-b7654321.md'), { recursive: true })
+    writeFileSync(join(root, 'z-p1234567', 'proyecto.md'), 'del proyecto')
+    writeFileSync(join(root, 'z-p1234567', 'bots', 'y-b7654321.md'), 'del bot')
+    expect(f.read('project', P).text).toBe('del proyecto')
+    expect(f.read('bot', P)).toEqual({ text: 'del bot', unreadable: false })
+  })
+
+  it('con dos carpetas que terminan igual usa la del nombre esperado, y si ninguna lo tiene no renombra', () => {
+    const root = tmp()
+    const f = createMemoryFiles(root)
+    for (const [dir, text] of [['b-p1234567', 'de b'], ['a-p1234567', 'de a']]) {
+      mkdirSync(join(root, dir!))
+      writeFileSync(join(root, dir!, 'proyecto.md'), text!)
+    }
+    expect(f.read('project', P).text).toBe('de a')
+    f.write('project', P, 'escrito')
+    expect(readdirSync(root).sort()).toEqual(['a-p1234567', 'b-p1234567'])
+    expect(readFileSync(join(root, 'a-p1234567', 'proyecto.md'), 'utf8')).toBe('escrito')
+    mkdirSync(join(root, 'mi-app-p1234567'))
+    writeFileSync(join(root, 'mi-app-p1234567', 'proyecto.md'), 'el esperado')
+    expect(f.read('project', P).text).toBe('el esperado')
   })
 
   it('borrar un bot borra su archivo en cada proyecto y deja la memoria del proyecto', () => {
@@ -75,6 +107,44 @@ describe('memoria: migración v11', () => {
     expect(store.db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length)
     const c = store.addMemoryChange({ botId: null, taskId: null, projectId: null, target: 'user', op: { kind: 'add', target: 'user', text: 'x' }, beforeText: '', afterText: 'x', status: 'pending', reason: 'user' })
     expect(store.getMemoryChange(c.id)).toMatchObject({ target: 'user', op: { kind: 'add', text: 'x' }, status: 'pending', reason: 'user' })
+    store.close()
+  })
+
+  it('revertFlowsFile desde la v11 borra el registro, deja la base en v9 y no toca la carpeta de memoria', () => {
+    const dir = tmp()
+    const file = join(dir, 'db.sqlite')
+    new Store(file).close()
+    const f = createMemoryFiles(join(dir, 'memoria'))
+    f.write('user', undefined, 'perfil')
+    f.write('project', P, 'del proyecto')
+    expect(revertFlowsFile(file)).toBe(true)
+    const db = new Database(file)
+    expect(db.pragma('user_version', { simple: true })).toBe(9)
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'memory_changes'").get()).toBeUndefined()
+    db.close()
+    expect(f.read('user').text).toBe('perfil')
+    expect(f.read('project', P).text).toBe('del proyecto')
+  })
+})
+
+describe('memoria: historial', () => {
+  type Change = Omit<MemoryChange, 'id' | 'createdAt'>
+  const change = (o: Partial<Change> = {}): Change => ({
+    botId: null, taskId: null, projectId: null, target: 'user', op: { kind: 'add', target: 'user', text: 'x' }, beforeText: 'antes', afterText: 'después', status: 'applied', reason: null, ...o
+  })
+
+  it('la poda borra el texto de los cambios resueltos más viejos de esa memoria, nunca lo pendiente ni otras memorias', () => {
+    const store = new Store(join(tmp(), 'db.sqlite'))
+    const pending = store.addMemoryChange(change({ status: 'pending', reason: 'user' }))
+    const old = Array.from({ length: 5 }, () => store.addMemoryChange(change()))
+    const kept = Array.from({ length: 50 }, (_, i) => store.addMemoryChange(change({ status: i % 2 ? 'applied' : 'undone' })))
+    store.db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'P', '/p', 0)").run()
+    const otherMemory = store.addMemoryChange(change({ target: 'project', projectId: 'p1' }))
+    store.pruneMemoryChanges({ target: 'user', projectId: null, botId: null })
+    for (const c of old) expect(store.getMemoryChange(c.id)).toMatchObject({ status: 'applied', beforeText: null, afterText: null })
+    for (const c of kept) expect(store.getMemoryChange(c.id)).toMatchObject({ beforeText: 'antes', afterText: 'después' })
+    expect(store.getMemoryChange(pending.id)!.beforeText).toBe('antes')
+    expect(store.getMemoryChange(otherMemory.id)!.beforeText).toBe('antes')
     store.close()
   })
 })

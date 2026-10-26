@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyOp, invertOp, parseMemory } from '../src/main/memory'
+import { applyOp, invertOp, opKey, parseMemory } from '../src/main/memory'
 import { wrapBotPrompt } from '../src/shared/bots'
 import { MEMORY_CAPS } from '../src/shared/memory'
 
@@ -87,6 +87,15 @@ describe('memoria: aplicar una operación', () => {
   })
 })
 
+describe('memoria: clave de una operación', () => {
+  it('no depende del orden de las propiedades y distingue tipo, destino y textos', () => {
+    expect(opKey({ kind: 'replace', target: 'bot', oldText: 'a', newText: 'b' })).toBe(opKey({ newText: 'b', oldText: 'a', target: 'bot', kind: 'replace' }))
+    expect(opKey({ kind: 'add', target: 'bot', text: 'a' })).not.toBe(opKey({ kind: 'remove', target: 'bot', oldText: 'a' }))
+    expect(opKey({ kind: 'add', target: 'bot', text: 'a' })).not.toBe(opKey({ kind: 'add', target: 'project', text: 'a' }))
+    expect(opKey(null)).toBe(opKey(null))
+  })
+})
+
 describe('memoria: prompt', () => {
   it('sin memorias no trae bloques, pero sí la regla con el espacio usado', () => {
     const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: null }, 'y')
@@ -101,5 +110,22 @@ describe('memoria: prompt', () => {
     expect(p).toContain('<memoria_del_bot>\ndel bot\n</memoria_del_bot>')
     expect(p).toContain('<perfil_de_la_persona>\nde la persona\n</perfil_de_la_persona>')
     expect(p).toContain('proyecto 12/2200, bot 7/2200, persona 13/1375')
+  })
+
+  it('una memoria recortada muestra su largo real y pide consolidar', () => {
+    const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: null, projectMemory: 'x'.repeat(2200), memoryNotes: ['truncated:project'], memorySizes: { project: 3000 } }, 'y')
+    expect(p).toContain('proyecto 3000/2200 (pasada del tope')
+    expect(p).toContain('bot 0/2200, persona 0/1375')
+  })
+
+  it('a un bot sin aprobar solo se le muestra el espacio de su memoria', () => {
+    const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: 'mío', memoryNotes: ['withheld:project', 'withheld:user'] }, 'y')
+    expect(p).toContain('Espacio usado: bot 3/2200;')
+  })
+
+  it('dice que el orden de los bloques del final no importa', () => {
+    const p = wrapBotPrompt({ name: 'T', basePrompt: 'x', memory: null }, 'y')
+    expect(p).toContain('no importa')
+    expect(p).not.toContain('poné este antes')
   })
 })

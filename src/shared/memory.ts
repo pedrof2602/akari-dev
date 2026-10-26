@@ -12,7 +12,7 @@ export type MemoryOp =
   | { kind: 'remove'; target: MemoryTarget; oldText: string }
 
 /** Por qué una operación no se aplicó (rechazada) o espera a la persona (pendiente). */
-export type MemoryReason = 'invalid_target' | 'not_found' | 'ambiguous' | 'duplicate' | 'full' | 'flagged' | 'third_party' | 'unapproved' | 'user'
+export type MemoryReason = 'invalid_target' | 'not_found' | 'ambiguous' | 'duplicate' | 'full' | 'write_failed' | 'flagged' | 'third_party' | 'unapproved' | 'external' | 'user'
 
 export interface MemoryChange {
   id: number

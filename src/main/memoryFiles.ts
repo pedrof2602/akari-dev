@@ -20,27 +20,51 @@ export interface MemoryPlace {
 const id8 = (id: string) => id.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8)
 const entryName = (name: string, id: string) => `${botSlug(name) || 'sin-nombre'}-${id8(id)}`
 
-/** Lo que hay en `dir` que termina en `-<id8><ext>`, renombrado a `want` si cambió el nombre. */
-function locate(dir: string, id: string, want: string, ext: string): string {
+/** Las entradas del tipo pedido (carpeta o archivo) que terminan en `-<id8><ext>`, por orden alfabético. */
+function candidates(dir: string, id: string, ext: string, isDir: boolean): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => (isDir ? e.isDirectory() : e.isFile()) && e.name.endsWith(`-${id8(id)}${ext}`))
+    .map((e) => join(dir, e.name))
+    .sort()
+}
+
+/** Lo que hay en `dir` para `id`: `want` si existe; si no, lo que se encuentre por el sufijo. Nunca renombra. */
+function find(dir: string, id: string, want: string, ext: string, isDir: boolean): string {
   const path = join(dir, want + ext)
-  if (existsSync(path) || !existsSync(dir)) return path
-  const found = readdirSync(dir).find((f) => f.endsWith(`-${id8(id)}${ext}`))
-  if (!found) return path
-  renameSync(join(dir, found), path)
-  return path
+  return existsSync(path) ? path : (candidates(dir, id, ext, isDir)[0] ?? path)
+}
+
+/**
+ * Como `find`, pero deja la entrada con el nombre nuevo (solo al escribir). Con más de una que termina igual no adivina:
+ * usa la primera sin renombrar. Si otro ya la movió (ENOENT), la vuelve a buscar.
+ */
+function normalize(dir: string, id: string, want: string, ext: string, isDir: boolean): string {
+  const path = join(dir, want + ext)
+  if (existsSync(path)) return path
+  const found = candidates(dir, id, ext, isDir)
+  if (found.length !== 1) return found[0] ?? path
+  try {
+    renameSync(found[0]!, path)
+    return path
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    return find(dir, id, want, ext, isDir)
+  }
 }
 
 export function createMemoryFiles(root: string) {
-  const projectDir = (p: MemoryPlace) => locate(root, p.projectId, entryName(p.projectName, p.projectId), '')
+  /** `fix`: renombrar al nombre actual lo que se encuentre por el sufijo (al escribir); si no, solo se busca. */
+  const projectDir = (p: MemoryPlace, fix = false) => (fix ? normalize : find)(root, p.projectId, entryName(p.projectName, p.projectId), '', true)
 
   /** `p` hace falta salvo para el perfil de la persona, que es uno solo. */
-  function fileOf(target: MemoryTarget, p?: MemoryPlace): string {
+  function fileOf(target: MemoryTarget, p?: MemoryPlace, fix = false): string {
     if (target === 'user') return join(root, 'persona.md')
     if (!p) throw new Error('memory: falta el proyecto')
-    const dir = projectDir(p)
+    const dir = projectDir(p, fix)
     if (target === 'project') return join(dir, 'proyecto.md')
     if (!p.botId || !p.botName) throw new Error('memory: falta el bot')
-    return locate(join(dir, 'bots'), p.botId, entryName(p.botName, p.botId), '.md')
+    return (fix ? normalize : find)(join(dir, 'bots'), p.botId, entryName(p.botName, p.botId), '.md', false)
   }
 
   return {
@@ -49,20 +73,27 @@ export function createMemoryFiles(root: string) {
 
     /** Texto del archivo ('' si no existe). `unreadable`: no es un archivo de texto o no se pudo leer. */
     read(target: MemoryTarget, p?: MemoryPlace): { text: string; unreadable: boolean } {
-      try {
-        const file = fileOf(target, p)
-        if (!existsSync(file)) return { text: '', unreadable: false }
-        if (!statSync(file).isFile()) return { text: '', unreadable: true }
-        const text = readFileSync(file, 'utf8')
-        return text.includes('\u0000') ? { text: '', unreadable: true } : { text, unreadable: false }
-      } catch {
-        return { text: '', unreadable: true }
+      // Si otro proceso la movió entre buscarla y leerla (ENOENT), se busca una vez más antes de darla por vacía.
+      for (let i = 0; ; i++) {
+        try {
+          const file = fileOf(target, p)
+          if (!existsSync(file)) return { text: '', unreadable: false }
+          if (!statSync(file).isFile()) return { text: '', unreadable: true }
+          const text = readFileSync(file, 'utf8')
+          return text.includes('\u0000') ? { text: '', unreadable: true } : { text, unreadable: false }
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+            if (i === 0) continue
+            return { text: '', unreadable: false }
+          }
+          return { text: '', unreadable: true }
+        }
       }
     },
 
     /** Escritura atómica (temporal + rename), carpetas `0700` y archivos `0600`. */
     write(target: MemoryTarget, p: MemoryPlace | undefined, text: string): void {
-      const file = fileOf(target, p)
+      const file = fileOf(target, p, true)
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
       const tmp = `${file}.${process.pid}.tmp`
       writeFileSync(tmp, text, { mode: 0o600 })

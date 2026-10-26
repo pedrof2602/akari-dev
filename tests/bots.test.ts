@@ -42,6 +42,17 @@ describe('bots: autonomía → permisos de cada agente', () => {
     expect(policy('ask', 'openrouter', { skills: ['x'] }).degraded).toEqual([])
   })
 
+  it('Claude: con la carpeta de memoria, le niega leerla y editarla (ruta absoluta); codex y agy no cambian', () => {
+    const dir = '/datos/akari/memoria'
+    for (const p of ['claude', 'openrouter', 'anthropic'] as const) {
+      const args = agentPolicy({ autonomy: 'auto', skills: [], connectors: [], expert: { web: true } }, p, dir).args
+      const denied = args[args.indexOf('--disallowedTools') + 1]!.split(',')
+      expect(denied).toEqual(expect.arrayContaining(['Read(//datos/akari/memoria/**)', 'Edit(//datos/akari/memoria/**)']))
+    }
+    expect(policy('auto', 'openrouter').args.join(' ')).not.toContain('memoria')
+    for (const p of ['codex', 'google'] as const) expect(agentPolicy({ autonomy: 'auto', skills: [], connectors: [], expert: { web: true } }, p, dir)).toEqual(policy('auto', p))
+  })
+
   it('Codex: pregunta baja a solo lectura (degradado); autónomo = workspace-write y lo de afuera se bloquea', () => {
     expect(policy('read', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: ['connectors_global'] })
     expect(policy('ask', 'codex')).toMatchObject({ sandbox: 'read-only', degraded: ['codex_ask', 'connectors_global'] })

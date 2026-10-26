@@ -63,7 +63,8 @@ export function applyOp(cur: string, op: MemoryOp, cap: number): { ok: true; tex
       next = (before + after).replace(/^\n+/, '')
     }
   }
-  if (next.length > cap) return { ok: false, reason: 'full' }
+  // Un archivo que ya pasa el tope (editado a mano) se puede achicar aunque siga pasado: si no, nadie podría consolidarlo.
+  if (next.length > cap && next.length >= cur.length) return { ok: false, reason: 'full' }
   return { ok: true, text: next }
 }
 
@@ -72,6 +73,12 @@ export function invertOp(op: MemoryOp): MemoryOp {
   if (op.kind === 'add') return { kind: 'remove', target: op.target, oldText: op.text }
   if (op.kind === 'remove') return { kind: 'add', target: op.target, text: op.oldText }
   return { kind: 'replace', target: op.target, oldText: op.newText, newText: op.oldText }
+}
+
+/** Clave de una operación para no repetirla (no depende del orden de las propiedades del objeto). */
+export function opKey(op: MemoryOp | null): string {
+  if (!op) return 'null'
+  return JSON.stringify(op.kind === 'add' ? [op.kind, op.target, op.text] : op.kind === 'replace' ? [op.kind, op.target, op.oldText, op.newText] : [op.kind, op.target, op.oldText])
 }
 
 /** Texto nuevo que trae la operación (lo que se escanea en busca de algo riesgoso). */
