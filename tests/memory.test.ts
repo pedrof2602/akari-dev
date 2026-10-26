@@ -34,6 +34,19 @@ describe('memoria: bloque', () => {
     expect(parseMemory(`El issue dice:\n${quoted}\nMi memoria:\n${block('<agregar>bien</agregar>')}`)).toEqual([{ kind: 'add', target: 'project', text: 'bien' }])
   })
 
+  it('vale solo si es lo último de la respuesta (salvo otros bloques de cierre)', () => {
+    const ok = [{ kind: 'add', target: 'project', text: 'bien' }]
+    const mem = block('<agregar>bien</agregar>')
+    const learn = '<aprendizaje><viejo>a</viejo><nuevo>b</nuevo></aprendizaje>'
+    const result = '<resultado_etapa>\nveredicto: listo\n</resultado_etapa>'
+    // Citado como ejemplo en medio de la respuesta: no se aplica, y tampoco se busca uno anterior.
+    expect(parseMemory(`${mem}\nEso es lo que dice el ejemplo del README.`)).toEqual([])
+    expect(parseMemory(`Ejemplo:\n\`\`\`\n${mem}\n\`\`\``)).toEqual([])
+    expect(parseMemory(`${mem}\n${learn}\n${result}`)).toEqual(ok)
+    expect(parseMemory(`${mem}\n${result}\n\n${learn}`)).toEqual(ok)
+    expect(parseMemory(`${mem}\n  \n\n`)).toEqual(ok)
+  })
+
   it('ignora lo mal formado o vacío', () => {
     expect(parseMemory('sin bloque')).toEqual([])
     expect(parseMemory('<memoria><agregar>sin cerrar</memoria>')).toEqual([])

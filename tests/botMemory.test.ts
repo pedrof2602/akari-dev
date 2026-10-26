@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BotInput } from '../src/main/bots'
@@ -177,6 +177,88 @@ describe('memoria: errores, poda y avisos a la interfaz', () => {
     h.memory.edit('project', h.p.id, null, 'antes')
     expect(() => h.memory.edit('project', h.p.id, null, 'a\u0000b')).toThrow(TaskError)
     expect(h.read('project')).toBe('antes')
+  })
+})
+
+describe('memoria: un archivo que no se puede leer nunca se pisa', () => {
+  const unreadable = 'mío\u0000no tocar'
+  const code = (f: () => unknown) => {
+    try {
+      f()
+    } catch (e) {
+      return (e as TaskError).code
+    }
+    return null
+  }
+
+  it('lo que propone el bot se rechaza (unreadable) y el archivo queda igual; otro destino legible se aplica', async () => {
+    const h = await harness()
+    const file = join(h.memory.folder(h.p.id), 'proyecto.md')
+    writeFileSync(file, unreadable)
+    const t = await h.task()
+    const out = h.memory.propose(h.bot.id, t.id, block('<agregar>nuevo</agregar>', '<agregar destino="bot">del bot</agregar>'))
+    expect(out.map((c) => [c.target, c.status, c.reason])).toEqual([['project', 'rejected', 'unreadable'], ['bot', 'applied', null]])
+    expect(readFileSync(file, 'utf8')).toBe(unreadable)
+    expect(h.read('bot')).toBe('del bot')
+    // Otro turno con el mismo bloque no registra el mismo rechazo dos veces.
+    expect(h.memory.propose(h.bot.id, t.id, block('<agregar>nuevo</agregar>'))).toEqual([])
+  })
+
+  it.skipIf(process.getuid?.() === 0)('también con un archivo sin permisos de lectura', async () => {
+    const h = await harness()
+    const file = join(h.memory.folder(h.p.id), 'proyecto.md')
+    writeFileSync(file, 'de la persona')
+    chmodSync(file, 0o000)
+    try {
+      const t = await h.task()
+      expect(h.memory.propose(h.bot.id, t.id, block('<agregar>nuevo</agregar>'))[0]).toMatchObject({ status: 'rejected', reason: 'unreadable' })
+    } finally {
+      chmodSync(file, 0o600)
+    }
+    expect(readFileSync(file, 'utf8')).toBe('de la persona')
+  })
+
+  it('aceptar y deshacer dan memory_unreadable, no escriben y no cambian el estado', async () => {
+    const h = await harness()
+    const file = join(h.memory.folder(h.p.id), 'proyecto.md')
+    const t = await h.task()
+    h.memory.edit('project', h.p.id, null, 'uno\ndos')
+    const [applied] = h.memory.propose(h.bot.id, t.id, block('<quitar>dos</quitar>'))
+    const [pending] = h.memory.propose(h.bot.id, t.id, block('<agregar destino="persona">corto</agregar>'))
+    expect(applied).toMatchObject({ status: 'applied' })
+    expect(pending).toMatchObject({ status: 'pending' })
+    writeFileSync(file, unreadable)
+    // Deshacer un quitar agrega: sobre un archivo ilegible lo pisaría entero.
+    expect(code(() => h.memory.undo(applied!.id))).toBe('memory_unreadable')
+    expect(h.store.getMemoryChange(applied!.id)!.status).toBe('applied')
+    expect(readFileSync(file, 'utf8')).toBe(unreadable)
+
+    const userFile = join(h.memory.folder(null), 'persona.md')
+    writeFileSync(userFile, unreadable)
+    expect(code(() => h.memory.accept(pending!.id))).toBe('memory_unreadable')
+    expect(h.store.getMemoryChange(pending!.id)!.status).toBe('pending')
+    expect(readFileSync(userFile, 'utf8')).toBe(unreadable)
+    // Arreglado el archivo, se puede aceptar.
+    writeFileSync(userFile, '')
+    expect(h.memory.accept(pending!.id)).toMatchObject({ status: 'accepted' })
+  })
+
+  it('Ajustes lo marca y no deja guardar encima', async () => {
+    const h = await harness()
+    h.memory.edit('bot', h.p.id, h.bot.id, 'del bot')
+    const file = join(h.memory.folder(h.p.id), 'proyecto.md')
+    writeFileSync(file, unreadable)
+    const v = h.memory.view(h.p.id)
+    expect(v).toMatchObject({ project: '', projectUnreadable: true })
+    expect(v.userUnreadable).toBeUndefined()
+    expect(v.bots).toEqual([{ botId: h.bot.id, name: h.bot.name, text: 'del bot' }])
+    expect(code(() => h.memory.edit('project', h.p.id, null, 'nuevo'))).toBe('memory_unreadable')
+    expect(readFileSync(file, 'utf8')).toBe(unreadable)
+  })
+
+  it('guardar la memoria de un bot que ya no existe dice eso, no que el archivo es ilegible', async () => {
+    const h = await harness()
+    expect(code(() => h.memory.edit('bot', h.p.id, 'no-existe', 'x'))).toBe('bot_not_found')
   })
 })
 

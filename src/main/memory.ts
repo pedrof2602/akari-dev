@@ -8,9 +8,17 @@ const MAX_OPS = 20
 
 const TARGETS: Record<string, MemoryTarget> = { proyecto: 'project', project: 'project', bot: 'bot', persona: 'user', user: 'user' }
 
-/** Operaciones del ÚLTIMO bloque `<memoria>` (uno citado de un issue viene antes). `null` = destino desconocido. */
+/** Los otros bloques de cierre que pueden ir después de `<memoria>` (`resultado_etapa` es `RESULT_TAG` de `flowEngine.ts`). */
+const CLOSING_BLOCKS = /<(aprendizaje|resultado_etapa)>[\s\S]*?<\/\1>/gi
+
+/**
+ * Operaciones del ÚLTIMO bloque `<memoria>`, solo si es lo último de la respuesta (salvo otros bloques de cierre): uno citado
+ * de un issue o en un bloque de código no se aplica. `null` = destino desconocido.
+ */
 export function parseMemory(text: string): (MemoryOp | null)[] {
-  const block = [...text.matchAll(/<memoria>([\s\S]*?)<\/memoria>/gi)].at(-1)?.[1]
+  const last = [...text.matchAll(/<memoria>([\s\S]*?)<\/memoria>/gi)].at(-1)
+  if (!last || text.slice(last.index! + last[0].length).replace(CLOSING_BLOCKS, '').trim()) return []
+  const block = last[1]
   if (!block) return []
   const ops: (MemoryOp | null)[] = []
   for (const m of block.matchAll(/<(agregar|reemplazar|quitar)(?:\s+destino=(?:"([^"]*)"|'([^']*)'))?\s*>([\s\S]*?)<\/\1>/gi)) {

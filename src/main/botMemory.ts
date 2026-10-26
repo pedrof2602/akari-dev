@@ -57,6 +57,13 @@ export function createMemory(d: MemoryDeps) {
     return c
   }
 
+  /** Texto actual del archivo para escribir encima; uno que no se pudo leer no se pisa (spec D11). */
+  function readable(target: MemoryTarget, p?: MemoryPlace): string {
+    const r = files.read(target, p)
+    if (r.unreadable) throw new TaskError('memory_unreadable')
+    return r.text
+  }
+
   const audit = (c: MemoryChange, action: 'memory_applied' | 'memory_undone', source: string) => {
     const op = c.op!
     store.addAudit({ botId: c.botId, action, source, detail: `${op.target}: ${(op.kind === 'add' ? op.text : op.oldText).slice(0, 80)}` })
@@ -146,7 +153,13 @@ export function createMemory(d: MemoryDeps) {
             if (old?.reason !== 'invalid_target') out.push(record({ ...base, status: 'rejected', reason: 'invalid_target' }))
             continue
           }
-          const before = files.read(op.target, p).text
+          const cur = files.read(op.target, p)
+          // Un archivo que no se pudo leer no es uno vacío: escribirlo pisaría lo que tenga (spec D11).
+          if (cur.unreadable) {
+            if (old?.reason !== 'unreadable') out.push(record({ ...base, status: 'rejected', reason: 'unreadable' }))
+            continue
+          }
+          const before = cur.text
           const r = applyOp(before, op, MEMORY_CAPS[op.target])
           if (!r.ok) {
             if (old?.reason !== r.reason) out.push(record({ ...base, status: 'rejected', reason: r.reason }))
@@ -182,7 +195,7 @@ export function createMemory(d: MemoryDeps) {
       const edited = newText?.trim()
       const op: MemoryOp = !edited ? c.op : c.op.kind === 'add' ? { ...c.op, text: edited } : c.op.kind === 'replace' ? { ...c.op, newText: edited } : c.op
       const p = place(c.projectId, c.botId)
-      const before = files.read(op.target, p).text
+      const before = readable(op.target, p)
       const r = applyOp(before, op, MEMORY_CAPS[op.target])
       if (!r.ok) {
         store.updateMemoryChange(id, { status: 'stale' })
@@ -211,7 +224,7 @@ export function createMemory(d: MemoryDeps) {
       // Podado (spec D10): ya no guarda con qué volver atrás. Queda aplicado en el historial.
       if (c.afterText === null) throw new TaskError('memory_stale')
       const p = place(c.projectId, c.botId)
-      const cur = files.read(c.op.target, p).text
+      const cur = readable(c.op.target, p)
       let back: string | null = cur === c.afterText ? c.beforeText : null
       // Lo agregado se quita solo si sigue siendo líneas enteras: si la persona lo editó, no se borra la mitad.
       if (back === null && (c.op.kind !== 'add' || wholeLines(cur, c.op.text))) {
@@ -233,10 +246,17 @@ export function createMemory(d: MemoryDeps) {
     /** Lo que se ve en Ajustes > Memoria para un proyecto. */
     view(projectId: string): MemoryView {
       const p = place(projectId)
+      const project = files.read('project', p)
+      const user = files.read('user')
       return {
-        project: files.read('project', p).text,
-        user: files.read('user').text,
-        bots: botsFor(store.listBots(), projectId).map((b) => ({ botId: b.id, name: b.name, text: files.read('bot', place(projectId, b.id)).text }))
+        project: project.text,
+        user: user.text,
+        ...(project.unreadable ? { projectUnreadable: true } : {}),
+        ...(user.unreadable ? { userUnreadable: true } : {}),
+        bots: botsFor(store.listBots(), projectId).map((b) => {
+          const r = files.read('bot', place(projectId, b.id))
+          return { botId: b.id, name: b.name, text: r.text, ...(r.unreadable ? { unreadable: true } : {}) }
+        })
       }
     },
 
@@ -247,7 +267,12 @@ export function createMemory(d: MemoryDeps) {
       if (text.includes('\u0000')) throw new TaskError('memory_invalid')
       if (target !== 'user' && !projectId) throw new TaskError('invalid_input')
       if (target === 'bot' && !botId) throw new TaskError('invalid_input')
-      files.write(target, target === 'user' ? undefined : place(projectId!, botId), text)
+      const p = target === 'user' ? undefined : place(projectId!, botId)
+      // Un bot borrado mientras Ajustes estaba abierto (si no, la lectura lo daría como archivo ilegible).
+      if (target === 'bot' && !p?.botId) throw new TaskError('bot_not_found')
+      // Pudo volverse ilegible después de abrir Ajustes: se arregla desde la carpeta, no se pisa.
+      readable(target, p)
+      files.write(target, p, text)
       d.changed?.()
     },
 

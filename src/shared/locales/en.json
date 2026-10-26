@@ -450,6 +450,7 @@
     "memory_stale": "That memory change can no longer be applied: the file changed.",
     "memory_full": "It doesn't fit: the memory goes over its character limit.",
     "memory_invalid": "That text has characters that can't be saved in a memory file.",
+    "memory_unreadable": "That memory file can't be read: fix it from the folder before changing it.",
     "gh_failed": "I couldn't query GitHub with gh. Check that you're signed in.",
     "skipped": "A missed run was skipped.",
     "procedure_missing": "These steps are missing something to run ({{detail}}): a key or an OpenRouter model. Check the bot's procedure or Accounts.",
@@ -1284,6 +1285,7 @@
       "duplicate": "it was already saved",
       "full": "it doesn't fit: it needs consolidating",
       "write_failed": "the file couldn't be written",
+      "unreadable": "the file couldn't be read",
       "flagged": "the scanner flagged something risky",
       "third_party": "the task received text from an issue or PR",
       "unapproved": "the bot isn't approved yet",
@@ -1304,7 +1306,8 @@
       "saved": "Memory saved.",
       "openFolder": "Open folder",
       "noProjects": "Add a project to see its memory.",
-      "noBots": "No bot works in this project yet."
+      "noBots": "No bot works in this project yet.",
+      "unreadable": "This file can't be read. Fix it from the folder."
     }
   },
   "tray": {

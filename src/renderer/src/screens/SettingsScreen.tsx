@@ -538,7 +538,7 @@ function Advanced() {
 }
 
 /** Una memoria editable, con el tope a la vista. */
-function MemoryField({ label, hint, target, value, onSave }: { label: string; hint: string; target: MemoryTarget; value: string; onSave: (text: string) => Promise<void> }) {
+function MemoryField({ label, hint, target, value, unreadable, onSave }: { label: string; hint: string; target: MemoryTarget; value: string; unreadable?: boolean; onSave: (text: string) => Promise<void> }) {
   const { t } = useTranslation()
   const [text, setText] = useState(value)
   const [busy, setBusy] = useState(false)
@@ -551,11 +551,17 @@ function MemoryField({ label, hint, target, value, onSave }: { label: string; hi
   const max = MEMORY_CAPS[target]
   return (
     <Field label={label} hint={hint}>
-      <textarea className="input mono" rows={6} value={text} aria-label={label} onChange={(e) => setText(e.target.value)} />
+      {/* No se pudo leer: guardar pisaría lo que tenga (spec D11). Se arregla con "Abrir carpeta". */}
+      {unreadable && (
+        <p className="callout callout-warning" role="alert">
+          <TriangleAlert size={16} aria-hidden /> {t('memory.settings.unreadable')}
+        </p>
+      )}
+      <textarea className="input mono" rows={6} value={text} aria-label={label} readOnly={unreadable} onChange={(e) => setText(e.target.value)} />
       <div className="row">
         <span className={`small ${text.length > max ? 'danger' : 'muted'}`}>{t('memory.settings.chars', { n: text.length, max })}</span>
         <Button
-          disabled={text === value || text.length > max}
+          disabled={unreadable || text === value || text.length > max}
           busy={busy}
           onClick={async () => {
             setBusy(true)
@@ -604,11 +610,11 @@ function Memory() {
       </Field>
       {view && (
         <>
-          <MemoryField label={t('memory.settings.projectMemory')} hint={t('memory.settings.projectHint')} target="project" value={view.project} onSave={save('project')} />
-          <MemoryField label={t('memory.settings.user')} hint={t('memory.settings.userHint')} target="user" value={view.user} onSave={save('user')} />
+          <MemoryField label={t('memory.settings.projectMemory')} hint={t('memory.settings.projectHint')} target="project" value={view.project} unreadable={view.projectUnreadable} onSave={save('project')} />
+          <MemoryField label={t('memory.settings.user')} hint={t('memory.settings.userHint')} target="user" value={view.user} unreadable={view.userUnreadable} onSave={save('user')} />
           {view.bots.length === 0 && <p className="muted small">{t('memory.settings.noBots')}</p>}
           {view.bots.map((b) => (
-            <MemoryField key={b.botId} label={t('memory.settings.bot', { name: b.name })} hint={t('memory.settings.botHint')} target="bot" value={b.text} onSave={save('bot', b.botId)} />
+            <MemoryField key={b.botId} label={t('memory.settings.bot', { name: b.name })} hint={t('memory.settings.botHint')} target="bot" value={b.text} unreadable={b.unreadable} onSave={save('bot', b.botId)} />
           ))}
         </>
       )}

@@ -12,7 +12,7 @@ export type MemoryOp =
   | { kind: 'remove'; target: MemoryTarget; oldText: string }
 
 /** Por qué una operación no se aplicó (rechazada) o espera a la persona (pendiente). */
-export type MemoryReason = 'invalid_target' | 'not_found' | 'ambiguous' | 'duplicate' | 'full' | 'write_failed' | 'flagged' | 'third_party' | 'unapproved' | 'external' | 'user'
+export type MemoryReason = 'invalid_target' | 'not_found' | 'ambiguous' | 'duplicate' | 'full' | 'write_failed' | 'unreadable' | 'flagged' | 'third_party' | 'unapproved' | 'external' | 'user'
 
 export interface MemoryChange {
   id: number
@@ -34,5 +34,8 @@ export interface MemoryChange {
 export interface MemoryView {
   project: string
   user: string
-  bots: { botId: string; name: string; text: string }[]
+  /** El archivo existe pero no se pudo leer: no se deja guardar encima (spec D11). */
+  projectUnreadable?: boolean
+  userUnreadable?: boolean
+  bots: { botId: string; name: string; text: string; unreadable?: boolean }[]
 }
