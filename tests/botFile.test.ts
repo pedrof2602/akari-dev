@@ -122,17 +122,18 @@ describe('exportar', () => {
   const SECRETS = ['sk-or-v1-abcdef0123456789abcdef', 'ghp_abcdefghijklmnopqrstuvwxyz0123', 'password: hunter2hunter2', 'AKIAABCDEFGHIJKLMNOP', 'mi-clave-guardada-123']
 
   it('jamás lleva memoria, claves, tokens ni credenciales de conectores; los conectores salen por nombre', async () => {
-    const h = setup((() => undefined) as never, { memory: { read: () => 'MEMORIA-PRIVADA-DEL-BOT' } })
+    const h = setup((() => undefined) as never, { memory: { read: () => ({ bot: 'MEMORIA-PRIVADA-DEL-BOT', project: 'MEMORIA-DEL-PROYECTO', user: 'PERFIL-DE-LA-PERSONA', notes: [] }) } })
     const b = h.bots.save(input({ basePrompt: `Usá ${SECRETS[0]} y ${SECRETS[1]}\n${SECRETS[2]}`, description: SECRETS[3]!, connectors: ['github'], skills: ['mia', 'catalogo'] }))
     h.store.saveProcedure({ id: 'r1', name: 'R', botId: b.id, steps: [{ id: 'n', name: 'Paso', model: null, prompt: `token en ${SECRETS[4]}`, pause: true, plan: true }] })
     // La memoria entra en la foto de una tarea, nunca en el bot.
     const p = await h.tm.addProject(makeRepo())
     const t = await h.tm.create({ projectId: p.id, goal: 'x', model: OR, botId: b.id })
     expect(t.botSnapshot!.memory).toBe('MEMORIA-PRIVADA-DEL-BOT')
+    expect(t.botSnapshot).toMatchObject({ projectMemory: 'MEMORIA-DEL-PROYECTO', userMemory: 'PERFIL-DE-LA-PERSONA' })
 
     const { f } = files(h, { known: ['mi-clave-guardada-123'], skills: { mia: { description: 'Mía', body: `clave ${SECRETS[0]}` } } })
     const out = await f.export(b.id)
-    for (const s of ['MEMORIA-PRIVADA-DEL-BOT', 'hunter2hunter2', 'abcdef0123456789abcdef', 'ghp_abcdefghijkl', 'AKIAABCDEFGH', 'mi-clave-guardada-123']) expect(out.markdown).not.toContain(s)
+    for (const s of ['MEMORIA-PRIVADA-DEL-BOT', 'MEMORIA-DEL-PROYECTO', 'PERFIL-DE-LA-PERSONA', 'hunter2hunter2', 'abcdef0123456789abcdef', 'ghp_abcdefghijkl', 'AKIAABCDEFGH', 'mi-clave-guardada-123']) expect(out.markdown).not.toContain(s)
     expect(out.redactions).toBeGreaterThanOrEqual(6)
     expect(out.markdown).toContain('[REDACTADO]')
     const file = parseBotFile(out.markdown)

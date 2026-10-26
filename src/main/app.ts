@@ -19,6 +19,8 @@ import type { AppPaths } from './paths'
 import { createModelCatalog } from './models'
 import { createBots } from './bots'
 import { createLearnings } from './botLearning'
+import { createMemory } from './botMemory'
+import { createMemoryFiles } from './memoryFiles'
 import { createBotFiles } from './botFile'
 import { draftFromTemplate, draftWithModel } from './botDraft'
 import { TEMPLATES } from './botTemplates'
@@ -220,11 +222,20 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
   }
 
   const learnings = createLearnings({ store, guide: () => settings.get().guide, changed: () => send('learnings:changed', null) })
+  const memory = createMemory({ store, files: createMemoryFiles(paths.memory), changed: () => send('memory:changed', null), userProviders: () => settings.get().memoryUserProviders })
   const bots = createBots({
     store,
+    memory,
     learn: (t) => {
       const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
-      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+      if (!t.botId || !text) return
+      learnings.propose(t.botId, t.id, text)
+      // Un archivo que no se puede escribir no frena el cierre del turno (ni la etapa siguiente de un flujo).
+      try {
+        memory.propose(t.botId, t.id, text)
+      } catch (e) {
+        log.error('No pude actualizar la memoria del bot', e)
+      }
     },
     paused: (b) => {
       send('bots:changed', null)
@@ -737,6 +748,17 @@ export function createApp(paths: AppPaths, hookScript: string): AppContext {
       send('bots:changed', null)
       return l
     },
+    'memory:view': ({ projectId }) => memory.view(projectId),
+    'memory:edit': ({ target, projectId, botId, text }) => {
+      memory.edit(target, projectId, botId, text)
+      return true
+    },
+    'memory:changes': (f) => memory.list(f),
+    'memory:accept': ({ id, newText }) => memory.accept(id, newText),
+    'memory:dismiss': ({ id }) => memory.dismiss(id),
+    'memory:undo': ({ id }) => memory.undo(id),
+    'memory:seen': ({ projectId, ids }) => memory.seen(projectId, ids),
+    'memory:openFolder': ({ projectId }) => shell.openPath(memory.folder(projectId)),
     'bots:delete': ({ id }) => {
       bots.remove(id)
       send('bots:changed', null)

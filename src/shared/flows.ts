@@ -44,7 +44,7 @@ export interface StageResult {
   summary: string
   notes: string
   files: string[]
-  /** Respuesta sin los bloques de resultado ni de aprendizaje: es el {{resultado_anterior}} de la próxima etapa. */
+  /** Respuesta sin los bloques de resultado, aprendizaje ni memoria: es el {{resultado_anterior}} de la próxima etapa. */
   text: string
 }
 

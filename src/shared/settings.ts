@@ -46,6 +46,8 @@ export const settingsSchema = z.object({
   shareMcpWithApi: z.boolean().default(false),
   /** Las tareas de Google (agy) arrancan con `--dangerously-skip-permissions`: nada se aprueba en su terminal. */
   googleSkipPermissions: z.boolean().default(false),
+  /** A qué proveedores se manda el perfil de la persona (`persona.md`). Sin clave vale `sendsUserProfile`: todos salvo OpenRouter. */
+  memoryUserProviders: z.partialRecord(modelChoiceSchema.shape.provider, z.boolean()).default({}),
   changesPanelOpen: z.boolean().default(true),
   lastProjectId: z.string().nullable().default(null),
   window: z

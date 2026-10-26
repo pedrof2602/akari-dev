@@ -3,9 +3,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBots } from '../src/main/bots'
-import type { BotMemory } from '../src/main/botMemory'
+import { createMemory, type BotMemory } from '../src/main/botMemory'
 import { createLearnings } from '../src/main/botLearning'
 import { Store } from '../src/main/db'
+import { createMemoryFiles } from '../src/main/memoryFiles'
 import { TaskManager, type Launcher, type TaskEvents } from '../src/main/tasks'
 import type { AgentCallbacks, AgentSession } from '../src/main/agents/types'
 import type { Task } from '../src/shared/types'
@@ -88,13 +89,16 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   /** Bots que se pausaron por tope (el aviso que la app muestra al usuario). */
   const pausedLog: string[] = []
   const learnings = createLearnings({ store, guide: () => opts.guide ?? 'standard' })
+  const memory = createMemory({ store, files: createMemoryFiles(join(data, 'memoria')) })
   const bots = createBots({
     store,
-    memory: opts.memory,
+    memory: opts.memory ?? memory,
     paused: (b) => pausedLog.push(b.name),
     learn: (t) => {
       const text = store.listMessages(t.id).filter((m) => m.kind === 'assistant').at(-1)?.text
-      if (t.botId && text) learnings.propose(t.botId, t.id, text)
+      if (!t.botId || !text) return
+      learnings.propose(t.botId, t.id, text)
+      memory.propose(t.botId, t.id, text)
     }
   })
   const make = () => new TaskManager({
@@ -111,7 +115,7 @@ export function setup(script: MockScript, opts: Partial<Pick<Settings, 'onNoQuot
   })
   const tm = make()
   /** Otra instancia sobre la misma base: simula reabrir la app. */
-  return { tm, store, seen, data, launcher, restart: make, bots, pausedLog, learnings }
+  return { tm, store, seen, data, launcher, restart: make, bots, pausedLog, learnings, memory }
 }
 
 export async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {

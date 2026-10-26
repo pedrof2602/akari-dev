@@ -70,14 +70,16 @@ if (!args.includes('-p')) {
       const text = JSON.stringify(msg.message ?? '')
       // Una etapa de un flujo pide el bloque de resultado al final.
       const verdict = text.includes('resultado_etapa') ? '\n<resultado_etapa>\nveredicto: listo\nresumen: paso ' + turn + ' hecho\n</resultado_etapa>' : ''
+      // AKARI_FAKE_MEMORY: el bot cierra con un bloque <memoria> (como en el fake de codex), con dos cambios.
+      const memory = process.env.AKARI_FAKE_MEMORY ? '\n<memoria><agregar>el build es pnpm build</agregar><agregar>los tests son pnpm test</agregar></memoria>' : ''
       // AKARI_FAKE_AUTO: como Claude real con --permission-mode acceptEdits (escribe sin preguntar) o plan (no escribe).
       const mode = flag('--permission-mode')
       if (process.env.AKARI_FAKE_AUTO && (mode === 'acceptEdits' || mode === 'plan')) {
         if (mode === 'acceptEdits') fs.writeFileSync(path.join(process.cwd(), `paso-${turn}-${process.pid}.txt`), 'hecho\n')
-        out({ type: 'assistant', message: { id: 'm-auto-' + turn, content: [{ type: 'text', text: (mode === 'plan' ? 'Revisé sin cambiar nada.' : 'Hice el paso ' + turn + '.') + verdict }] } })
+        out({ type: 'assistant', message: { id: 'm-auto-' + turn, content: [{ type: 'text', text: (mode === 'plan' ? 'Revisé sin cambiar nada.' : 'Hice el paso ' + turn + '.') + verdict + memory }] } })
         return out({ type: 'result', subtype: 'success', total_cost_usd: 0.001, usage: { input_tokens: 10, output_tokens: 5 } })
       }
-      pendingVerdict = verdict
+      pendingVerdict = verdict + memory
       out({ type: 'assistant', message: { id: 'm1-' + turn, content: [{ type: 'text', text: 'Voy a leer y escribir.' }, { type: 'tool_use', id: 'r' + turn, name: 'Read', input: { file_path: 'README.md' } }] } })
       out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r' + turn, content: '# demo' }] } })
       out({ type: 'assistant', message: { id: 'm1b-' + turn, content: [{ type: 'tool_use', id: 'tu' + turn, name: 'Write', input: { file_path: path.join(process.cwd(), 'economico.txt') } }] } })

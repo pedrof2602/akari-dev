@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -934,5 +934,90 @@ test('Bots fase 5: textos completos en inglés (sin claves sin traducir) y sin c
   await expect(page.getByText('Routine (optional)')).toBeVisible()
   const text = await page.locator('body').innerText()
   expect(text).not.toMatch(/\b(bots|routines|detail|review|nav|errors|settings)\.[a-zA-Z_]+/)
+  await app.close()
+})
+
+test('Memoria: lo que guarda un bot se ve en la Revisión, se deshace y se edita en Ajustes', async () => {
+  const repo = makeRepo()
+  const { app, page, data } = await launch(repo, 'es', { AKARI_FAKE_MEMORY: '1' })
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Siguiente' }).click()
+  await page.getByRole('button', { name: 'Elegir carpeta' }).click()
+  await expect(page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
+  const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
+  const bot = (await invoke<{ id: string }>(page, 'bots:save', { ...TESTER, name: 'Vigía', autonomy: 'read', suggested: { provider: 'codex', model: null, effort: null } })).data
+  expect((await invoke(page, 'bots:test', { id: bot.id, projectId })).ok).toBe(true)
+
+  // El bot dejó un bloque <memoria>: queda en la Revisión, sin el bloque crudo en el informe. Corre en codex, que carga
+  // los MCP globales, así que lo que agrega espera a la persona (spec D8).
+  await page.getByRole('button', { name: 'Para revisar' }).click()
+  await page.locator('.task-row', { hasText: 'Vigía' }).click()
+  await expect(page.getByRole('heading', { name: 'Informe de Vigía' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible()
+  await expect(page.locator('.diff-add')).toHaveText('el build es pnpm build')
+  await expect(page.getByText('el bot (o una etapa anterior del flujo) tenía web o conectores: pudo leerlo de afuera')).toBeVisible()
+  await expect(page.locator('.report')).not.toContainText('<memoria>')
+  await shot(page, '110-memory-review')
+  await page.getByRole('button', { name: 'Aceptar', exact: true }).click()
+  await expect(page.getByText('Aceptado')).toBeVisible()
+  const memDir = join(data, 'data', 'memoria')
+  const projectFile = () => join(memDir, readdirSync(memDir).find((d) => d.endsWith(projectId.slice(0, 8)))!, 'proyecto.md')
+  expect(readFileSync(projectFile(), 'utf8')).toBe('el build es pnpm build')
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByText('Deshecho')).toBeVisible()
+  expect(readFileSync(projectFile(), 'utf8')).toBe('')
+
+  // Ajustes > Memoria: editar a mano la del proyecto, con el tope a la vista.
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Memoria' }).click()
+  const field = page.locator('.field', { hasText: 'Memoria del proyecto' })
+  await field.getByLabel('Memoria del proyecto').fill('usa pnpm, nunca npm')
+  await expect(field.getByText('19 / 2200 caracteres')).toBeVisible()
+  await field.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Memoria guardada.')).toBeVisible()
+  await expect(page.locator('.field', { hasText: 'Memoria de Vigía' })).toBeVisible()
+  await shot(page, '111-memory-settings')
+  expect(readFileSync(projectFile(), 'utf8')).toBe('usa pnpm, nunca npm')
+  await app.close()
+})
+
+test('Memoria: lo aplicado solo en el proyecto queda sin revisar hasta marcarlo como visto; el perfil se elige por proveedor', async () => {
+  const repo = makeRepo()
+  const { app, page } = await launch(repo, 'es', { AKARI_FAKE_MEMORY: '1' })
+  await startWithKey(page)
+  await expect(page.getByPlaceholder('¿Qué querés construir?')).toBeVisible()
+  const projectId = (await invoke<{ projects: { id: string }[] }>(page, 'app:bootstrap')).data.projects[0]!.id
+  // Por API (sin MCP globales), solo lectura y sin web ni conectores: lo que propone para el proyecto se aplica solo.
+  expect((await invoke(page, 'bots:save', { ...TESTER, name: 'Vigía', autonomy: 'read', expert: { web: false }, suggested: TESTER.suggested })).ok).toBe(true)
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Vigía' }).getByRole('button', { name: /Más opciones: Vigía/ }).click()
+  await page.getByRole('menuitem', { name: 'Probar ahora (solo lectura)' }).click()
+  await expect(page.getByText('Pide permiso')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Rechazar' }).click()
+  await expect(page.getByText('Listo para revisar').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Revisar cambios' }).click()
+  await expect(page.getByRole('heading', { name: 'Memoria' })).toBeVisible({ timeout: 20_000 })
+  const unseen = page.getByText('Sin revisar: los bots con más permisos lo reciben cuando lo marques como visto.')
+  await expect(unseen).toHaveCount(2)
+  // «Visto» en la Revisión marca solo ese cambio.
+  await page.getByRole('button', { name: 'Visto', exact: true }).first().click()
+  await expect(unseen).toHaveCount(1)
+
+  // Ajustes > Memoria avisa cuántos hay y «Marcar todo como visto» los limpia (también en la Revisión).
+  await page.getByRole('button', { name: 'Ajustes' }).click()
+  await page.getByRole('tab', { name: 'Memoria' }).click()
+  await expect(page.getByText('1 cambio automático sin revisar')).toBeVisible()
+  await shot(page, '112-memory-unreviewed')
+  await page.getByRole('button', { name: 'Marcar todo como visto' }).click()
+  await expect(page.getByText('cambio automático sin revisar')).toHaveCount(0)
+  expect((await invoke<{ unreviewed: number }>(page, 'memory:view', { projectId })).data.unreviewed).toBe(0)
+
+  // El perfil va a todos los proveedores salvo OpenRouter; cada casilla se guarda en los ajustes.
+  const group = page.locator('.field', { hasText: 'Mandar tu perfil a' })
+  await expect(group.getByLabel('Claude')).toBeChecked()
+  await expect(group.getByLabel('OpenRouter')).not.toBeChecked()
+  await group.getByLabel('Claude').uncheck()
+  await group.getByLabel('OpenRouter').check()
+  const prefs = () => invoke<{ settings: { memoryUserProviders: Record<string, boolean> } }>(page, 'app:bootstrap').then((r) => r.data.settings.memoryUserProviders)
+  await expect.poll(prefs).toMatchObject({ claude: false, openrouter: true })
   await app.close()
 })

@@ -26,7 +26,7 @@ export interface AppState {
   tasks: Record<string, Task>
   projectId: string | null
   view: View
-  settingsTab: 'general' | 'accounts' | 'models' | 'budget' | 'advanced'
+  settingsTab: 'general' | 'accounts' | 'models' | 'budget' | 'memory' | 'advanced'
   /** Estado del procedimiento de cada tarea (lo mantiene ProcedureProgress). */
   procedureRuns: Record<string, ProcedureRun['status']>
   selectedTaskId: string | null

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot as BotGlyph, Code2, FileText, GitPullRequest, Inbox, Search, Server, ShieldCheck, TestTube, type LucideIcon } from 'lucide-react'
 import { call, on } from '../api'
@@ -72,8 +72,31 @@ export function BotReceivedDialog({ snapshot, provider, onClose }: { snapshot: B
         <dd>{snapshot.skills.length ? snapshot.skills.join(', ') : none}</dd>
         <dt>{t('bots.received.connectors')}</dt>
         <dd>{snapshot.connectors.length ? snapshot.connectors.join(', ') : none}</dd>
-        <dt>{t('bots.received.memory')}</dt>
-        <dd>{snapshot.memory ? <pre className="code-block">{snapshot.memory}</pre> : none}</dd>
+        {([
+          ['projectMemory', 'project', snapshot.projectMemory],
+          ['memory', 'bot', snapshot.memory],
+          ['userMemory', 'user', snapshot.userMemory]
+        ] as const).map(([label, target, text]) => {
+          // Avisos de esa memoria: `truncated:project` → "truncated".
+          const notes = (snapshot.memoryNotes ?? []).filter((n) => n.endsWith(`:${target}`)).map((n) => n.split(':')[0]!)
+          return (
+            <Fragment key={label}>
+              <dt>{t(`bots.received.${label}`)}</dt>
+              <dd>
+                {text ? <pre className="code-block">{text}</pre> : none}
+                {notes.map((n) => {
+                  // Las fotos nuevas traen el largo real de lo recortado; las viejas, solo el aviso.
+                  const size = n === 'truncated' ? snapshot.memorySizes?.[target] : undefined
+                  return (
+                    <p key={n} className="muted small">
+                      {size ? t('bots.received.notes.truncatedSize', { n: size }) : n === 'filtered' ? t('bots.received.notes.filtered', { count: snapshot.memoryFiltered ?? 0 }) : t(`bots.received.notes.${n}`)}
+                    </p>
+                  )
+                })}
+              </dd>
+            </Fragment>
+          )
+        })}
       </dl>
     </Dialog>
   )
